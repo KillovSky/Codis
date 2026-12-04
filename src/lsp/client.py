@@ -74,11 +74,9 @@ from __future__ import annotations
 
 import contextlib
 import functools
-import json
 import logging
 import os
 import queue
-import re
 import shutil
 import signal
 import subprocess
@@ -90,10 +88,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from src import proc_registry
 from src.constants import APP_VERSION
 from src.terminal.backends import child_process_env
 
+from .framing import FrameDecoder, MessageTooLarge, encode_frame
 from .protocol import (
+    SEMANTIC_TOKEN_MODIFIERS,
+    SEMANTIC_TOKEN_TYPES,
     CallHierarchyCall,
     CallHierarchyItem,
     CodeAction,
@@ -120,7 +122,6 @@ from .protocol import (
 
 logger = logging.getLogger("Codis.LSP")
 
-_MAX_MESSAGE_BYTES = 256 * 1024 * 1024
 
 _SERVER_CANDIDATES: dict[str, list[list[str]]] = {
     "python": [
@@ -299,6 +300,9 @@ _SERVER_CANDIDATES: dict[str, list[list[str]]] = {
     ],
 }
 
+# Tentativas seguidas de initialize recusado antes de desistir do servidor.
+_MAX_INIT_FAILURES = 3
+
 _LANG_ID_MAP: dict[str, str] = {
     "javascript": "javascript",
     "typescript": "typescript",
@@ -451,14 +455,16 @@ def _python_with_module(module: str) -> str | None:
     """Python que consegue importar ``module`` (ou ``None``).
 
     Em desenvolvimento é o próprio interpretador. Compilado, ``sys.executable``
-    é o Codis; então procura o Python do sistema e pergunta a ele, em vez de só
-    olhar o que veio embutido no bundle.
+    é o Codis; então pergunta ao Python do ambiente adotado (venv) ou, sem ele,
+    ao do sistema, em vez de só olhar o que veio embutido no bundle. Com um venv
+    adotado o mesmo vale fora do executável. O resultado é descartado quando o
+    ambiente muda (:func:`src.venv_runtime.add_change_listener`).
     """
     import importlib.util
 
-    from src import pyexec
+    from src import pyexec, venv_runtime
 
-    if not pyexec.is_frozen():
+    if not pyexec.is_frozen() and venv_runtime.env_python() is None:
         return sys.executable if importlib.util.find_spec(module) is not None else None
     try:
         py = pyexec.python_executable()
@@ -466,7 +472,7 @@ def _python_with_module(module: str) -> str | None:
         return None
     code = f"import importlib.util,sys;sys.exit(0 if importlib.util.find_spec({module!r}) else 1)"
     try:
-        rc = subprocess.run(  # noqa: S603
+        rc = subprocess.run(
             [py, "-c", code],
             capture_output=True,
             timeout=20,
@@ -479,19 +485,26 @@ def _python_with_module(module: str) -> str | None:
     return py if rc == 0 else None
 
 
+def _register_env_listener() -> None:
+    from src import venv_runtime
+
+    venv_runtime.add_change_listener(_python_with_module.cache_clear)
+
+
+_register_env_listener()
+
+
 def _find_server(lang: str) -> list[str] | None:
     """Retorna o primeiro comando de servidor disponível para a linguagem."""
     for cmd in _SERVER_CANDIDATES.get(lang, []):
         exe = cmd[0]
         if exe == sys.executable:
-            try:
+            with contextlib.suppress(ValueError, IndexError):
                 m_idx = cmd.index("-m")
                 mod_name = cmd[m_idx + 1].replace("-", "_").split(".")[0]
                 py = _python_with_module(mod_name)
                 if py is not None:
                     return [py, *cmd[1:]]
-            except (ValueError, IndexError):
-                pass
         else:
             found = _which_extended(exe)
             if found:
@@ -550,7 +563,6 @@ class LSPClient:
         on_log: Callable[[str], None] | None = None,
         on_apply_edit: Callable | None = None,
     ) -> None:
-        """Inicializa ``LSPClient``."""
         self.lang = lang
         self.root_path = root_path
         self._tk = tk_root
@@ -571,11 +583,29 @@ class LSPClient:
         self._capabilities: dict = {}
         self._semantic_legend: dict = {}
         self._shutdown = False
+        self._init_failures = 0
+
+    def _reset_session(self) -> None:
+        """Descarta o estado da sessão anterior antes de subir um novo processo.
+
+        Sem isso, um servidor que caiu deixaria ``_initialized`` verdadeiro e
+        pedidos seriam enviados ao processo novo antes do ``initialize``.
+        """
+        self._initialized = False
+        self._capabilities = {}
+        self._semantic_legend = {}
+        self._pre_init_queue = []
+        self._open_docs.clear()
+        with self._pending_lock:
+            self._pending.clear()
 
     def start(self) -> bool:
         """Inicia o servidor. Retorna True se iniciado com sucesso."""
         if self._proc and self._proc.poll() is None:
             return True
+        if self._init_failures >= _MAX_INIT_FAILURES:
+            logger.debug("LSP: '%s' desistiu após falhas no initialize", self.lang)
+            return False
         cmd = _find_server(self.lang)
         if not cmd:
             logger.debug("LSP: sem servidor para '%s'", self.lang)
@@ -586,6 +616,7 @@ class LSPClient:
             spawn_opts: dict[str, Any] = {}
             if sys.platform != "win32":
                 spawn_opts["start_new_session"] = True
+            self._reset_session()
             self._proc = subprocess.Popen(
                 cmd,
                 stdin=subprocess.PIPE,
@@ -595,6 +626,7 @@ class LSPClient:
                 env=env,
                 **spawn_opts,
             )
+            proc_registry.track(self._proc, "lsp", "servidor LSP")
             self._shutdown = False
             self._outbox = queue.Queue()
             threading.Thread(
@@ -674,7 +706,6 @@ class LSPClient:
 
     def wait_initialized(self, timeout: float = 8.0) -> bool:
         """Aguarda initialize (bloqueante - usar apenas em threads de background)."""
-        import time
 
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -727,9 +758,20 @@ class LSPClient:
 
     def did_change(self, path: Path, content: str) -> None:
         """Notifica o servidor sobre mudança de conteúdo (``textDocument/didChange``)."""
+        uri = _path_to_uri(path)
+        if not self._initialized:
+            # Servidor ainda subindo: o didOpen está na fila com o texto antigo.
+            for notif in self._pre_init_queue:
+                doc = notif["params"].get("textDocument", {})
+                if notif["method"] == "textDocument/didOpen" and doc.get("uri") == uri:
+                    doc["text"] = content
+            return
         if not self.running:
             return
-        uri = _path_to_uri(path)
+        if uri not in self._open_docs:
+            # Documento aberto antes de o servidor reiniciar: reabre com o texto atual.
+            self.did_open(path, self.lang, content)
+            return
         version = self._open_docs.get(uri, 0) + 1
         self._open_docs[uri] = version
         self._send_notification(
@@ -745,6 +787,8 @@ class LSPClient:
         if not self.running:
             return
         uri = _path_to_uri(path)
+        if uri not in self._open_docs:
+            return
         params: dict[str, Any] = {"textDocument": {"uri": uri}}
         if content is not None:
             params["text"] = content
@@ -752,10 +796,17 @@ class LSPClient:
 
     def did_close(self, path: Path) -> None:
         """Notifica o servidor que o documento foi fechado (``textDocument/didClose``)."""
-        if not self.running:
-            return
         uri = _path_to_uri(path)
-        self._open_docs.pop(uri, None)
+        was_open = self._open_docs.pop(uri, None) is not None
+        if not self._initialized:
+            self._pre_init_queue = [
+                n
+                for n in self._pre_init_queue
+                if n["params"].get("textDocument", {}).get("uri") != uri
+            ]
+            return
+        if not self.running or not was_open:
+            return
         self._send_notification("textDocument/didClose",
                                 {"textDocument": {"uri": uri}})
 
@@ -802,6 +853,38 @@ class LSPClient:
             lambda r: callback(self._parse_completion(r)),
         )
 
+    def _position_request(
+        self,
+        method: str,
+        capability: str | None,
+        path: Path,
+        line: int,
+        col: int,
+        callback: Callable[[Any], None],
+        parse: Callable[[Any], Any],
+    ) -> None:
+        """Pedido LSP sobre uma posição do documento.
+
+        Sem o servidor ativo (ou sem a ``capability`` anunciada) responde com o
+        resultado vazio de ``parse(None)`` em vez de enviar o pedido.
+        """
+        if not self.running or (capability and not self.has_capability(capability)):
+            callback(parse(None))
+            return
+        self._request(
+            method,
+            {
+                "textDocument": {"uri": _path_to_uri(path)},
+                "position": {"line": line, "character": col},
+            },
+            lambda r: callback(parse(r)),
+        )
+
+    @staticmethod
+    def _items_of(kind: Any) -> Callable[[Any], list]:
+        """Parser de listas de itens ``kind.from_dict`` (resultado ``None`` vira ``[]``)."""
+        return lambda r: [kind.from_dict(i) for i in r] if r else []
+
     def goto_definition(
         self,
         path: Path,
@@ -810,16 +893,8 @@ class LSPClient:
         callback: Callable[[list[Location]], None],
     ) -> None:
         """Solicita ao LSP a definição do símbolo na posição dada."""
-        if not self.running:
-            callback([])
-            return
-        self._request(
-            "textDocument/definition",
-            {
-                "textDocument": {"uri": _path_to_uri(path)},
-                "position": {"line": line, "character": col},
-            },
-            lambda r: callback(self._parse_locations(r)),
+        self._position_request(
+            "textDocument/definition", None, path, line, col, callback, self._parse_locations
         )
 
     def goto_declaration(
@@ -830,16 +905,8 @@ class LSPClient:
         callback: Callable[[list[Location]], None],
     ) -> None:
         """Solicita ao LSP a declaração do símbolo na posição dada."""
-        if not self.running or not self.has_capability("declarationProvider"):
-            callback([])
-            return
-        self._request(
-            "textDocument/declaration",
-            {
-                "textDocument": {"uri": _path_to_uri(path)},
-                "position": {"line": line, "character": col},
-            },
-            lambda r: callback(self._parse_locations(r)),
+        self._position_request(
+            "textDocument/declaration", 'declarationProvider', path, line, col, callback, self._parse_locations
         )
 
     def goto_type_definition(
@@ -850,16 +917,8 @@ class LSPClient:
         callback: Callable[[list[Location]], None],
     ) -> None:
         """Solicita ao LSP o tipo do símbolo na posição dada."""
-        if not self.running or not self.has_capability("typeDefinitionProvider"):
-            callback([])
-            return
-        self._request(
-            "textDocument/typeDefinition",
-            {
-                "textDocument": {"uri": _path_to_uri(path)},
-                "position": {"line": line, "character": col},
-            },
-            lambda r: callback(self._parse_locations(r)),
+        self._position_request(
+            "textDocument/typeDefinition", 'typeDefinitionProvider', path, line, col, callback, self._parse_locations
         )
 
     def goto_implementation(
@@ -870,16 +929,8 @@ class LSPClient:
         callback: Callable[[list[Location]], None],
     ) -> None:
         """Solicita ao LSP as implementações do símbolo na posição dada."""
-        if not self.running or not self.has_capability("implementationProvider"):
-            callback([])
-            return
-        self._request(
-            "textDocument/implementation",
-            {
-                "textDocument": {"uri": _path_to_uri(path)},
-                "position": {"line": line, "character": col},
-            },
-            lambda r: callback(self._parse_locations(r)),
+        self._position_request(
+            "textDocument/implementation", 'implementationProvider', path, line, col, callback, self._parse_locations
         )
 
     def find_references(
@@ -1102,20 +1153,8 @@ class LSPClient:
         callback: Callable[[list[DocumentHighlight]], None],
     ) -> None:
         """Destaca todas as ocorrências do símbolo sob o cursor no documento."""
-        if not self.running or not self.has_capability("documentHighlightProvider"):
-            callback([])
-            return
-
-        def _parse(r: Any) -> None:
-            callback([DocumentHighlight.from_dict(h) for h in r] if r else [])
-
-        self._request(
-            "textDocument/documentHighlight",
-            {
-                "textDocument": {"uri": _path_to_uri(path)},
-                "position": {"line": line, "character": col},
-            },
-            _parse,
+        self._position_request(
+            "textDocument/documentHighlight", 'documentHighlightProvider', path, line, col, callback, self._items_of(DocumentHighlight)
         )
 
     def folding_ranges(
@@ -1185,20 +1224,8 @@ class LSPClient:
         callback: Callable[[list[CallHierarchyItem]], None],
     ) -> None:
         """Prepara a hierarquia de chamadas do símbolo na posição dada."""
-        if not self.running or not self.has_capability("callHierarchyProvider"):
-            callback([])
-            return
-
-        def _parse(r: Any) -> None:
-            callback([CallHierarchyItem.from_dict(i) for i in r] if r else [])
-
-        self._request(
-            "textDocument/prepareCallHierarchy",
-            {
-                "textDocument": {"uri": _path_to_uri(path)},
-                "position": {"line": line, "character": col},
-            },
-            _parse,
+        self._position_request(
+            "textDocument/prepareCallHierarchy", 'callHierarchyProvider', path, line, col, callback, self._items_of(CallHierarchyItem)
         )
 
     def incoming_calls(
@@ -1255,20 +1282,8 @@ class LSPClient:
         callback: Callable[[list[TypeHierarchyItem]], None],
     ) -> None:
         """Prepara a hierarquia de tipos do símbolo na posição dada."""
-        if not self.running or not self.has_capability("typeHierarchyProvider"):
-            callback([])
-            return
-
-        def _parse(r: Any) -> None:
-            callback([TypeHierarchyItem.from_dict(i) for i in r] if r else [])
-
-        self._request(
-            "textDocument/prepareTypeHierarchy",
-            {
-                "textDocument": {"uri": _path_to_uri(path)},
-                "position": {"line": line, "character": col},
-            },
-            _parse,
+        self._position_request(
+            "textDocument/prepareTypeHierarchy", 'typeHierarchyProvider', path, line, col, callback, self._items_of(TypeHierarchyItem)
         )
 
     def supertypes(
@@ -1340,10 +1355,7 @@ class LSPClient:
     def _send(self, data: dict) -> None:
         if not self._proc or self._proc.poll() is not None:
             return
-        body = json.dumps(data, ensure_ascii=False)
-        body_bytes = body.encode("utf-8")
-        header = f"Content-Length: {len(body_bytes)}\r\n\r\n".encode()
-        self._outbox.put(header + body_bytes)
+        self._outbox.put(encode_frame(data))
 
     @staticmethod
     def _writer_loop(proc: subprocess.Popen, outbox: queue.Queue) -> None:
@@ -1512,43 +1524,8 @@ class LSPClient:
                             "semanticTokens": {
                                 "dynamicRegistration": False,
                                 "requests": {"full": True, "range": False},
-                                "tokenTypes": [
-                                    "namespace",
-                                    "type",
-                                    "class",
-                                    "enum",
-                                    "interface",
-                                    "struct",
-                                    "typeParameter",
-                                    "parameter",
-                                    "variable",
-                                    "property",
-                                    "enumMember",
-                                    "event",
-                                    "function",
-                                    "method",
-                                    "macro",
-                                    "keyword",
-                                    "modifier",
-                                    "comment",
-                                    "string",
-                                    "number",
-                                    "regexp",
-                                    "operator",
-                                    "decorator",
-                                ],
-                                "tokenModifiers": [
-                                    "declaration",
-                                    "definition",
-                                    "readonly",
-                                    "static",
-                                    "deprecated",
-                                    "abstract",
-                                    "async",
-                                    "modification",
-                                    "documentation",
-                                    "defaultLibrary",
-                                ],
+                                "tokenTypes": SEMANTIC_TOKEN_TYPES,
+                                "tokenModifiers": SEMANTIC_TOKEN_MODIFIERS,
                                 "formats": ["relative"],
                                 "overlappingTokenSupport": False,
                                 "multilineTokenSupport": False,
@@ -1609,8 +1586,26 @@ class LSPClient:
             )
         )
 
-    def _on_initialized(self, result: dict) -> None:
-        self._capabilities = result.get("capabilities", {})
+    def _on_initialized(self, result: Any) -> None:
+        """Conclui o handshake. ``result`` é ``None`` quando o servidor respondeu erro."""
+        if not isinstance(result, dict):
+            self._init_failures += 1
+            logger.warning(
+                "LSP[%s]: o servidor recusou o initialize (resposta inválida); encerrando",
+                self.lang,
+            )
+            self._pre_init_queue = []
+            self._open_docs.clear()
+            threading.Thread(
+                target=self.stop,
+                args=(0.5,),
+                daemon=True,
+                name=f"lsp-abort-{self.lang}",
+            ).start()
+            return
+        self._init_failures = 0
+        caps = result.get("capabilities")
+        self._capabilities = caps if isinstance(caps, dict) else {}
 
         st_prov = self._capabilities.get("semanticTokensProvider", {})
         legend = st_prov.get("legend", {}) if isinstance(st_prov, dict) else {}
@@ -1628,7 +1623,7 @@ class LSPClient:
         self._pre_init_queue.clear()
 
     def _reader_loop(self) -> None:
-        buf = b""
+        decoder = FrameDecoder()
         while not self._shutdown:
             if not self._proc or self._proc.poll() is not None:
                 break
@@ -1636,33 +1631,12 @@ class LSPClient:
                 chunk = self._proc.stdout.read1(65536)
                 if not chunk:
                     break
-                buf += chunk
-                while True:
-                    sep = buf.find(b"\r\n\r\n")
-                    if sep == -1:
-                        break
-                    header = buf[:sep]
-                    m = re.search(rb"Content-Length:\s*(\d+)", header)
-                    if not m:
-                        buf = buf[sep + 4:]
-                        continue
-                    length = int(m.group(1))
-                    if length > _MAX_MESSAGE_BYTES:
-                        logger.warning("LSP[%s]: mensagem de %d bytes descartada", self.lang, length)
-                        self._shutdown = True
-                        return
-                    body_start = sep + 4
-                    body_end = body_start + length
-                    if len(buf) < body_end:
-                        break
-                    body = buf[body_start:body_end]
-                    buf = buf[body_end:]
-                    try:
-                        msg = json.loads(body.decode(
-                            "utf-8", errors="replace"))
-                        self._dispatch(msg)
-                    except json.JSONDecodeError:
-                        pass
+                for msg in decoder.feed(chunk):
+                    self._safe_dispatch(msg)
+            except MessageTooLarge as exc:
+                logger.warning("LSP[%s]: %s descartada", self.lang, exc)
+                self._shutdown = True
+                return
             except (OSError, EOFError) as exc:
                 logger.debug("LSP[%s] reader encerrado: %s", self.lang, exc)
                 break
@@ -1685,6 +1659,22 @@ class LSPClient:
                 logger.debug("LSP[%s] stderr encerrado: %s", self.lang, exc)
                 break
 
+    def _safe_dispatch(self, msg: Any) -> None:
+        """Despacha uma mensagem sem deixar uma mensagem malformada matar a thread leitora."""
+        if not isinstance(msg, dict):
+            return
+        try:
+            self._dispatch(msg)
+        except Exception:
+            logger.exception("LSP[%s]: erro ao tratar mensagem do servidor", self.lang)
+
+    def _run_callback(self, cb: Callable, result: Any) -> None:
+        """Executa o callback de uma resposta na thread Tk, isolando falhas dele."""
+        try:
+            cb(result)
+        except Exception:
+            logger.exception("LSP[%s]: erro no callback de resposta", self.lang)
+
     def _dispatch(self, msg: dict) -> None:
         if "id" in msg and "method" not in msg:
             rid = msg["id"]
@@ -1698,13 +1688,17 @@ class LSPClient:
                     result = None
                 if not self._shutdown:
                     with contextlib.suppress(tk.TclError):
-                        self._tk.after(0, lambda r=result, c=cb: c(r))
+                        self._tk.after(
+                            0, lambda r=result, c=cb: self._run_callback(c, r)
+                        )
         elif "method" in msg:
             self._handle_notification(msg)
 
     def _handle_notification(self, msg: dict) -> None:
         method = msg["method"]
-        params = msg.get("params", {})
+        params = msg.get("params")
+        if not isinstance(params, dict):
+            params = {}
         req_id = msg.get("id")
 
         if method == "textDocument/publishDiagnostics":
@@ -1759,12 +1753,21 @@ class LSPClient:
             and req_id is not None
         ):
             self._send(LSPMessage.response(req_id, None))
+        elif req_id is not None:
+            # Pedido do servidor que este cliente não implementa: sem resposta,
+            # o servidor ficaria esperando para sempre.
+            self._send(LSPMessage.error_response(
+                req_id, -32601, f"Método não suportado: {method}"))
 
     def _handle_diagnostics(self, params: dict) -> None:
         if not self._on_diags or self._shutdown:
             return
         uri = params.get("uri", "")
-        diags = [LSPDiag.from_dict(d) for d in params.get("diagnostics", [])]
+        raw = params.get("diagnostics")
+        diags = [
+            LSPDiag.from_dict(d) for d in (raw if isinstance(raw, list) else [])
+            if isinstance(d, dict)
+        ]
         with contextlib.suppress(tk.TclError):
             self._tk.after(0, lambda u=uri, d=diags: self._on_diags(u, d))
 
@@ -1772,7 +1775,13 @@ class LSPClient:
     def _parse_completion(result: Any) -> list[CompletionItem]:
         if result is None:
             return []
-        items = result if isinstance(result, list) else result.get("items", [])
+        if isinstance(result, dict):
+            items = result.get("items")
+            items = items if isinstance(items, list) else []
+        elif isinstance(result, list):
+            items = result
+        else:
+            return []
         return [CompletionItem.from_dict(i) for i in items if isinstance(i, dict)]
 
     @staticmethod
@@ -1813,7 +1822,6 @@ class LSPManager:
         on_log: Callable[[str, str], None] | None = None,
         on_apply_edit: Callable[[WorkspaceEdit], None] | None = None,
     ) -> None:
-        """Inicializa ``LSPManager``."""
         self._tk = tk_root
         self._root_path = root_path
         self._on_diags = on_diagnostics

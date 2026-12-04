@@ -38,17 +38,6 @@ _NEAREST = getattr(Image, "NEAREST", 0)
 _BILINEAR = getattr(Image, "BILINEAR", 2)
 
 
-def hex_to_rgb(h: str) -> tuple[int, int, int]:
-    h = h.lstrip("#")
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-
-
-def rgb_to_hex(r: int, g: int, b: int) -> str:
-    return f"#{r:02x}{g:02x}{b:02x}"
-
-
 def clip_box(box: Box, w: int, h: int) -> Box | None:
     x0, y0, x1, y1 = max(0, box[0]), max(0, box[1]), min(w, box[2]), min(h, box[3])
     return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
@@ -535,7 +524,7 @@ def image_box_to_screen(box: Box, zoom: float, pan: tuple[int, int]) -> Box:
 
 
 def flatten_for_save(img: Image.Image, fmt: str) -> Image.Image:
-    """JPEG/BMP não têm alpha: achata sobre branco (antes ficava preto onde havia transparência)."""
+    """JPEG/BMP não têm alpha: achata sobre branco."""
     fmt = fmt.upper()
     if fmt in ("JPEG", "JPG", "BMP"):
         bg = Image.new("RGB", img.size, (255, 255, 255))

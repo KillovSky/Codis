@@ -56,7 +56,6 @@ class _TopicMetrics:
     _BUCKETS = 128
 
     def __init__(self) -> None:
-        """Inicializa as métricas de um tópico do barramento de eventos."""
         self.emit_count: int = 0
         self.handler_errors: int = 0
         self._total_ns: int = 0
@@ -106,7 +105,6 @@ class SubscriptionGroup:
     """
 
     def __init__(self, bus: EventBus) -> None:
-        """Inicializa um grupo de subscrições com gerenciamento de ciclo de vida."""
         self._bus = bus
         self._tokens: list[SubscriptionToken] = []
 
@@ -143,7 +141,6 @@ class EventBus:
     """Barramento de eventos thread-safe - RESA."""
 
     def __init__(self, max_workers: int = 4) -> None:
-        """Inicializa o barramento de eventos da aplicação."""
         self._lock = threading.RLock()
         self._subs: dict[str, list[_Subscription]
                          ] = collections.defaultdict(list)

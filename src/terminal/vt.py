@@ -130,7 +130,7 @@ class VTScreen:
         self.mouse_sgr = False
         self.insert_mode = False
         self.origin_mode = False
-        self.tabs = {c for c in range(0, self.cols, 8)}
+        self.tabs = set(range(0, self.cols, 8))
         self._charsets = ["B", "B"]
         self._gl = 0
         self.all_dirty = True
@@ -663,9 +663,8 @@ class VTScreen:
         elif final == "h":
             if 4 in p:
                 self.insert_mode = True
-        elif final == "l":
-            if 4 in p:
-                self.insert_mode = False
+        elif final == "l" and 4 in p:
+            self.insert_mode = False
 
     def _move_y(self, delta: int) -> None:
         low, high = (self.top, self.bottom) if self.top <= self.cy <= self.bottom else (0, self.rows - 1)
@@ -857,7 +856,7 @@ class VTScreen:
         self.cx = min(self.cx, cols - 1)
         self.cy = min(self.cy, rows - 1)
         self.top, self.bottom = 0, rows - 1
-        self.tabs = {c for c in range(0, cols, 8)}
+        self.tabs = set(range(0, cols, 8))
         self._wrap_pending = False
         self.all_dirty = True
 

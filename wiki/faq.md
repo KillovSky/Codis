@@ -1,6 +1,6 @@
-# ❓ FAQ - Perguntas Frequentes
+# FAQ - Perguntas Frequentes
 
-> Para diagnóstico técnico mais profundo (comandos de log, causas detalhadas, coleta de informações para bug report), veja [🛠️ Solução de Problemas](troubleshooting.md).
+> Para diagnóstico técnico mais profundo (comandos de log, causas detalhadas, coleta de informações para bug report), veja [Solução de Problemas](troubleshooting.md).
 
 ---
 

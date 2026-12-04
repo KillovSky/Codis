@@ -263,7 +263,6 @@ class SnippetEngine:
     }
 
     def __init__(self) -> None:
-        """Inicializa o motor de snippets com o conjunto de snippets fornecido."""
         self._snippets: dict[str, list[Snippet]] = {}
 
         for lang, snips in self.BUILTIN_SNIPPETS.items():

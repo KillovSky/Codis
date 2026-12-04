@@ -1,4 +1,4 @@
-# 🛠️ Formatador, Variáveis de Ambiente e Grafo de Dependências
+# Formatador, Variáveis de Ambiente e Grafo de Dependências
 
 Esta página cobre três utilitários de desenvolvimento que ficam na categoria **Ferramentas → Utilitários de Desenvolvimento**: o Formatador/Validador de dados estruturados, o Gerenciador de Variáveis de Ambiente e o Visualizador de Grafo de Dependências.
 
@@ -21,7 +21,7 @@ JSON, YAML, TOML e XML.
 | **Formatar** | Reindenta e organiza o conteúdo no formato escolhido, com indentação consistente |
 | **Minificar** | Remove espaços e quebras de linha desnecessárias, gerando a versão mais compacta |
 | **Validar** | Verifica a sintaxe e exibe erros com número de linha e coluna exatos |
-| **Converter** | Converte entre formatos: JSON ↔ YAML ↔ TOML |
+| **Converter** | Converte entre formatos: JSON YAML TOML |
 | **Comparar** | Abre o conteúdo formatado em duas versões no [Diff Viewer](recursos-avancados.md#diff-engine) |
 
 ### Fluxo típico
@@ -36,7 +36,7 @@ A árvore de estrutura (painel lateral) permite explorar o documento de forma hi
 
 ---
 
-## ⚙ Gerenciador de Variáveis de Ambiente (`src/ui/env_manager.py`)
+## Gerenciador de Variáveis de Ambiente (`src/ui/env_manager.py`)
 
 Atalho: **Ferramentas → Utilitários de Desenvolvimento → Variáveis de Env**.
 
@@ -52,7 +52,7 @@ A janela tem três abas:
 
 - Visualizar todas as variáveis do processo atual (`os.environ`)
 - Adicionar, editar ou remover variáveis para a sessão corrente (afeta apenas o processo do Codis, não o sistema)
-- **Perfis `.env`**: criar, importar e exportar arquivos `.env` completos, e aplicá-los à sessão atual
+- **Perfis `.env`**: criar, importar e exportar arquivos `.env` completos, e aplicá-los à sessão atual. O nome do perfil não pode conter `/` nem `\`, um perfil que já existe não é substituído sem confirmação (a resposta padrão é "Não") e os perfis são criados com permissão restrita ao seu usuário (`0600` no Linux e no macOS), já que costumam guardar segredos
 - Pesquisa e filtro por nome de variável
 - **Geração de snippets** prontos em `export VAR=valor` (bash), `setx VAR valor` (cmd) e `$env:VAR = "valor"` (PowerShell)
 - **Diff entre o env atual e um perfil salvo** - útil para descobrir rapidamente o que mudou entre ambientes (ex.: comparar `.env.production` com o ambiente local)
@@ -63,7 +63,7 @@ O parser interno (`_parse_env_file`) lê o formato `.env` simples (`CHAVE=valor`
 
 ---
 
-## 🔗 Dependency Graph (`src/ui/dependency_graph.py`)
+## Dependency Graph (`src/ui/dependency_graph.py`)
 
 Atalho: **Ferramentas → Utilitários de Desenvolvimento → Grafo de Deps**.
 

@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group" open><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html" class="is-current" aria-current="page">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-builds-e-empacotamento">📦 Builds e Empacotamento<a class="anchor" href="#-builds-e-empacotamento" aria-label="Link para esta seção">#</a></h1>
+<h1 id="builds-e-empacotamento">Builds e Empacotamento<a class="anchor" href="#builds-e-empacotamento" aria-label="Link para esta seção">#</a></h1>
 <p>Esta página descreve como empacotar o Codis para distribuição.</p>
 <hr />
 <h2 id="script-de-empacotamento">Script de Empacotamento<a class="anchor" href="#script-de-empacotamento" aria-label="Link para esta seção">#</a></h2>
@@ -111,21 +113,18 @@
 </code></pre>
 <hr />
 <h2 id="setuppy">setup.py<a class="anchor" href="#setuppy" aria-label="Link para esta seção">#</a></h2>
-<p>O <code>setup.py</code> na raiz define os metadados do pacote Python. A versão <strong>não é hardcoded</strong> - é extraída dinamicamente de <code>APP_VERSION</code> em <code>src/constants.py</code> via regex, para nunca ficar dessincronizada:</p>
+<p>O <code>setup.py</code> na raiz define os metadados do pacote Python. A versão <strong>não é hardcoded</strong>: <code>setup.py</code>, o <code>pyproject.toml</code> (<code>dynamic = [&quot;version&quot;]</code>), o <code>package_codis.py</code>, o pipeline e o gerador de docs leem <code>APP_VERSION</code> de <code>src/constants.py</code> por <code>tools/appversion.py</code>, que usa regex em vez de importar o pacote (o import exigiria Tkinter):</p>
 <pre><code class="language-python"># setup.py (resumido)
-import re
+import sys
 from pathlib import Path
 from setuptools import setup, find_packages
 
-def _find_version() -&gt; str:
-    &quot;&quot;&quot;Extrai APP_VERSION de src/constants.py.&quot;&quot;&quot;
-    m = re.search(r'^APP_VERSION\s*=\s*[&quot;\']([^&quot;\']+)[&quot;\']',
-                  Path(&quot;src/constants.py&quot;).read_text(encoding=&quot;utf-8&quot;), re.MULTILINE)
-    return m.group(1)
+sys.path.insert(0, str(Path(__file__).resolve().parent / &quot;tools&quot;))
+from appversion import app_version
 
 setup(
     name=&quot;codis&quot;,
-    version=_find_version(),
+    version=app_version(),
     python_requires=&quot;&gt;=3.12&quot;,
     packages=find_packages(exclude=[&quot;tests*&quot;, &quot;docs*&quot;, &quot;wiki*&quot;, &quot;build*&quot;, &quot;dist*&quot;]),
     install_requires=[],           # sem dependências obrigatórias
@@ -133,7 +132,7 @@ setup(
         &quot;recommended&quot;: [&quot;send2trash&gt;=1.8.0&quot;, &quot;Pillow&gt;=9.0.0&quot;, &quot;markdown&gt;=3.4.0&quot;],
         &quot;full&quot;: [&quot;send2trash&gt;=1.8.0&quot;, &quot;Pillow&gt;=9.0.0&quot;, &quot;markdown&gt;=3.4.0&quot;,
                  &quot;py7zr&gt;=0.20.0&quot;, &quot;rarfile&gt;=4.0&quot;],
-        &quot;dev&quot;: [&quot;pyinstaller&quot;, &quot;pytest&quot;, &quot;pytest-cov&quot;, &quot;flake8&quot;, &quot;pylint&quot;],
+        &quot;dev&quot;: [&quot;pyinstaller&quot;, &quot;pytest&quot;, &quot;pytest-cov&quot;, &quot;ruff&quot;, &quot;mypy&quot;],
     },
     entry_points={
         &quot;console_scripts&quot;: [&quot;codis = run:main&quot;],
@@ -142,7 +141,7 @@ setup(
 )
 </code></pre>
 <blockquote>
-<p><code>pip install .[dev]</code> instala as ferramentas de desenvolvimento (PyInstaller, pytest, flake8, pylint) de uma vez.</p>
+<p><code>pip install .[dev]</code> instala as ferramentas de desenvolvimento (PyInstaller, pytest, ruff, mypy e outras) de uma vez. O trecho acima é um resumo; a lista completa está no <code>pyproject.toml</code>.</p>
 </blockquote>
 <h3 id="instalação-via-pip-modo-desenvolvimento">Instalação via pip (modo desenvolvimento)<a class="anchor" href="#instalação-via-pip-modo-desenvolvimento" aria-label="Link para esta seção">#</a></h3>
 <pre><code class="language-bash">pip install -e .
@@ -162,10 +161,13 @@ rarfile&gt;=4.0         # suporte a .rar
 <h2 id="empacotamento-com-pyinstaller">Empacotamento com PyInstaller<a class="anchor" href="#empacotamento-com-pyinstaller" aria-label="Link para esta seção">#</a></h2>
 <p>O Codis inclui um modo dedicado em <code>package_codis.py</code> que monta automaticamente todos os parâmetros corretos do PyInstaller - é a forma recomendada de gerar um executável, em vez de chamar <code>pyinstaller</code> manualmente:</p>
 <pre><code class="language-bash">pip install pyinstaller
-python package_codis.py pyinstaller            # gera em modo --onedir (padrão)
-python package_codis.py pyinstaller --onefile  # executável único em vez de pasta
+python package_codis.py pyinstaller            # executável único (--onefile, padrão)
+python package_codis.py pyinstaller --onedir   # pasta em vez de executável único
 python package_codis.py pyinstaller --debug    # mantém console para depuração
 </code></pre>
+<blockquote>
+<p>Sem o PyInstaller instalado o build não começa. No Gerenciador de Pacotes do Codis, a aba <strong>Codis Deps</strong> tem o grupo <strong>Compilar o Codis</strong> (PyInstaller, <code>build</code> e <code>twine</code>) e o botão <strong>Compilar o Codis</strong>, que instala só o que falta para gerar o executável.</p>
+</blockquote>
 <p>O padrão é um <strong>executável único</strong> (<code>--onefile</code>, mesmo modo do CI); use <code>--onedir</code> para gerar uma pasta (inicia mais rápido, pois não auto-extrai a cada execução).</p>
 <p>Por baixo dos panos, o script monta automaticamente:</p>
 <ul>
@@ -381,7 +383,7 @@ python -m nuitka --onefile --enable-plugin=tk-inter \
 </blockquote>
 <hr />
 <h2 id="testes">Testes<a class="anchor" href="#testes" aria-label="Link para esta seção">#</a></h2>
-<p>Os testes ficam em <code>tests/</code> - 70 arquivos, 1683 casos no total, rodando 100% headless (sem display gráfico):</p>
+<p>Os testes ficam em <code>tests/</code> - 95 arquivos, 2282 casos no total, rodando 100% headless (sem display gráfico):</p>
 <pre><code>tests/
 ├── conftest.py              ← Fixtures compartilhadas + stub de Tkinter
 ├── test_config.py           ← Testes do ConfigManager
@@ -412,11 +414,12 @@ pytest tests/ --cov=src --cov-report=term-missing   # com cobertura
 <ul>
 <li><code>MAJOR.MINOR.PATCH</code> - ex: <code>1.0.0</code></li>
 <li>A versão é definida em <code>src/constants.py</code> (<code>APP_VERSION</code>)</li>
-<li>O codinome de cada versão é definido em <code>APP_CODENAME</code> (ex: <code>&quot;Aether&quot;</code>)</li>
+<li>O codinome de cada versão é definido em <code>APP_CODENAME</code> (ex: <code>&quot;Caelus&quot;</code>)</li>
 </ul>
 <p>Para lançar uma versão <strong>não é preciso criar tag nem rodar nada manualmente</strong>:</p>
 <ol>
 <li>Atualize <code>CHANGELOG.md</code> (seção <code>## [X.Y.Z]</code>) e <code>APP_VERSION</code> em <code>src/constants.py</code>.</li>
+<li>Rode <code>make version</code> (<code>python tools/sync_version.py</code>) e <code>make docs</code>: a versão é propagada para o <code>CITATION.cff</code> e para todo texto entre <code>&lt;!--v--&gt;</code> e <code>&lt;!--/v--&gt;</code> nos <code>.md</code> e no <code>docs/index.html</code>; o restante do site já deriva de <code>APP_VERSION</code>. O CI roda <code>sync_version.py --check</code> e falha se algo ficar para trás.</li>
 <li>Faça o commit/merge em <code>main</code>.</li>
 </ol>
 <p>O <code>pipeline.yml</code> percebe que <code>vX.Y.Z</code> ainda não existe, valida, compila todas as plataformas, gera o ZIP do código-fonte e os checksums e publica a release oficial - tudo na mesma execução. Os commits seguintes (sem mudar a versão) apenas atualizam a pré-release <code>nightly</code>.</p>
@@ -424,10 +427,29 @@ pytest tests/ --cov=src --cov-report=term-missing   # com cobertura
 <h3 id="requisitos-de-runtime-do-executável-compilado">Requisitos de runtime do executável compilado<a class="anchor" href="#requisitos-de-runtime-do-executável-compilado" aria-label="Link para esta seção">#</a></h3>
 <p>O binário gerado por <code>package_codis.py pyinstaller</code> <strong>não</strong> embute Python para rodar
 <code>pip</code>, <code>venv</code>, servidores LSP baseados em Python (<code>pylsp</code>, <code>pyright</code>...) nem o
-code runner de Python: eles usam o Python do sistema (ver <em>Troubleshooting</em>). Ao
+code runner de Python: eles usam o Python do <strong>ambiente virtual adotado</strong> (ver
+abaixo) ou, sem ele, o Python do sistema (ver <em>Troubleshooting</em>). Ao
 adicionar código que lança subprocessos Python, use <code>src/pyexec.py</code>
 (<code>python_cmd()</code>, <code>child_env()</code>, <code>script_command()</code>) - <strong>nunca <code>sys.executable</code></strong>,
 que no executável compilado é o próprio Codis.</p>
+<h4 id="executável-rodando-em-cima-de-um-venv">Executável rodando em cima de um venv<a class="anchor" href="#executável-rodando-em-cima-de-um-venv" aria-label="Link para esta seção">#</a></h4>
+<p>O executável pode ser executado em um venv, inclusive um criado pelo próprio
+Gerenciador Pip (<code>src/venv_runtime.py</code>). Adotar um venv faz duas coisas:</p>
+<ul>
+<li><strong>Ambiente (imediato):</strong> o <code>python</code> do venv vira o Python de pip, <code>venv</code>, LSP,
+code runner e terminal; <code>VIRTUAL_ENV</code> é definido e <code>bin</code>/<code>Scripts</code> vai à frente do <code>PATH</code>.</li>
+<li><strong>Imports (na partida):</strong> o <code>site-packages</code> do venv entra no <code>sys.path</code> <strong>antes</strong>
+do bundle, então Pillow, markdown, psutil, <code>pip</code> etc. vêm do venv.</li>
+</ul>
+<p>Como escolher o venv (da maior para a menor prioridade): <code>--no-venv</code>,
+<code>--venv CAMINHO</code>, a variável <code>CODIS_VENV</code>, a escolha salva no Gerenciador Pip
+(<code>~/.codis/runtime_venv.json</code>) e, por fim, um venv ativado no shell. No
+executável, o shell ativado é detectado pelo <code>PATH</code>, porque o PyInstaller remove
+<code>VIRTUAL_ENV</code>.</p>
+<p>Limites: os módulos do venv só são carregados no processo se o venv for da
+<strong>mesma versão menor do Python</strong> que o executável embutiu (hoje 3.12), por causa
+das extensões compiladas; caso contrário só o ambiente dos subprocessos muda.
+Nomes da biblioteca padrão e o pacote <code>src</code> nunca são sobrescritos pelo venv.</p>
 
     </article>
     <footer class="pager">
@@ -443,7 +465,7 @@ que no executável compilado é o próprio Codis.</p>
     <ul><li class="l2"><a href="#script-de-empacotamento">Script de Empacotamento</a></li><li class="l2"><a href="#setuppy">setup.py</a></li><li class="l3"><a href="#instalação-via-pip-modo-desenvolvimento">Instalação via pip (modo desenvolvimento)</a></li><li class="l2"><a href="#dependências">Dependências</a></li><li class="l2"><a href="#empacotamento-com-pyinstaller">Empacotamento com PyInstaller</a></li><li class="l2"><a href="#empacotamento-com-nuitka-alternativa-não-oficial">Empacotamento com Nuitka (alternativa não-oficial)</a></li><li class="l2"><a href="#github-actions">GitHub Actions</a></li><li class="l3"><a href="#o-pipeline-commit--build--release">O pipeline (commit build release)</a></li><li class="l3"><a href="#canais-de-release">Canais de release</a></li><li class="l3"><a href="#todos-os-workflows">Todos os workflows</a></li><li class="l3"><a href="#disparo-manual">Disparo manual</a></li><li class="l3"><a href="#onde-cada-coisa-roda-para-não-duplicar">Onde cada coisa roda (para não duplicar)</a></li><li class="l2"><a href="#testes">Testes</a></li><li class="l2"><a href="#distribuição-como-zip-portátil">Distribuição como ZIP Portátil</a></li><li class="l2"><a href="#versionamento">Versionamento</a></li><li class="l3"><a href="#requisitos-de-runtime-do-executável-compilado">Requisitos de runtime do executável compilado</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

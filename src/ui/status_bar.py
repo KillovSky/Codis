@@ -56,6 +56,8 @@ class StatusBar(tk.Frame):
         self._segs: dict[str, tk.Label] = {}
         self._right_labels: dict[str, tk.Label] = {}
         self._extra_segs: dict[str, tk.Label] = {}
+        self._plugin_segs: dict[str, tuple] = {}
+        self._plugin_tick_running = False
         self._notif_job: str | None = None
         self._notif_history: list[tuple[str, str]] = []
         self._build()
@@ -142,6 +144,78 @@ class StatusBar(tk.Frame):
         )
         lbl.pack(side="right", fill="y")
         return lbl
+
+    def add_plugin_item(
+        self,
+        item_id: str,
+        text_fn: Callable[[], str],
+        click_fn: Callable[[], None] | None = None,
+        side: str = "right",
+        *,
+        tooltip: str = "",
+        priority: int = 0,
+    ) -> None:
+        """Adiciona um segmento de plugin. ``priority`` é aceito, mas ainda não ordena."""
+        del priority
+        self.remove_plugin_item(item_id)
+        parent = self._left if side == "left" else self._right
+        t = self._tmgr.theme
+        sep = tk.Frame(parent, bg=t.statusbar_sep, width=1)
+        lbl = tk.Label(
+            parent,
+            text="",
+            bg=t.statusbar_bg,
+            fg=t.statusbar_fg,
+            font=(FONT_UI, 9),
+            cursor="hand2" if click_fn else "arrow",
+        )
+        pack_side = "left" if side == "left" else "right"
+        sep.pack(side=pack_side, fill="y", pady=4)
+        lbl.pack(side=pack_side, fill="y")
+        if click_fn is not None:
+            lbl.bind("<Button-1>", lambda _e: self._safe(click_fn))
+        self._plugin_segs[item_id] = (lbl, sep, text_fn, tooltip)
+        self.refresh_item(item_id)
+        if not self._plugin_tick_running:
+            self._plugin_tick_running = True
+            self.after(1500, self._plugin_tick)
+
+    @staticmethod
+    def _safe(fn: Callable[[], object]) -> None:
+        try:
+            fn()
+        except Exception as exc:
+            logger.warning("Item da barra de status falhou: %s", exc)
+
+    def refresh_item(self, item_id: str) -> None:
+        """Reavalia o texto de um segmento de plugin."""
+        entry = self._plugin_segs.get(item_id)
+        if entry is None:
+            return
+        lbl, _sep, text_fn, _tip = entry
+        try:
+            text = str(text_fn())
+        except Exception as exc:
+            logger.warning("Texto do item '%s' falhou: %s", item_id, exc)
+            text = "?"
+        with contextlib.suppress(tk.TclError):
+            lbl.config(text=f"  {text}  " if text else "")
+
+    def remove_plugin_item(self, item_id: str) -> None:
+        """Remove um segmento de plugin."""
+        entry = self._plugin_segs.pop(item_id, None)
+        if entry is not None:
+            for widget in entry[:2]:
+                with contextlib.suppress(tk.TclError):
+                    widget.destroy()
+
+    def _plugin_tick(self) -> None:
+        for item_id in list(self._plugin_segs):
+            self.refresh_item(item_id)
+        if self._plugin_segs:
+            self.after(1500, self._plugin_tick)
+        else:
+            self._plugin_tick_running = False
 
     def set_cursor(self, line: int, col: int) -> None:
         self._right_labels["cursor"].config(text=f"  Ln {line}, Col {col}  ")
@@ -324,6 +398,7 @@ class StatusBar(tk.Frame):
             list(self._segs.values())
             + list(self._right_labels.values())
             + list(self._extra_segs.values())
+            + [e[0] for e in self._plugin_segs.values()]
             + [self._notif]
         )
         cfg_many(all_labels, bg=t.statusbar_bg, fg=t.statusbar_fg)

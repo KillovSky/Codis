@@ -10,8 +10,12 @@ from pathlib import Path
 from typing import Any
 
 APP_NAME = "Codis"
-APP_VERSION = "1.0.1"
-APP_CODENAME = "Aether"
+APP_VERSION = "1.1.0"
+APP_CODENAME = "Caelus"
+
+REPO_URL = "https://github.com/KillovSky/Codis"
+RELEASES_URL = f"{REPO_URL}/releases"
+DISCORD_URL = "https://discord.gg/ZtN9UH7XZu"
 
 
 def _resolve_fonts() -> tuple[str, str]:
@@ -29,6 +33,45 @@ def _resolve_fonts() -> tuple[str, str]:
 
 
 FONT_UI, FONT_MONO = _resolve_fonts()
+
+# Pastas geradas, de terceiros ou de controle de versão: as ferramentas que varrem o
+# projeto (busca, estatísticas, TODOs e contexto/ferramentas da IA) não entram nelas.
+SKIP_DIRS: frozenset[str] = frozenset(
+    {
+        ".cargo",
+        ".codis_trash",
+        ".coverage",
+        ".eclipse",
+        ".eggs",
+        ".env",
+        ".git",
+        ".gradle",
+        ".hg",
+        ".idea",
+        ".mypy_cache",
+        ".next",
+        ".nox",
+        ".pnp",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".svn",
+        ".tox",
+        ".venv",
+        ".vscode",
+        ".yarn",
+        "__pycache__",
+        "_build",
+        "build",
+        "coverage",
+        "dist",
+        "env",
+        "node_modules",
+        "out",
+        "site",
+        "target",
+        "venv",
+    }
+)
 del _resolve_fonts
 FONT_SIZE = 13
 FONT_MIN = 7
@@ -96,7 +139,9 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 PLUGINS_DIR = CONFIG_DIR / "plugins"
 SNIPPETS_DIR = CONFIG_DIR / "snippets"
 THEMES_DIR = CONFIG_DIR / "themes"
+EXTENSIONS_DIR = CONFIG_DIR / "extensions"
 SESSIONS_FILE = CONFIG_DIR / "session.json"
+RECOVERY_DIR = CONFIG_DIR / "recovery"
 KEYBINDINGS_FILE = CONFIG_DIR / "keybindings.json"
 
 AUTO_CLOSE: dict[str, str] = {
@@ -275,6 +320,9 @@ LANG_LABEL: dict[str, str] = {
     "docker": "Dockerfile",
     "makefile": "Makefile",
 }
+
+# Metadados extras registrados por plugins (comment_block, bracket_pairs, indent_rules, lsp_command).
+LANG_META: dict[str, dict] = {}
 
 LANG_COMMENT: dict[str, str] = {
     "python": "#",
@@ -2392,6 +2440,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "autosave": False,
     "respect_ignore_files": True,
     "autosave_delay": 30,
+    "recovery_enabled": True,
+    "recovery_interval": 20,
     "format_on_save": False,
     "trim_trailing_whitespace": True,
     "insert_final_newline": True,
@@ -2418,6 +2468,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "lsp_diagnostics": True,
     "default_shell": "",
     "terminal_font_size": 12,
+    "terminal_internal_python_warning": True,
     "git_enabled": True,
     "git_auto_fetch": False,
     "git_fetch_interval": 180,
@@ -2429,6 +2480,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "recent_folders": [],
     "session_restore": False,
     "exit_save_mode": "ask",
+    "startup_screen": "editor",
     "session_save_on_exit": True,
     "confirm_delete": True,
     "trash_backend": "workspace",

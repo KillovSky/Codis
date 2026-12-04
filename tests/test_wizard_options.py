@@ -145,6 +145,9 @@ def wizard(monkeypatch):
     instance._size_var = _Var(14)
     instance._tab_var = _Var(4)
     instance._shell_var2 = _Var("bash")
+    instance._scale_auto = _Var(True)
+    instance._scale_manual = _Var(100)
+    instance._auto_pct = 100
     instance._tts_bridge = MagicMock(available=True)
     instance._tts_status = None
     return instance, THEMES["nord"]

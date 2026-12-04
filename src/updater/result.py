@@ -13,10 +13,10 @@ class UpdateMode(enum.Enum):
     """Apenas verifica se há nova versão, sem instalar."""
 
     SMART = "smart"
-    """Baixa somente os arquivos modificados no commit (diff patch)."""
+    """Baixa somente os arquivos modificados, conferindo o hash Git de cada um."""
 
     ZIP = "zip"
-    """Baixa o ZIP da release e sobrescreve a instalação atual."""
+    """Baixa o ZIP do código-fonte (verificado por SHA-256) e sobrescreve a instalação."""
 
     REINSTALL = "reinstall"
     """Remove a instalação existente e instala do zero via ZIP."""
@@ -25,7 +25,7 @@ class UpdateMode(enum.Enum):
     """Força a reinstalação mesmo estando na versão mais recente."""
 
     BINARY = "binary"
-    """Substitui o executável empacotado (PyInstaller) em tempo real."""
+    """Baixa o executável da plataforma (verificado por SHA-256) e substitui o atual."""
 
 
 class UpdateStatus(enum.Enum):
@@ -65,13 +65,7 @@ class ReleaseInfo:
     """Lista de assets da release (executáveis, ZIPs, etc.)."""
 
     zip_url: str = ""
-    """URL do source ZIP da release."""
-
-    tarball_url: str = ""
-    """URL do source tarball."""
-
-    commit_sha: str = ""
-    """SHA do commit apontado pela tag."""
+    """URL do zipball gerado pelo GitHub (sem checksum publicado; só informativo)."""
 
     @classmethod
     def from_api(cls, data: dict) -> ReleaseInfo:
@@ -86,7 +80,6 @@ class ReleaseInfo:
             published_at=data.get("published_at", ""),
             assets=data.get("assets", []),
             zip_url=data.get("zipball_url", ""),
-            tarball_url=data.get("tarball_url", ""),
         )
 
 

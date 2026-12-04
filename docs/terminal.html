@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-terminal">💻 Terminal<a class="anchor" href="#-terminal" aria-label="Link para esta seção">#</a></h1>
+<h1 id="terminal">Terminal<a class="anchor" href="#terminal" aria-label="Link para esta seção">#</a></h1>
 <p>O Codis possui um terminal integrado completo com suporte a múltiplos shells e REPLs interativos.</p>
 <hr />
 <h2 id="abrindo-o-terminal">Abrindo o Terminal<a class="anchor" href="#abrindo-o-terminal" aria-label="Link para esta seção">#</a></h2>
@@ -120,7 +122,7 @@
 </tr>
 <tr>
 <td>Menu <strong>Terminal → Novo Terminal</strong></td>
-<td>Abre um novo terminal adicional <em>(o menu exibe o rótulo &quot;Ctrl+Shift+`&quot;, mas não há bind de teclado funcional para essa combinação no código atual)</em></td>
+<td>Abre um novo terminal adicional</td>
 </tr>
 <tr>
 <td>Menu <strong>Terminal → Novo Terminal</strong></td>
@@ -360,6 +362,85 @@
 </tr>
 </tbody>
 </table></div>
+<h3 id="python-interno-codis">Python interno (Codis)<a class="anchor" href="#python-interno-codis" aria-label="Link para esta seção">#</a></h3>
+<p>Além dos shells e REPLs acima, o seletor do terminal sempre oferece <strong>Python interno (Codis)</strong>. Ele não abre um processo
+separado: o código digitado roda <strong>dentro do próprio processo do Codis</strong>, com acesso direto aos objetos em uso. É a forma de
+inspecionar e alterar o programa em tempo real.</p>
+<blockquote>
+<p><strong>Risco real.</strong> Alterar o Codis em tempo real pode causar bugs difíceis de diagnosticar, travar ou fechar o programa e perder
+trabalho não salvo. Antes de abrir a primeira aba, o Codis mostra um aviso e só continua se você confirmar. A caixa
+<strong>Não mostrar este aviso novamente</strong> desliga os avisos futuros; para religar, use a opção
+<code>terminal_internal_python_warning</code> (Configurações → Terminal).</p>
+</blockquote>
+<p>Nada é aberto na rede: o único ponto de acesso é a aba do terminal.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Nome no REPL</th>
+<th>O que é</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>app</code></td>
+<td>A instância principal do Codis (<code>None</code> no terminal standalone)</td>
+</tr>
+<tr>
+<td><code>root</code></td>
+<td>A janela raiz do Tkinter</td>
+</tr>
+<tr>
+<td><code>cfg</code></td>
+<td>O gerenciador de configurações</td>
+</tr>
+<tr>
+<td><code>tmgr</code></td>
+<td>O gerenciador de temas</td>
+</tr>
+<tr>
+<td><code>terminal</code></td>
+<td>O painel de terminal que hospeda a aba</td>
+</tr>
+<tr>
+<td><code>cwd</code></td>
+<td>Diretório de trabalho da aba</td>
+</tr>
+<tr>
+<td><code>src</code></td>
+<td>O pacote do Codis (<code>src.terminal</code>, <code>src.lsp</code> ...)</td>
+</tr>
+<tr>
+<td><code>ui(fn, *args)</code></td>
+<td>Executa <code>fn</code> na thread da interface e devolve o resultado</td>
+</tr>
+<tr>
+<td><code>reload(modulo)</code></td>
+<td>Recarrega um módulo (por objeto ou nome). Instâncias já criadas mantêm o código antigo</td>
+</tr>
+<tr>
+<td><code>modules(prefixo)</code></td>
+<td>Lista os módulos carregados (padrão: <code>src</code>)</td>
+</tr>
+<tr>
+<td><code>cd(caminho)</code></td>
+<td>Muda a variável <code>cwd</code>; não altera o diretório do processo</td>
+</tr>
+<tr>
+<td><code>run_file(caminho)</code></td>
+<td>Executa um arquivo <code>.py</code> como <code>__main__</code> neste processo</td>
+</tr>
+</tbody>
+</table></div>
+<p>Comportamento:</p>
+<ul>
+<li>O código roda numa thread própria, então a interface continua respondendo. <strong>Ctrl+C</strong> interrompe o que estiver em execução,
+inclusive um laço infinito; código preso em chamada nativa só para quando ela retornar.</li>
+<li>Para mexer em widgets com segurança, use <code>ui(...)</code>; chamadas diretas ao Tk a partir do REPL são repassadas à thread principal
+pelo <code>_tkinter</code>, mas estruturas do Codis alteradas ao mesmo tempo pela interface podem sofrer condições de corrida.</li>
+<li><code>print</code>, erros e tracebacks aparecem na aba. <code>exit()</code> não fecha o Codis e <code>input()</code> falha com <code>EOFError</code>.</li>
+<li>Fechar a aba interrompe o código em execução. O que foi alterado no processo continua valendo até reiniciar o Codis.</li>
+<li>O seletor de shell padrão (<code>default_shell</code>) não lista essa opção, para que ela nunca abra sem um clique deliberado.</li>
+</ul>
 <p>Se nenhum shell ou REPL estiver disponível, o fallback final é <code>cmd.exe</code> no Windows ou <code>/bin/sh</code> no Linux/macOS.</p>
 <hr />
 <h2 id="configurações-do-terminal">Configurações do Terminal<a class="anchor" href="#configurações-do-terminal" aria-label="Link para esta seção">#</a></h2>
@@ -382,6 +463,11 @@
 <td><code>12</code></td>
 <td>Tamanho da fonte</td>
 </tr>
+<tr>
+<td><code>terminal_internal_python_warning</code></td>
+<td><code>true</code></td>
+<td>Mostra o aviso de risco antes de abrir o Python interno</td>
+</tr>
 </tbody>
 </table></div>
 <p>O shell padrão pode ser alterado via <code>Ctrl+,</code> ou clicando no nome do shell na barra de status do terminal.</p>
@@ -399,7 +485,7 @@
 <tbody>
 <tr>
 <td>Novo Terminal</td>
-<td>- <em>(rótulo &quot;Ctrl+Shift+`&quot; no menu, sem bind funcional)</em></td>
+<td>-</td>
 <td>Cria uma nova instância de terminal</td>
 </tr>
 <tr>
@@ -556,10 +642,10 @@ Dica Direta: Konami Code.</p>
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#abrindo-o-terminal">Abrindo o Terminal</a></li><li class="l2"><a href="#shells-suportados">Shells Suportados</a></li><li class="l3"><a href="#windows">Windows</a></li><li class="l3"><a href="#linux--macos">Linux / macOS</a></li><li class="l3"><a href="#repls-de-linguagens-multiplataforma">REPLs de Linguagens (Multiplataforma)</a></li><li class="l2"><a href="#configurações-do-terminal">Configurações do Terminal</a></li><li class="l2"><a href="#operações-disponíveis">Operações Disponíveis</a></li><li class="l3"><a href="#via-menu-terminal">Via Menu Terminal</a></li><li class="l3"><a href="#executar-arquivo-f5">Executar Arquivo (F5)</a></li><li class="l3"><a href="#executar-seleção">Executar Seleção</a></li><li class="l2"><a href="#diretório-de-trabalho">Diretório de Trabalho</a></li><li class="l2"><a href="#múltiplas-instâncias">Múltiplas Instâncias</a></li><li class="l2"><a href="#easter-eggs-via-terminal">Easter Eggs via Terminal</a></li><li class="l2"><a href="#modo-k-ui-terminal-flutuante">Modo K-UI: Terminal Flutuante</a></li></ul>
+    <ul><li class="l2"><a href="#abrindo-o-terminal">Abrindo o Terminal</a></li><li class="l2"><a href="#shells-suportados">Shells Suportados</a></li><li class="l3"><a href="#windows">Windows</a></li><li class="l3"><a href="#linux--macos">Linux / macOS</a></li><li class="l3"><a href="#repls-de-linguagens-multiplataforma">REPLs de Linguagens (Multiplataforma)</a></li><li class="l3"><a href="#python-interno-codis">Python interno (Codis)</a></li><li class="l2"><a href="#configurações-do-terminal">Configurações do Terminal</a></li><li class="l2"><a href="#operações-disponíveis">Operações Disponíveis</a></li><li class="l3"><a href="#via-menu-terminal">Via Menu Terminal</a></li><li class="l3"><a href="#executar-arquivo-f5">Executar Arquivo (F5)</a></li><li class="l3"><a href="#executar-seleção">Executar Seleção</a></li><li class="l2"><a href="#diretório-de-trabalho">Diretório de Trabalho</a></li><li class="l2"><a href="#múltiplas-instâncias">Múltiplas Instâncias</a></li><li class="l2"><a href="#easter-eggs-via-terminal">Easter Eggs via Terminal</a></li><li class="l2"><a href="#modo-k-ui-terminal-flutuante">Modo K-UI: Terminal Flutuante</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

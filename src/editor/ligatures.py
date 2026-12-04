@@ -59,7 +59,6 @@ class LigatureEngine:
     """
 
     def __init__(self, text: tk.Text, accent_color: str = "#cba6f7") -> None:
-        """Inicializa o motor de ligaduras tipográficas."""
         self._text = text
         self._accent = accent_color
         self._enabled = False

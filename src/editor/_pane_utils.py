@@ -9,6 +9,7 @@ Ambos importam deste módulo sem criar ciclo.
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import tkinter as tk
 import urllib.parse
@@ -149,7 +150,7 @@ class _BinaryDialog:
         win.bind("<Escape>", lambda _e: win.destroy())
 
         win.update_idletasks()
-        try:
+        with contextlib.suppress(tk.TclError):
             px = (
                 parent.winfo_rootx()
                 + parent.winfo_width() // 2
@@ -161,8 +162,10 @@ class _BinaryDialog:
                 - win.winfo_height() // 2
             )
             win.geometry(f"+{px}+{py}")
-        except tk.TclError:
-            pass
 
         parent.wait_window(win)
         return result[0]
+
+
+class SaveDeclined(Exception):
+    """O usuário recusou a conversão de codificação: o salvamento é cancelado sem novo aviso."""

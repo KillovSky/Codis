@@ -5,7 +5,7 @@ Fontes:
   - wiki/*.md            -> guias (uma página HTML por arquivo; wiki/Home.md vira docs/documentacao.html)
   - CHANGELOG/ROADMAP/CONTRIBUTING/SECURITY/AUTHORS.md (raiz) -> páginas do projeto
 A navegação lateral é lida de wiki/Home.md (grupos e ordem). docs/index.html é a página inicial
-escrita à mão e NÃO é sobrescrita.
+escrita à mão e NÃO é regerada: só os trechos entre <!--v--> e <!--/v--> recebem APP_VERSION.
 
 Uso:
     pip install -r tools/requirements-docs.txt
@@ -23,7 +23,9 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from appversion import app_codename, app_version
 from markdown_it import MarkdownIt
+from sync_version import expand_markers, stamp
 
 ROOT = Path(__file__).resolve().parent.parent
 WIKI = ROOT / "wiki"
@@ -120,7 +122,7 @@ def rewrite_href(href: str, wiki_slugs: set[str], origin_in_wiki: bool) -> tuple
 
 
 def render(page: Page, md: MarkdownIt, wiki_slugs: set[str], origin_in_wiki: bool) -> None:
-    raw = page.src.read_text(encoding="utf-8")
+    raw = expand_markers(page.src.read_text(encoding="utf-8"), app_version())
     body = md.render(raw)
 
     def fix_attr(m: re.Match) -> str:
@@ -245,9 +247,7 @@ TEMPLATE = """<!DOCTYPE html>
 
 
 def build(out: Path) -> list[str]:
-    facts_const = (ROOT / "src/constants.py").read_text(encoding="utf-8")
-    version = re.search(r'APP_VERSION = "([^"]+)"', facts_const).group(1)
-    codename = re.search(r'APP_CODENAME = "([^"]+)"', facts_const).group(1)
+    version, codename = app_version(), app_codename()
     groups = parse_groups()
     md = md_engine()
     wiki_files = {p.stem.lower(): p for p in WIKI.glob("*.md") if not p.name.startswith("_") and p.stem != "Home"}
@@ -263,7 +263,7 @@ def build(out: Path) -> list[str]:
     for slug in order:
         pages.append(Page(slug, wiki_files[slug], "", group_of[slug]))
     hub = Page(HUB_SLUG, WIKI / "Home.md", "Documentação", "")
-    proj = [Page(s, ROOT / f, l, "Projeto") for f, (s, l) in PROJECT_DOCS.items() if (ROOT / f).exists()]
+    proj = [Page(slug, ROOT / f, label, "Projeto") for f, (slug, label) in PROJECT_DOCS.items() if (ROOT / f).exists()]
     wiki_slugs = set(wiki_files)
     for pg in pages + [hub] + proj:
         render(pg, md, wiki_slugs, origin_in_wiki=pg.src.parent == WIKI)
@@ -324,7 +324,14 @@ def build(out: Path) -> list[str]:
     return written
 
 
+def landing_page() -> tuple[Path, str]:
+    """``docs/index.html`` com a versão atual aplicada nos marcadores."""
+    path = OUT / "index.html"
+    return path, stamp(path.read_text(encoding="utf-8"), app_version())
+
+
 def main() -> int:
+    index, index_text = landing_page()
     if "--check" in sys.argv:
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
@@ -338,12 +345,15 @@ def main() -> int:
                 ta, tb = a.read_text(encoding="utf-8"), b.read_text(encoding="utf-8")
                 if ta != tb:
                     stale.append(f)
+            if index_text != index.read_text(encoding="utf-8"):
+                stale.append("index.html (versão)")
             if stale:
                 print("docs/ desatualizado; rode `python tools/build_site.py`:\n  " + "\n  ".join(stale))
                 return 1
             print("docs/ está atualizado.")
             return 0
     files = build(OUT)
+    index.write_text(index_text, encoding="utf-8")
     print(f"{len(files)} arquivos gerados em docs/")
     return 0
 

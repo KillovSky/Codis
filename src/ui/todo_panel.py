@@ -1,6 +1,6 @@
-"""
-and presents them in a filterable, navigable tree view with live-update
-support when files are saved.
+"""Painel de TODO: reúne os marcadores TODO/FIXME do workspace numa árvore filtrável.
+
+A lista é atualizada quando os arquivos são salvos.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from tkinter import ttk
 
-from src.constants import FONT_UI
+from src.constants import FONT_UI, SKIP_DIRS
 from src.i18n import _t
 
 TAGS: dict[str, dict] = {
@@ -37,22 +37,6 @@ _TAG_PAT = re.compile(
     re.IGNORECASE,
 )
 
-SKIP_DIRS = {
-    ".codis_trash",
-    ".git",
-    "__pycache__",
-    "node_modules",
-    ".venv",
-    "venv",
-    "dist",
-    "build",
-    ".next",
-    "coverage",
-    ".pytest_cache",
-    ".mypy_cache",
-    "target",
-    ".cargo",
-}
 SKIP_EXTS = {
     ".pyc",
     ".pyo",
@@ -79,13 +63,8 @@ MAX_SIZE = 2 * 1024 * 1024
 
 
 def _scan_file(path: Path) -> list[tuple[str, int, str]]:
-    """Executa 'scan file' e retorna o resultado.
-
-    Args:
-        path: Caminho do arquivo ou diretório.
-    """
     results: list[tuple[str, int, str]] = []
-    try:
+    with contextlib.suppress(OSError, UnicodeDecodeError):
         if path.stat().st_size > MAX_SIZE:
             return results
         text = path.read_text(encoding="utf-8", errors="replace")
@@ -95,17 +74,10 @@ def _scan_file(path: Path) -> list[tuple[str, int, str]]:
                 tag = m.group(1).upper()
                 msg = m.group(2).strip()[:140]
                 results.append((tag, lineno, msg))
-    except (OSError, UnicodeDecodeError):
-        pass
     return results
 
 
 def _scan_workspace(root: Path) -> dict[str, list[tuple[Path, int, str]]]:
-    """Executa 'scan workspace' e retorna o resultado.
-
-    Args:
-        root: Widget pai Tkinter.
-    """
     results: dict[str, list] = defaultdict(list)
     for path in root.rglob("*"):
         if not path.is_file():
@@ -128,7 +100,7 @@ class TodoPanel(tk.Frame):
         """
         Args:
             parent: Widget pai Tkinter.
-            config: Instância de ConfigManager.
+            cfg: Instância de ConfigManager.
         """
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
@@ -145,7 +117,6 @@ class TodoPanel(tk.Frame):
         self._ws = path
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -283,11 +254,7 @@ class TodoPanel(tk.Frame):
         self.after(0, lambda: self._populate(results))
 
     def _populate(self, results: dict) -> None:
-        """Popula a lista ou árvore com dados.
-
-        Args:
-            results: Parâmetro da operação.
-        """
+        """Popula a lista ou árvore com dados."""
         self._results = results
         self._scanning = False
         total = sum(len(v) for v in results.values())
@@ -350,11 +317,6 @@ class TodoPanel(tk.Frame):
         )
 
     def _on_double_click(self, _event: tk.Event) -> None:
-        """Trata o evento 'double click'.
-
-        Args:
-            _event: Parâmetro da operação.
-        """
         sel = self._tree.selection()
         if not sel:
             return
@@ -362,19 +324,17 @@ class TodoPanel(tk.Frame):
         tags = self._tree.item(item, "tags")
 
         if len(tags) >= 2 and self._open_file_at_line:
-            try:
+            with contextlib.suppress(ValueError, IndexError):
                 path = Path(tags[0])
                 line = int(tags[1])
                 if path.exists():
                     self._open_file_at_line(path, line)
-            except (ValueError, IndexError):
-                pass
 
     def notify_file_saved(self, path: Path) -> None:
         """Call after a file is saved to rescan only that file."""
         if not self._ws:
             return
-        try:
+        with contextlib.suppress(OSError, ValueError):
             rel_items = _scan_file(path)
 
             for tag in list(self._results.keys()):
@@ -385,8 +345,6 @@ class TodoPanel(tk.Frame):
             for tag, lineno, text in rel_items:
                 self._results.setdefault(tag, []).append((path, lineno, text))
             self.after(0, self._apply_filter)
-        except (OSError, ValueError):
-            pass
 
     def refresh(self) -> None:
         """Reinicia o scan do workspace."""

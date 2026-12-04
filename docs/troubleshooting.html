@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,11 +104,12 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-solução-de-problemas">🛠️ Solução de Problemas<a class="anchor" href="#-solução-de-problemas" aria-label="Link para esta seção">#</a></h1>
+<h1 id="solução-de-problemas">Solução de Problemas<a class="anchor" href="#solução-de-problemas" aria-label="Link para esta seção">#</a></h1>
 <p>Guia de diagnóstico técnico (comandos, logs, causas) para os problemas mais comuns. Para respostas rápidas em formato pergunta-resposta, veja também a <a href="faq.html">FAQ</a>.</p>
 <hr />
 <h2 id="índice">Índice<a class="anchor" href="#índice" aria-label="Link para esta seção">#</a></h2>
 <ul>
+<li><a href="#diagn%C3%B3stico-autom%C3%A1tico-doctorpy">Diagnóstico automático (<code>doctor.py</code>)</a></li>
 <li><a href="#o-codis-n%C3%A3o-abre--tela-preta">O Codis não abre / tela preta</a></li>
 <li><a href="#erro-no-module-named-tkinter">Erro: &quot;No module named tkinter&quot;</a></li>
 <li><a href="#fontes-distorcidas-ou-ileg%C3%ADveis">Fontes distorcidas ou ilegíveis</a></li>
@@ -121,6 +124,14 @@
 <li><a href="#configura%C3%A7%C3%B5es-corrompidas--reset">Configurações corrompidas / reset</a></li>
 <li><a href="#coletar-informa%C3%A7%C3%B5es-para-reportar-bug">Coletar informações para reportar bug</a></li>
 </ul>
+<hr />
+<h2 id="diagnóstico-automático-doctorpy">Diagnóstico automático (<code>doctor.py</code>)<a class="anchor" href="#diagnóstico-automático-doctorpy" aria-label="Link para esta seção">#</a></h2>
+<p>Antes de procurar o problema à mão, rode o diagnóstico na raiz do projeto. Ele confere a versão do Python, o Tkinter, as
+dependências opcionais, as ferramentas de build e o display, e diz exatamente o que falta e como corrigir:</p>
+<pre><code class="language-bash">python doctor.py             # resumo
+python doctor.py --verbose   # com detalhes de cada verificação
+python doctor.py --json      # saída para scripts e relatórios de bug
+</code></pre>
 <hr />
 <h2 id="o-codis-não-abre--tela-preta">O Codis não abre / tela preta<a class="anchor" href="#o-codis-não-abre--tela-preta" aria-label="Link para esta seção">#</a></h2>
 <p><strong>Sintomas:</strong> Processo Python inicia e termina sem abrir janela, ou janela aparece vazia/preta.</p>
@@ -364,7 +375,7 @@ pip list | grep -E &quot;Pillow|markdown|psutil|websockets|send2trash|charset|Py
 CODIS_DEBUG=1 python run.py 2&gt;&amp;1 | tail -100
 </code></pre>
 <p>Cole essas informações no template de bug report:
-<a href="https://github.com/KillovSky/Codis/issues/new?template=bug_report.yml" target="_blank" rel="noopener">🐛 Abrir bug report</a></p>
+<a href="https://github.com/KillovSky/Codis/issues/new?template=bug_report.yml" target="_blank" rel="noopener">Abrir bug report</a></p>
 <hr />
 <h2 id="codis-compilado-pip-venv-lsp-e-git">Codis compilado: pip, venv, LSP e Git<a class="anchor" href="#codis-compilado-pip-venv-lsp-e-git" aria-label="Link para esta seção">#</a></h2>
 <p>O executável compilado (PyInstaller) <strong>não inclui um interpretador Python</strong> para os
@@ -375,6 +386,14 @@ encontrado&quot;</em>:</p>
 <li>Instale o Python em python.org (marque <em>Add to PATH</em>), ou</li>
 <li>defina <code>CODIS_PYTHON</code> com o caminho do <code>python</code>/<code>python.exe</code> e reinicie.</li>
 </ol>
+<h3 id="usar-um-ambiente-virtual-venv">Usar um ambiente virtual (venv)<a class="anchor" href="#usar-um-ambiente-virtual-venv" aria-label="Link para esta seção">#</a></h3>
+<p>O Codis compilado pode rodar em cima de um venv (por exemplo, um criado em <strong>Ferramentas → Gerenciador Pip → Envs</strong>):</p>
+<ol>
+<li>Ao criar o venv, responda <em>Sim</em> a &quot;Usar como ambiente do Codis?&quot; - ou clique em <strong>▶ Usar</strong> num venv existente.</li>
+<li>Clique em <strong>↻ Reiniciar agora</strong> quando a faixa de aviso aparecer. Pip, LSP, code runner e terminal já usam o venv na hora; os módulos do próprio Codis (Pillow, markdown...) passam a vir do venv depois de reiniciar.</li>
+</ol>
+<p>Também é possível escolher na partida: <code>Codis --venv /caminho/do/venv</code>, a variável <code>CODIS_VENV=/caminho/do/venv</code>, ou abrir o Codis num shell com o venv ativado. <code>--no-venv</code> (ou <code>CODIS_VENV=off</code>) ignora qualquer venv e <strong>⏻ Desativar</strong> volta ao Python do sistema.</p>
+<p>Se o painel avisar que o Python do venv difere do embutido no Codis, recrie o venv com a mesma versão menor do Python do executável (3.12); até lá só pip, LSP e terminal usam o venv. Um venv inválido é ignorado e o Codis abre normalmente.</p>
 <p>Garantias contra cascata de processos: o Codis nunca executa a si mesmo como Python;
 quando chamado como <code>Codis -m modulo</code> ou <code>Codis -c codigo</code> ele se comporta como
 interpretador (módulos embutidos apenas) em vez de abrir a interface, e recusa
@@ -393,10 +412,10 @@ dos subprocessos é limpo das variáveis do bundle (<code>LD_LIBRARY_PATH</code>
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#índice">Índice</a></li><li class="l2"><a href="#o-codis-não-abre--tela-preta">O Codis não abre / tela preta</a></li><li class="l2"><a href="#erro-no-module-named-tkinter">Erro: &quot;No module named tkinter&quot;</a></li><li class="l2"><a href="#fontes-distorcidas-ou-ilegíveis">Fontes distorcidas ou ilegíveis</a></li><li class="l2"><a href="#tela-em-branco-no-linux-wayland">Tela em branco no Linux (Wayland)</a></li><li class="l2"><a href="#antivírus-bloqueia-o-executável">Antivírus bloqueia o executável</a></li><li class="l2"><a href="#lsp-não-funciona--sem-autocomplete">LSP não funciona / sem autocomplete</a></li><li class="l2"><a href="#editor-muito-lento-em-arquivos-grandes">Editor muito lento em arquivos grandes</a></li><li class="l2"><a href="#git-panel-mostra-git-não-encontrado">Git panel mostra &quot;git não encontrado&quot;</a></li><li class="l2"><a href="#terminal-integrado-não-abre-windows">Terminal integrado não abre (Windows)</a></li><li class="l2"><a href="#erro-de-encoding-ao-abrir-arquivo">Erro de encoding ao abrir arquivo</a></li><li class="l2"><a href="#plugins-não-carregam">Plugins não carregam</a></li><li class="l2"><a href="#configurações-corrompidas--reset">Configurações corrompidas / reset</a></li><li class="l2"><a href="#coletar-informações-para-reportar-bug">Coletar informações para reportar bug</a></li><li class="l2"><a href="#codis-compilado-pip-venv-lsp-e-git">Codis compilado: pip, venv, LSP e Git</a></li></ul>
+    <ul><li class="l2"><a href="#índice">Índice</a></li><li class="l2"><a href="#diagnóstico-automático-doctorpy">Diagnóstico automático (doctor.py)</a></li><li class="l2"><a href="#o-codis-não-abre--tela-preta">O Codis não abre / tela preta</a></li><li class="l2"><a href="#erro-no-module-named-tkinter">Erro: &quot;No module named tkinter&quot;</a></li><li class="l2"><a href="#fontes-distorcidas-ou-ilegíveis">Fontes distorcidas ou ilegíveis</a></li><li class="l2"><a href="#tela-em-branco-no-linux-wayland">Tela em branco no Linux (Wayland)</a></li><li class="l2"><a href="#antivírus-bloqueia-o-executável">Antivírus bloqueia o executável</a></li><li class="l2"><a href="#lsp-não-funciona--sem-autocomplete">LSP não funciona / sem autocomplete</a></li><li class="l2"><a href="#editor-muito-lento-em-arquivos-grandes">Editor muito lento em arquivos grandes</a></li><li class="l2"><a href="#git-panel-mostra-git-não-encontrado">Git panel mostra &quot;git não encontrado&quot;</a></li><li class="l2"><a href="#terminal-integrado-não-abre-windows">Terminal integrado não abre (Windows)</a></li><li class="l2"><a href="#erro-de-encoding-ao-abrir-arquivo">Erro de encoding ao abrir arquivo</a></li><li class="l2"><a href="#plugins-não-carregam">Plugins não carregam</a></li><li class="l2"><a href="#configurações-corrompidas--reset">Configurações corrompidas / reset</a></li><li class="l2"><a href="#coletar-informações-para-reportar-bug">Coletar informações para reportar bug</a></li><li class="l2"><a href="#codis-compilado-pip-venv-lsp-e-git">Codis compilado: pip, venv, LSP e Git</a></li><li class="l3"><a href="#usar-um-ambiente-virtual-venv">Usar um ambiente virtual (venv)</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

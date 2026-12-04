@@ -1,5 +1,7 @@
 import json
 
+import time
+
 import pytest
 
 pytest.importorskip("websockets")
@@ -106,8 +108,8 @@ def test_codis_wrong_password_reports_once_and_stops(collab):
     s.connect()
     try:
         assert wait_for(lambda: any("Senha incorreta" in m.text for m in s.channels["*server*"].messages))
-        assert s.status != "reconnecting" or True
-        import time; time.sleep(0.4)
+        time.sleep(0.4)
+        assert s.status != "reconnecting"
         assert sum("Senha incorreta" in m.text for m in s.channels["*server*"].messages) == 1
     finally:
         s.disconnect()

@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group" open><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html" class="is-current" aria-current="page">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,10 +104,10 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-arquitetura">🏗️ Arquitetura<a class="anchor" href="#-arquitetura" aria-label="Link para esta seção">#</a></h1>
+<h1 id="arquitetura">Arquitetura<a class="anchor" href="#arquitetura" aria-label="Link para esta seção">#</a></h1>
 <p>Esta página descreve a estrutura interna do Codis: módulos, responsabilidades e fluxo de execução.</p>
 <blockquote>
-<p><strong>Versão:</strong> 1.0.1 · Para contribuir, veja <a href="contributing.html">CONTRIBUTING.md</a>. Para testes, veja <a href="https://github.com/KillovSky/Codis/blob/main/tests/README.md" target="_blank" rel="noopener">tests/README.md</a>.</p>
+<p><strong>Versão:</strong> 1.1.0 · Para contribuir, veja <a href="contributing.html">CONTRIBUTING.md</a>. Para testes, veja <a href="https://github.com/KillovSky/Codis/blob/main/tests/README.md" target="_blank" rel="noopener">tests/README.md</a>.</p>
 </blockquote>
 <hr />
 <h2 id="visão-geral-camadas">Visão Geral (Camadas)<a class="anchor" href="#visão-geral-camadas" aria-label="Link para esta seção">#</a></h2>
@@ -151,7 +153,15 @@
 ├── config.py            ← ConfigManager: configuração persistente
 ├── constants.py         ← Constantes globais (paths, fontes, linguagens)
 ├── i18n.py              ← Sistema de internacionalização (I18n)
-├── standalone.py        ← Roteamento dos 29 modos --flag standalone + 4 aliases (sem o editor completo)
+├── fs_ops.py            ← Regras de nomes e caminhos do explorador (validar, remapear abas, cópias)
+├── fileio.py            ← Escrita atômica que preserva modo, links simbólicos e finais de linha
+├── recovery.py          ← Cópias periódicas das alterações não salvas e recuperação após queda
+├── dep_catalog.py       ← Catálogo de dependências opcionais/build/dev e verificação sem importar os pacotes
+├── system_profile.py    ← Detecta tela, DPI, tema do sistema, idioma, fontes e hardware; calcula os padrões do wizard
+├── dpi.py               ← Ajuste de DPI no Windows (editor e modos standalone)
+├── standalone.py        ← Roteamento dos 41 modos --flag standalone + 4 aliases (sem o editor completo)
+├── pyexec.py            ← Python real para subprocessos, proteção contra auto-relançamento do executável compilado
+├── venv_runtime.py      ← Adota um venv como ambiente do Codis (sys.path à frente do bundle, PATH, Python dos subprocessos)
 │
 ├── _app_build.py        ← _AppBuildMixin: construção dos painéis principais da UI
 ├── _app_editor.py       ← _AppEditorMixin: abrir/salvar/fechar arquivos, tabs, recentes
@@ -176,7 +186,7 @@
 │   ├── inlay_hints.py   ← Hints de tipo injetados (LSP)
 │   ├── inline_blame.py  ← Git blame inline
 │   ├── kdocs.py         ← KDocs: motor de documentação
-│   ├── large_file.py    ← Virtual file buffer em 3 camadas para arquivos gigantes
+│   ├── large_file.py    ← Buffer virtual (mmap, índice esparso e tabela de pedaços) para arquivos gigantes
 │   ├── ligatures.py     ← Ligatures: ligaturas pseudo via destaque visual (-&gt;, !=, &gt;= etc.)
 │   ├── line_numbers.py  ← Painel de numeração de linhas
 │   ├── minimap.py       ← Minimapa do código
@@ -269,7 +279,7 @@
     ├── paint_panel.py   ← PaintPanel: editor de imagens integrado (estilo Paint)
     ├── panel_detach.py  ← PanelDetachManager: destacamento de painéis em janelas flutuantes
     ├── performance_panel.py ← PerformancePanel: 13 features de performance + presets
-    ├── pip_manager.py   ← PipManagerPanel: gerenciador visual de pacotes pip e venvs
+    ├── pip_manager.py   ← PipManagerPanel: gerenciador visual de pacotes pip e venvs (adota o venv como ambiente do Codis)
     ├── plugin_panel.py  ← PluginPanel: gerenciador de plugins
     ├── pomodoro_panel.py ← PomodoroPanel: timer Pomodoro
     ├── problems.py      ← ProblemsPanel: diagnósticos de lint/LSP
@@ -387,9 +397,11 @@ _init_app()
         8. _bind_shortcuts() - todos os atalhos de teclado
         9. Conectar callbacks: theme change, locale change, config change
        10. lint_mgr.attach(root), _load_plugins()
-       11. _restore_session_or_welcome()
-       12. _setup_autosave()
-       13. _init_exclusive_features() - Zen Media, K-UI theme, Easter Eggs, Vim/KUI restore
+       11. _recovery_start() - abre a sessão de recuperação e separa as sessões que caíram
+       12. _restore_session_or_welcome()
+       13. _recovery_offer() - diálogo de restauração, se houver alterações guardadas
+       14. _setup_autosave()
+       15. _init_exclusive_features() - Zen Media, K-UI theme, Easter Eggs, Vim/KUI restore
 </code></pre>
 <hr />
 <h2 id="hierarquia-de-widgets-layout">Hierarquia de Widgets (Layout)<a class="anchor" href="#hierarquia-de-widgets-layout" aria-label="Link para esta seção">#</a></h2>
@@ -475,12 +487,12 @@ _init_app()
 </tr>
 <tr>
 <td><code>APP_VERSION</code></td>
-<td><code>&quot;1.0.1&quot;</code></td>
-<td>Versão</td>
+<td>texto <code>MAJOR.MINOR.PATCH</code></td>
+<td>Versão atual; fonte única de onde o restante deriva (ver <code>tools/sync_version.py</code>)</td>
 </tr>
 <tr>
 <td><code>APP_CODENAME</code></td>
-<td><code>&quot;Aether&quot;</code></td>
+<td><code>&quot;Caelus&quot;</code></td>
 <td>Codinome</td>
 </tr>
 <tr>
@@ -584,7 +596,7 @@ _init_app()
     </article>
     <footer class="pager">
       <nav class="pn" aria-label="Páginas vizinhas">
-        <a class="prev" href="plugins.html"><small>Anterior</small>Plugins</a>
+        <a class="prev" href="extensoes-compat.html"><small>Anterior</small>Extensões de outros editores</a>
         <a class="next" href="builds.html"><small>Próxima</small>Builds e Empacotamento</a>
       </nav>
       <p class="edit"><a href="https://github.com/KillovSky/Codis/blob/main/wiki/arquitetura.md" target="_blank" rel="noopener">Editar esta página no GitHub</a> (<code>wiki/arquitetura.md</code>)</p>
@@ -595,7 +607,7 @@ _init_app()
     <ul><li class="l2"><a href="#visão-geral-camadas">Visão Geral (Camadas)</a></li><li class="l2"><a href="#estrutura-de-módulos">Estrutura de Módulos</a></li><li class="l2"><a href="#codisapp-e-os-mixins">CodisApp e os Mixins</a></li><li class="l2"><a href="#fluxo-de-inicialização">Fluxo de Inicialização</a></li><li class="l2"><a href="#hierarquia-de-widgets-layout">Hierarquia de Widgets (Layout)</a></li><li class="l2"><a href="#padrões-de-design">Padrões de Design</a></li><li class="l3"><a href="#observer-callbacks">Observer (Callbacks)</a></li><li class="l3"><a href="#event-bus-hooks-de-plugin">Event Bus (Hooks de Plugin)</a></li><li class="l3"><a href="#lazy-loading-condicional">Lazy Loading Condicional</a></li><li class="l3"><a href="#escrita-atômica">Escrita Atômica</a></li><li class="l2"><a href="#constantes-globais">Constantes Globais</a></li><li class="l2"><a href="#decisões-de-design">Decisões de Design</a></li><li class="l3"><a href="#por-que-tkinter">Por que Tkinter?</a></li><li class="l3"><a href="#por-que-não-threads-para-a-ui">Por que não threads para a UI?</a></li><li class="l3"><a href="#por-que-mixins-em-vez-de-herança-profunda">Por que mixins em vez de herança profunda?</a></li><li class="l3"><a href="#por-que-o-eventbus-é-síncrono">Por que o EventBus é síncrono?</a></li><li class="l3"><a href="#empacotamento-com-pyinstaller">Empacotamento com PyInstaller</a></li><li class="l2"><a href="#referências-externas">Referências Externas</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

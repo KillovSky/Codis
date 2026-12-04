@@ -33,14 +33,14 @@ JSON), pois DAP reutiliza o mesmo formato de transporte.
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
-import re
 import socket
 import threading
 import time
 from collections.abc import Callable
 from typing import Any
+
+from .framing import FrameDecoder, MessageTooLarge, encode_frame
 
 logger = logging.getLogger("Codis.DAP")
 
@@ -344,10 +344,8 @@ class DAPClient:
     def _send(self, data: dict) -> None:
         if not self._sock:
             return
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        header = f"Content-Length: {len(body)}\r\n\r\n".encode("ascii")
         try:
-            self._sock.sendall(header + body)
+            self._sock.sendall(encode_frame(data))
         except OSError as exc:
             logger.debug("DAP: erro ao enviar: %s", exc)
             self._shutdown()
@@ -418,7 +416,7 @@ class DAPClient:
                 self._on_event(name, body)
 
     def _reader_loop(self) -> None:
-        buf = b""
+        decoder = FrameDecoder()
         sock = self._sock
         if sock is None:
             return
@@ -427,32 +425,24 @@ class DAPClient:
                 chunk = sock.recv(4096)
                 if not chunk:
                     break
-                buf += chunk
-                while True:
-                    sep = buf.find(b"\r\n\r\n")
-                    if sep == -1:
-                        break
-                    header = buf[:sep]
-                    m = re.search(rb"Content-Length:\s*(\d+)", header)
-                    if not m:
-                        buf = buf[sep + 4:]
-                        continue
-                    length = int(m.group(1))
-                    body_start = sep + 4
-                    body_end = body_start + length
-                    if len(buf) < body_end:
-                        break
-                    raw = buf[body_start:body_end]
-                    buf = buf[body_end:]
-                    try:
-                        msg = json.loads(raw.decode("utf-8", errors="replace"))
-                    except json.JSONDecodeError:
-                        continue
-                    self._handle_message(msg)
+                for msg in decoder.feed(chunk):
+                    self._safe_handle_message(msg)
+            except MessageTooLarge as exc:
+                logger.warning("DAP: %s descartada", exc)
+                break
             except OSError as exc:
                 logger.debug("DAP: reader encerrado: %s", exc)
                 break
         self._shutdown()
+
+    def _safe_handle_message(self, msg: Any) -> None:
+        """Trata uma mensagem sem deixar uma mensagem malformada matar a thread leitora."""
+        if not isinstance(msg, dict):
+            return
+        try:
+            self._handle_message(msg)
+        except Exception:
+            logger.exception("DAP: erro ao tratar mensagem do adaptador")
 
     def _handle_message(self, msg: dict) -> None:
         mtype = msg.get("type")
@@ -464,8 +454,10 @@ class DAPClient:
                 waiter["box"]["response"] = msg
                 waiter["event"].set()
         elif mtype == "event":
-            self._dispatch_event(msg.get("event", ""),
-                                 msg.get("body", {}) or {})
+            body = msg.get("body")
+            self._dispatch_event(
+                msg.get("event", ""), body if isinstance(body, dict) else {}
+            )
 
     def _shutdown(self) -> None:
         if not self._alive:

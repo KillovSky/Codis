@@ -33,7 +33,6 @@ class DiffPanel(tk.Frame):
     """Visualizador de diff integrado ao Codis."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel de diff integrado ao editor."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -299,15 +298,15 @@ class DiffPanel(tk.Frame):
             max_len = max(len(la), len(ra))
             la += [""] * (max_len - len(la))
             ra += [""] * (max_len - len(ra))
-            for l, r in zip(la, ra, strict=False):
+            for lft, r in zip(la, ra, strict=False):
                 if tag == "equal":
-                    left_out.append(("", l))
+                    left_out.append(("", lft))
                     right_out.append(("", r))
                 elif tag == "replace":
-                    left_out.append(("rem", l))
+                    left_out.append(("rem", lft))
                     right_out.append(("add", r))
                 elif tag == "delete":
-                    left_out.append(("rem", l))
+                    left_out.append(("rem", lft))
                     right_out.append(("gap", ""))
                 elif tag == "insert":
                     left_out.append(("gap", ""))

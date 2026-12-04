@@ -102,10 +102,10 @@ class ThemeManager:
 
     def token_map(self) -> dict:
         """
-        de sintaxe usados pelo SyntaxHL / LANG_RE.
+        Mapa token -> cor para o realce de sintaxe (SyntaxHL / LANG_RE).
 
-        ``src/syntax/patterns.py`` e faz fallback seguro para atributos
-        do tema quando um token não tem cor própria.
+        Os nomes dos tokens vêm de ``src/syntax/patterns.py``; quando um token não tem
+        cor própria, usa-se o atributo equivalente do tema.
         """
         t = self.theme
         return {
@@ -309,14 +309,13 @@ def _apply_ttk_styles(style: ttk.Style, t: Theme) -> None:
 
 def _patch_theme(t: Theme) -> None:
     """
-    valores fallback derivados das cores base já definidas.
+    Preenche os campos opcionais de ``t`` com valores derivados das cores base.
 
-    Esta é a **única** função de patch do Codis - centraliza toda a lógica
-    de preenchimento de campos opcionais dos temas. Deve ser chamada:
+    Esta é a única função de patch de temas do Codis. Deve ser chamada:
 
-    * Por ``_patch_all_themes()`` na inicialização (cobre temas built-in).
-    * Por ``ThemeManager.__init__`` e ``ThemeManager.set()`` para garantir
-      que qualquer tema - incluindo temas criados dinamicamente (ex: kui)
+    * Por ``_patch_all_themes()`` na inicialização (temas embutidos).
+    * Por ``ThemeManager.__init__`` e ``ThemeManager.set()``, para que qualquer tema,
+      incluindo os criados dinamicamente (ex.: kui) ou por plugins, fique completo.
 
     A função é idempotente: atributos já preenchidos não são sobrescritos.
 
@@ -503,9 +502,10 @@ def _patch_theme(t: Theme) -> None:
 
 def _patch_all_themes() -> None:
     """
+    Aplica ``_patch_theme`` a todos os temas embutidos.
 
-    Deve ser chamado uma única vez após ``_define_themes()``, antes de
-    instanciar qualquer widget. É seguro chamá-lo múltiplas vezes.
+    Deve rodar após ``_define_themes()`` e antes de criar qualquer widget; é seguro
+    chamá-lo mais de uma vez.
     """
     for theme in THEMES.values():
         with contextlib.suppress(tk.TclError):
@@ -535,6 +535,7 @@ def _apply_statusbar_patches() -> None:
         )
 
         style.configure("StatusBar.TSeparator", background="#444444")
+
 
 _CUSTOM_ICONS_DIR = _Path(__file__).parent / "icons"
 _CUSTOM_CURSORS_DIR = _Path(__file__).parent / "cursors"
@@ -596,6 +597,6 @@ def apply_custom_cursor(root: _Any, cursor_name: str) -> bool:
             else:
                 root.config(cursor=f"@{path}")
             return True
-        except Exception:
+        except tk.TclError:
             continue
     return False

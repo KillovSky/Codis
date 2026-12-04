@@ -12,6 +12,7 @@ Funcionalidades:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import tkinter as tk
@@ -53,12 +54,10 @@ def _parse_yaml(text: str) -> tuple[Any, str | None]:
 
 
 def _parse_toml(text: str) -> tuple[Any, str | None]:
-    try:
+    with contextlib.suppress(ImportError):
         import tomllib
 
         return tomllib.loads(text), None
-    except ImportError:
-        pass
     tomli = _try_import("tomli")
     if tomli is None:
         return None, "tomli não instalado. Execute: pip install tomli"
@@ -121,7 +120,6 @@ class FormatterPanel(tk.Frame):
     """Formatador/validador de dados estruturados integrado ao Codis."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel de formatadores de código."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr

@@ -151,12 +151,6 @@ class GitAuthManager:
     _CRED_KEY = "git_credentials"
 
     def __init__(self, cfg: ConfigManager, root: tk.Tk) -> None:
-        """Inicializa o gerenciador de autenticação Git.
-
-        Args:
-            cfg: Instância de ConfigManager.
-            root: Janela raiz Tkinter.
-        """
         self._cfg = cfg
         self._root = root
         self._lock = threading.Lock()
@@ -710,7 +704,7 @@ class _SshHelpDialog:
                 "O Git recusou a conexão porque a identidade de\n"
                 f"{host_display} ainda não está em ~/.ssh/known_hosts.\n\n"
                 "Isso é normal na primeira vez que você se conecta a um\n"
-                "host via SSH — não significa necessariamente um problema.\n\n"
+                "host via SSH - não significa necessariamente um problema.\n\n"
                 "Para resolver:\n\n"
                 "1. Verifique a identidade do host manualmente:\n"
                 f"   ssh -T git@{host or 'HOST'}\n\n"

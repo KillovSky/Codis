@@ -320,7 +320,7 @@ class RemoteBrowserPanel(tk.Frame):
                 if not self.winfo_exists():
                     return
                 logger.exception("Callback de UI falhou")
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("Callback de UI falhou")
         with contextlib.suppress(tk.TclError):
             self._poll_job = self.after(25, self._drain_ui_queue)
@@ -899,7 +899,7 @@ class RemoteBrowserPanel(tk.Frame):
             lbl.pack(padx=px(8), pady=px(8))
             tk.Label(win, text=remote, bg=t.editor_bg, fg=t.fg_muted, font=(FONT_MONO, 8)).pack(pady=(0, px(6)))
             win.bind("<Escape>", lambda _e: win.destroy())
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Visualizador de imagem: %s", exc)
             if self._open_file_cb:
                 self._open_file_cb(local)
@@ -1218,14 +1218,7 @@ def fit_toplevel(win: tk.Toplevel, width: int = 980, height: int = 680) -> None:
 
 from src.ui.remote_adapters import (  # noqa: E402,F401
     PROTO_DEFAULTS,
-    FTPAdapter as _FTPAdapter,
-    HTTPAdapter as _HTTPAdapter,
     Protocol,
-    WebDAVAdapter as _WebDAVAdapter,
-    classify as _classify,
-    load_profiles as _load_profiles,
-    make_adapter as _make_adapter,
-    save_profiles as _save_profiles,
 )
 
 _SSHAdapter = SSHAdapter

@@ -160,19 +160,15 @@ class _AppSettingsMixin:
         widget_foco = self._root.focus_get()
 
         if isinstance(widget_foco, (tk.Entry, ttk.Entry)):
-            try:
+            with contextlib.suppress(tk.TclError):
                 widget_foco.select_range(0, "end")
                 widget_foco.icursor("end")
-            except tk.TclError:
-                pass
             return
 
         if isinstance(widget_foco, tk.Text):
-            try:
+            with contextlib.suppress(tk.TclError):
                 widget_foco.tag_add(tk.SEL, "1.0", "end")
                 widget_foco.mark_set(tk.INSERT, "end")
-            except tk.TclError:
-                pass
             return
 
         if e := self._e():
@@ -234,32 +230,42 @@ class _AppSettingsMixin:
         e = self._e()
         if not e:
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             ln = int(e.text.index(tk.INSERT).split(".")[0])
             line = e.text.get(f"{ln}.0", f"{ln}.end")
             e.text.insert(f"{ln}.0", line + "\n")
-        except tk.TclError:
-            pass
 
     def _copy_line_down(self) -> None:
         """Copia a linha atual para baixo."""
         e = self._e()
         if not e:
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             ln = int(e.text.index(tk.INSERT).split(".")[0])
             line = e.text.get(f"{ln}.0", f"{ln}.end")
             e.text.insert(f"{ln}.end", "\n" + line)
-        except tk.TclError:
-            pass
 
     def _format_document(self) -> None:
         """Formata o documento atual usando o formatador adequado."""
         e = self._e()
         if e:
-            self._fire_hook("before_format", e)
-            e.format_document()
+            if self._fire_hook("before_format", e, cancellable=True):
+                return
+            e.format_document(self._plugin_formatted(e))
             self._fire_hook("after_format", e)
+
+    def _plugin_formatted(self, e: Any) -> str | None:
+        """Texto devolvido pelo primeiro formatador de plugin que funcionar para a linguagem."""
+        content = e.get_content()
+        for ext in self._extensions.get("formatter", e.lang):
+            try:
+                result = ext.fn(content)
+            except Exception as exc:
+                logger.warning("Formatador de %s falhou: %s", ext.owner or "plugin", exc)
+                continue
+            if isinstance(result, str):
+                return result
+        return None
 
     def _lint_file(self) -> None:
         """Executa o lint no arquivo atual."""
@@ -280,6 +286,12 @@ class _AppSettingsMixin:
         e = self._e()
         if not e or not e.path:
             self._status.notify(_t("msg.save_before_run"), level="warn")
+            return
+
+        if self._terminal.active_is_internal():
+            # O REPL interno executa o arquivo no próprio processo, em vez de digitar um comando de shell.
+            self._show_panel("terminal")
+            self._terminal.run_file(str(e.path))
             return
 
         cmd_list = self._runner_store.build_command(e.lang, e.path)
@@ -506,48 +518,65 @@ class _AppSettingsMixin:
             ("About Codis", "", self._about_dialog),
         ]
 
-        for _, (label, handler) in self._command_registry.items():
-            base.append((label, "", handler))
+        for info in self._commands.all(only_available=True):
+            if info.owner == "core" or ".__atalho" in info.id:
+                continue
+            label = f"{info.category}: {info.label}" if info.category else info.label
+            base.append((label, ", ".join(info.keys), lambda c=info.id: self._commands.run(c)))
         return base
 
-    def _add_plugin_menu_item(
-        self, menu_path: str, label: str, handler: Callable
-    ) -> None:
-        """Adiciona um item de menu a partir de um plugin."""
+    def _plugin_menu_target(self, menu_path: str, create: bool) -> Any | None:
+        """Menu (ou submenu) do menu Plugins indicado por ``menu_path``."""
         from src.ui.menu_bar import MenuDef
 
-        with contextlib.suppress(tk.TclError):
-            parts = [p.strip() for p in menu_path.split("/")]
+        root_menu = self._plugin_menu_cache
+        if not root_menu:
+            return None
+        parts = [p.strip() for p in menu_path.split("/")]
+        if len(parts) <= 1:
+            return root_menu
+        sub_label = parts[1]
+        end_index = root_menu.index("end")
+        for i in range(end_index + 1 if end_index is not None else 0):
+            with contextlib.suppress(tk.TclError):
+                if root_menu.type(i) == "cascade" and root_menu.entrycget(i, "label") == sub_label:
+                    return root_menu.nametowidget(root_menu.entrycget(i, "menu"))
+        if not create:
+            return None
+        sub = MenuDef()
+        root_menu.add_cascade(label=sub_label, menu=sub)
+        return sub
 
-            target_menu: MenuDef | None = None
-            if self._plugin_menu_cache:
-                if len(parts) <= 1:
-                    target_menu = self._plugin_menu_cache
-                else:
-                    sub_label = parts[1]
-                    found = False
-                    end_index = self._plugin_menu_cache.index("end")
-                    for i in range(end_index + 1 if end_index is not None else 0):
-                        try:
-                            if (
-                                self._plugin_menu_cache.type(i) == "cascade"
-                                and self._plugin_menu_cache.entrycget(i, "label")
-                                == sub_label
-                            ):
-                                target_menu = self._plugin_menu_cache.entrycget(
-                                    i, "menu"
-                                )
-                                found = True
-                                break
-                        except tk.TclError:
-                            pass
-                    if not found:
-                        sub = MenuDef()
-                        self._plugin_menu_cache.add_cascade(
-                            label=sub_label, menu=sub)
-                        target_menu = sub
-            if target_menu:
-                target_menu.add_command(label=label, command=handler)
+    def _add_plugin_menu_item(
+        self, menu_path: str, label: str, handler: Callable, accelerator: str = ""
+    ) -> None:
+        """Adiciona um item ao menu Plugins (usado pela API de plugins)."""
+
+        def _run() -> None:
+            try:
+                handler()
+            except Exception as exc:
+                logger.warning("Item de menu '%s' falhou: %s", label, exc)
+
+        with contextlib.suppress(tk.TclError):
+            target = self._plugin_menu_target(menu_path, create=True)
+            if target is not None:
+                options: dict[str, Any] = {"label": label, "command": _run}
+                if accelerator:
+                    options["accelerator"] = accelerator
+                target.add_command(**options)
+
+    def _remove_plugin_menu_item(self, menu_path: str, label: str) -> None:
+        """Remove um item adicionado por :meth:`_add_plugin_menu_item`."""
+        with contextlib.suppress(tk.TclError):
+            target = self._plugin_menu_target(menu_path, create=False)
+            if target is None:
+                return
+            end_index = target.index("end")
+            for i in range((end_index + 1) if end_index is not None else 0):
+                if target.type(i) == "command" and target.entrycget(i, "label") == label:
+                    target.delete(i)
+                    return
 
     def _update_breadcrumb(self) -> None:
         """Atualiza o breadcrumb com o caminho do arquivo ativo."""
@@ -740,6 +769,7 @@ class _AppSettingsMixin:
             if self._lsp_mgr:
                 new_left.set_lsp_manager(self._lsp_mgr)
             new_left.set_goto_callback(self._open_file_at_line)
+            new_left.set_workspace_edit_callback(self._apply_edits_to_path)
             if old_path:
                 new_left.load(old_path)
             new_left.pack(fill="both", expand=True)
@@ -828,6 +858,7 @@ class _AppSettingsMixin:
         if self._lsp_mgr:
             e.set_lsp_manager(self._lsp_mgr)
         e.set_goto_callback(self._open_file_at_line)
+        e.set_workspace_edit_callback(self._apply_edits_to_path)
 
         if path is None:
             current_e = self._e()
@@ -972,6 +1003,7 @@ class _AppSettingsMixin:
             if self._lsp_mgr:
                 new_e.set_lsp_manager(self._lsp_mgr)
             new_e.set_goto_callback(self._open_file_at_line)
+            new_e.set_workspace_edit_callback(self._apply_edits_to_path)
             new_e.load(old_path)
             self._editors[self._active_idx] = new_e
             self._active_pane = new_e
@@ -1050,11 +1082,10 @@ class _AppSettingsMixin:
     def _open_settings_window(self) -> None:
         """Abre a janela flutuante de configurações (Ctrl+,).
 
-        Singleton robusto: mantém referência à janela e verifica winfo_exists()
+        Janela única: mantém referência à janela e verifica winfo_exists()
         para evitar múltiplas instâncias mesmo quando o evento <Destroy> não
         dispara corretamente (ex: fechamento pelo botão engrenagem).
         """
-        import contextlib
 
         existing: tk.Toplevel | None = getattr(self, "_settings_win_ref", None)
         if existing is not None:
@@ -1086,7 +1117,6 @@ class _AppSettingsMixin:
 
     def _open_settings_window_cursor(self) -> None:
         """Abre a janela flutuante de configurações diretamente na aba Cursor."""
-        import contextlib
 
         existing: tk.Toplevel | None = getattr(self, "_settings_win_ref", None)
         if existing is not None:
@@ -1178,13 +1208,11 @@ class _AppSettingsMixin:
                 ]
                 for p in extras:
                     target = Path(str(p))
-                    try:
+                    with contextlib.suppress(OSError):
                         if target.is_dir():
                             shutil.rmtree(str(target))
                         elif target.exists():
                             target.unlink()
-                    except OSError:
-                        pass
 
             self._cfg.save()
             tk.messagebox.showinfo(

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +25,9 @@ from datetime import datetime
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).parent
+sys.path.insert(0, str(PROJECT_ROOT / "tools"))
+from appversion import app_version  # noqa: E402
+
 OUTPUT_DIR = PROJECT_ROOT / "dist"
 APP_NAME = "Codis"
 ENTRY_POINT = PROJECT_ROOT / "run.py"
@@ -34,7 +36,7 @@ ENTRY_POINT = PROJECT_ROOT / "run.py"
 def _read_app_version() -> str:
     """Lê APP_VERSION de src/constants.py sem importar o módulo.
 
-    Usa regex para evitar dependências de Tkinter no script de build.
+    Lê ``APP_VERSION`` sem importar o pacote (que exige Tkinter).
     Aceita também a variável de ambiente CODIS_RELEASE_VERSION (usada pelo CI).
 
     Returns:
@@ -43,15 +45,7 @@ def _read_app_version() -> str:
     env_ver = os.environ.get("CODIS_RELEASE_VERSION", "").strip()
     if env_ver:
         return env_ver
-    constants = PROJECT_ROOT / "src" / "constants.py"
-    if constants.exists():
-        m = re.search(
-            r'APP_VERSION\s*=\s*["\']([^"\']+)["\']',
-            constants.read_text(encoding="utf-8"),
-        )
-        if m:
-            return m.group(1)
-    return "1.0.1"
+    return app_version(PROJECT_ROOT)
 
 
 APP_VERSION = _read_app_version()
@@ -187,7 +181,7 @@ def _create_zip(root: Path, dest: Path) -> int:
 
 def mode_zip() -> None:
     """Empacota o projeto como ZIP de código-fonte."""
-    print(f"\n📦 Empacotamento ZIP - {APP_NAME} v{APP_VERSION}")
+    print(f"\nEmpacotamento ZIP - {APP_NAME} v{APP_VERSION}")
     print(f"   Projeto : {PROJECT_ROOT}")
     print(f"   Saída   : {OUTPUT_DIR / ZIP_NAME}")
 
@@ -200,7 +194,7 @@ def mode_zip() -> None:
     added = _create_zip(PROJECT_ROOT, dest)
     size_mb = dest.stat().st_size / (1024 * 1024)
 
-    print(f"\n✅ ZIP criado: {dest}")
+    print(f"\nZIP criado: {dest}")
     print(f"   {added} arquivos  |  {size_mb:.2f} MB")
 
 
@@ -210,9 +204,10 @@ def _check_pyinstaller() -> bool:
 
     if importlib.util.find_spec("PyInstaller") is not None:
         return True
-    print("⚠  PyInstaller não encontrado.")
+    print("PyInstaller não encontrado.")
     if not sys.stdin.isatty():
         print("   Execução não interativa: instale com 'pip install pyinstaller'.")
+        print("   (No Codis: Gerenciador de Pacotes > Codis Deps > Compilar o Codis.)")
         return False
     answer = (
         input(
@@ -244,17 +239,17 @@ def mode_pyinstaller(
     Padrão é ``--onefile``: ``--onedir`` já causou segmentation fault ao
     iniciar o executável em alguns ambientes Linux (resolução incorreta de
     .so soltos ao lado do binário). Veja o cabeçalho de
-    ``.github/workflows/build.yml`` para o mesmo racional aplicado ao CI.
+    ``.github/workflows/_build.yml`` para o mesmo racional aplicado ao CI.
     """
     if not ENTRY_POINT.exists():
-        print(f"❌ Ponto de entrada não encontrado: {ENTRY_POINT}")
+        print(f"Ponto de entrada não encontrado: {ENTRY_POINT}")
         sys.exit(1)
 
     if not _check_pyinstaller():
-        print("❌ PyInstaller necessário para este modo.")
+        print("PyInstaller necessário para este modo.")
         sys.exit(1)
 
-    print(f"\n🔨 Build PyInstaller - {APP_NAME} v{APP_VERSION}")
+    print(f"\nBuild PyInstaller - {APP_NAME} v{APP_VERSION}")
     print(f"   Modo     : {'--onefile' if one_file else '--onedir'}")
     print(f"   Plataforma: {sys.platform}")
 
@@ -276,6 +271,10 @@ def mode_pyinstaller(
         "--clean",
         "--collect-all",
         "tkinter",
+        # Os modos standalone importam os painéis por nome (string); sem isto o
+        # PyInstaller não os enxerga e eles faltam no executável.
+        "--collect-submodules",
+        "src",
         "--optimize",
         "2",
     ]
@@ -340,9 +339,9 @@ def mode_pyinstaller(
         if one_file:
             ext = ".exe" if sys.platform == "win32" else ""
             output_path = OUTPUT_DIR / f"{APP_NAME}{ext}"
-        print(f"\n✅ Build concluído: {output_path}")
+        print(f"\nBuild concluído: {output_path}")
     else:
-        print(f"\n❌ PyInstaller falhou (código {result.returncode}).")
+        print(f"\nPyInstaller falhou (código {result.returncode}).")
         print("   Verifique os logs acima para detalhes.")
         sys.exit(result.returncode)
 
@@ -386,7 +385,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     """Ponto de entrada principal do empacotador."""
     if not ENTRY_POINT.exists():
-        print("❌ Execute este script a partir da raiz do projeto Codis.")
+        print("Execute este script a partir da raiz do projeto Codis.")
         print(f"   run.py não encontrado em: {PROJECT_ROOT}")
         sys.exit(1)
 
@@ -394,7 +393,7 @@ def main() -> None:
     args = parser.parse_args()
 
     print("=" * 60)
-    print(f"  📦 Empacotador Codis v{APP_VERSION}")
+    print(f"  Empacotador Codis v{APP_VERSION}")
     print("=" * 60)
 
     if args.mode == "pyinstaller":

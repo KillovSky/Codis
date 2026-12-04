@@ -207,7 +207,7 @@ def test_edit_turn_creates_checkpoint_and_undo_restores(tk_root, make, ws, monke
     from src.ia import iaspace
 
     def edit(_n, _p, opts, on_chunk, on_done, _e):
-        out = opts["_on_tool_call"]("apply_edit", {"path": "a.py", "edits": [
+        opts["_on_tool_call"]("apply_edit", {"path": "a.py", "edits": [
             {"old_text": "return 1", "new_text": "return 2"}]})
         opts["_on_tool_call"]("write_file", {"path": "novo.py", "content": "x = 1\n"})
         on_chunk("feito")

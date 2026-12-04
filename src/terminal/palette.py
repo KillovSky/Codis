@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from src.theme.colors import mix
+
 from .vt import (
     DEFAULT_COLOR,
     FLAG_BOLD,
     FLAG_DIM,
     FLAG_HIDDEN,
+    FLAG_ITALIC,
     FLAG_REVERSE,
     FLAG_STRIKE,
     FLAG_UNDERLINE,
-    FLAG_ITALIC,
 )
 
 ANSI_16 = (
@@ -18,16 +20,6 @@ ANSI_16 = (
     "#808080", "#f44747", "#b5cea8", "#dcdcaa", "#569cd6", "#c586c0", "#9cdcfe", "#ffffff",
 )
 _CUBE = (0, 95, 135, 175, 215, 255)
-
-
-def blend(fg: str, bg: str, ratio: float) -> str:
-    """Mistura ``fg`` sobre ``bg``; ``ratio`` 1.0 devolve ``fg``."""
-    try:
-        f = [int(fg[i:i + 2], 16) for i in (1, 3, 5)]
-        b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
-    except (ValueError, IndexError):
-        return fg
-    return "#" + "".join(f"{round(b[i] + (f[i] - b[i]) * ratio):02x}" for i in range(3))
 
 
 def color_to_hex(color: int, palette: tuple[str, ...] = ANSI_16) -> str | None:
@@ -61,7 +53,7 @@ def resolve_attr(
     if flags & FLAG_REVERSE:
         fg_hex, bg_hex = bg_hex, fg_hex
     if flags & FLAG_DIM:
-        fg_hex = blend(fg_hex, bg_hex, 0.6)
+        fg_hex = mix(bg_hex, fg_hex, 0.6)
     if flags & FLAG_HIDDEN:
         fg_hex = bg_hex
     opts: dict[str, object] = {"foreground": fg_hex}

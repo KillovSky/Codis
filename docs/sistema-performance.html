@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,11 +104,11 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-sistema-performance--pacotes">⚙️ Sistema, Performance &amp; Pacotes<a class="anchor" href="#-sistema-performance--pacotes" aria-label="Link para esta seção">#</a></h1>
+<h1 id="sistema-performance--pacotes">Sistema, Performance &amp; Pacotes<a class="anchor" href="#sistema-performance--pacotes" aria-label="Link para esta seção">#</a></h1>
 <p>Esta página cobre as ferramentas de <strong>Ferramentas → Sistema &amp; Processos</strong>: Gerenciador de Pacotes Pip, Gerenciador de Processos e Modo Performance - além do Cursor Customizável e do Explorador de Arquivos Remotos, que vivem em outras partes do menu mas são, na essência, ferramentas de sistema. Também inclui uma seção técnica sobre a arquitetura de performance do editor, metas, benchmarks e como diagnosticar lentidão.</p>
 <hr />
-<h2 id="-gerenciador-de-pacotes-pip-srcuipip_managerpy">📦 Gerenciador de Pacotes Pip (<code>src/ui/pip_manager.py</code>)<a class="anchor" href="#-gerenciador-de-pacotes-pip-srcuipip_managerpy" aria-label="Link para esta seção">#</a></h2>
-<p>Atalho: <strong>Ferramentas → Sistema &amp; Processos → 📦 Gerenciador Pip</strong>.</p>
+<h2 id="gerenciador-de-pacotes-pip-srcuipip_managerpy">Gerenciador de Pacotes Pip (<code>src/ui/pip_manager.py</code>)<a class="anchor" href="#gerenciador-de-pacotes-pip-srcuipip_managerpy" aria-label="Link para esta seção">#</a></h2>
+<p>Atalho: <strong>Ferramentas → Sistema &amp; Processos → Gerenciador Pip</strong>.</p>
 <p>Interface gráfica completa para <code>pip</code>, organizada em quatro abas:</p>
 <div class="table-wrap"><table>
 <thead>
@@ -126,7 +128,7 @@
 </tr>
 <tr>
 <td><strong>Ambientes</strong></td>
-<td>Lista, cria e ativa ambientes virtuais (<code>venv</code>)</td>
+<td>Lista, cria e ativa ambientes virtuais (<code>venv</code>); o ativo passa a ser o ambiente em que o próprio Codis roda</td>
 </tr>
 <tr>
 <td><strong>Outdated</strong></td>
@@ -140,10 +142,11 @@
 <li>Instalar, atualizar e desinstalar pacotes com barra de progresso</li>
 <li>Exportar e importar <code>requirements.txt</code> diretamente da interface</li>
 <li>Criação de novo ambiente virtual sem sair do Codis</li>
+<li><strong>O venv ativo é o ambiente do Codis:</strong> ao criar um venv o Codis pergunta se deve usá-lo; <strong>▶ Usar</strong> e o seletor <em>Ambiente</em> também o adotam. Pip, LSP, code runner e terminal passam a usar o Python dele na hora, e os módulos do Codis (inclusive no executável compilado) vêm do venv depois de reiniciar - uma faixa com o botão <strong>Reiniciar agora</strong> avisa quando é preciso. Detalhes em <em>Troubleshooting → Codis compilado</em>.</li>
 </ul>
 <hr />
-<h2 id="-gerenciador-de-processos-srcuiprocess_managerpy">🖥️ Gerenciador de Processos (<code>src/ui/process_manager.py</code>)<a class="anchor" href="#-gerenciador-de-processos-srcuiprocess_managerpy" aria-label="Link para esta seção">#</a></h2>
-<p>Atalho: <code>Ctrl+Alt+M</code> ou <strong>Ferramentas → Sistema &amp; Processos → Gerenciador de Processos</strong>.</p>
+<h2 id="gerenciador-de-processos-srcuiprocess_managerpy">Gerenciador de Processos (<code>src/ui/process_manager.py</code>)<a class="anchor" href="#gerenciador-de-processos-srcuiprocess_managerpy" aria-label="Link para esta seção">#</a></h2>
+<p>Atalho: <code>Ctrl+Alt+X</code> ou <strong>Ferramentas → Sistema &amp; Processos → Gerenciador de Processos</strong>.</p>
 <p>Duas abas:</p>
 <div class="table-wrap"><table>
 <thead>
@@ -176,7 +179,7 @@
 <p><strong>Dependência opcional:</strong> requer <code>psutil</code> (<code>pip install psutil</code>). Sem ele, o painel degrada graciosamente - a aba <strong>Sistema</strong> fica indisponível, mas a aba <strong>Codis</strong> continua funcionando, já que não depende de <code>psutil</code>.</p>
 </blockquote>
 <hr />
-<h2 id="-modo-performance-srcuiperformance_panelpy">🚀 Modo Performance (<code>src/ui/performance_panel.py</code>)<a class="anchor" href="#-modo-performance-srcuiperformance_panelpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="modo-performance-srcuiperformance_panelpy">Modo Performance (<code>src/ui/performance_panel.py</code>)<a class="anchor" href="#modo-performance-srcuiperformance_panelpy" aria-label="Link para esta seção">#</a></h2>
 <p>Atalho: <strong>Ferramentas → Sistema &amp; Processos → Modo Performance</strong>.</p>
 <p>Permite controlar <strong>individualmente</strong> quais funcionalidades visuais são desativadas quando o monitor automático de travamentos é acionado, ou ao ativar o modo manualmente. Janela de 700×680.</p>
 <h3 id="funcionalidades-controláveis">Funcionalidades controláveis<a class="anchor" href="#funcionalidades-controláveis" aria-label="Link para esta seção">#</a></h3>
@@ -190,7 +193,7 @@ Lint automático ao salvar.</p>
 <p>O Codis monitora o tempo de resposta da interface continuamente. Quando detecta um travamento acima de um limiar configurável (<code>perf_freeze_threshold_ms</code>, padrão <strong>500ms</strong>), aciona automaticamente o conjunto de desativações escolhido pelo usuário neste painel - sem precisar de intervenção manual.</p>
 <p>O botão <strong>Aplicar Agora</strong> permite acionar manualmente o modo performance mesmo sem ter ocorrido um travamento, útil antes de abrir um arquivo muito grande.</p>
 <hr />
-<h2 id="-performance-técnica-benchmarks-e-diagnóstico">📊 Performance Técnica, Benchmarks e Diagnóstico<a class="anchor" href="#-performance-técnica-benchmarks-e-diagnóstico" aria-label="Link para esta seção">#</a></h2>
+<h2 id="performance-técnica-benchmarks-e-diagnóstico">Performance Técnica, Benchmarks e Diagnóstico<a class="anchor" href="#performance-técnica-benchmarks-e-diagnóstico" aria-label="Link para esta seção">#</a></h2>
 <p>Seção voltada a quem quer entender <em>como</em> o Codis atinge sua performance e como diagnosticar lentidão - não é sobre um painel específico, mas sobre a arquitetura de performance do editor como um todo.</p>
 <h3 id="metas-de-performance">Metas de Performance<a class="anchor" href="#metas-de-performance" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
@@ -213,9 +216,9 @@ Lint automático ao salvar.</p>
 <td>Do clique até o texto renderizado</td>
 </tr>
 <tr>
-<td>Abertura de arquivo grande (1–10 MB)</td>
-<td>&lt; 500ms</td>
-<td>Com modo de arquivo grande ativado</td>
+<td>Abertura de arquivo grande (3–50 MB)</td>
+<td>&lt; 1s</td>
+<td>Sem pausa do laço de eventos acima de 100 ms</td>
 </tr>
 <tr>
 <td>Syntax highlight (&lt; 500 linhas)</td>
@@ -292,14 +295,77 @@ Lint automático ao salvar.</p>
 </tr>
 </tbody>
 </table></div>
-<h3 id="modo-arquivo-grande">Modo Arquivo Grande<a class="anchor" href="#modo-arquivo-grande" aria-label="Link para esta seção">#</a></h3>
-<p>Arquivos com mais de <strong>500 KB</strong> ou <strong>10.000 linhas</strong> ativam automaticamente o modo de arquivo grande (<code>src/editor/large_file.py</code>):</p>
+<h3 id="arquivos-grandes-e-gigantes">Arquivos grandes e gigantes<a class="anchor" href="#arquivos-grandes-e-gigantes" aria-label="Link para esta seção">#</a></h3>
+<p>O editor escolhe a estratégia pelo tamanho do arquivo (<code>src/editor/_pane_lsp.py</code>, <code>src/editor/large_file.py</code>):</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Tamanho</th>
+<th>Estratégia</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>até 3 MB</td>
+<td>Carga normal, com todos os recursos</td>
+</tr>
+<tr>
+<td>3 MB a 50 MB</td>
+<td><strong>Modo arquivo grande</strong>: o texto vai inteiro para o <code>tk.Text</code>, inserido em fatias de ~12 ms para a interface não travar</td>
+</tr>
+<tr>
+<td>50 MB ou mais</td>
+<td><strong>Modo arquivo gigante</strong>: o arquivo fica mapeado em memória (<code>mmap</code>) e o widget recebe só uma janela de 2.000 linhas</td>
+</tr>
+</tbody>
+</table></div>
+<p>No modo grande ficam <strong>desligados</strong> o realce de sintaxe (o sistema de tags do Tk não escala para centenas de milhares de tags), o folding, o sticky scroll, o complexity lens, o inline blame, os inlay hints e o color preview, e o minimapa usa baixa resolução. O autocompletar indexa só o trecho em volta do cursor e as dicas inteligentes rodam só a de tamanho. O arquivo continua totalmente editável.</p>
+<p>No modo gigante:</p>
 <ul>
-<li>Syntax highlighting <strong>desativado</strong> (o Tkinter Tag system não escala para centenas de milhares de tags).</li>
-<li>Minimap em modo <strong>low-res</strong> (1 pixel por linha em vez de renderização completa).</li>
-<li>Code folding, Inline blame e Inlay hints <strong>desativados</strong>.</li>
+<li>O índice guarda o deslocamento de <strong>uma linha a cada 64</strong> (8 bytes por 64 linhas). Um arquivo com 3,4 milhões de linhas ocupa cerca de 0,4 MB de índice, contra mais de 250 MB com um deslocamento por linha. Com o NumPy instalado a varredura é vetorizada (cerca de 1 GB/s); sem ele cai em <code>bytes.find</code>.</li>
+<li>A barra de rolagem, o <strong>Ir para linha</strong> e a numeração do gutter valem para o arquivo inteiro; só a janela exibida fica no widget.</li>
+<li>O texto é uma lista de pedaços (linhas do arquivo original ou linhas novas), então inserir e apagar linhas desloca as seguintes sem copiar o arquivo. Uma linha que só aparece truncada ou sem caracteres invisíveis na tela (a sanitização de exibição) não conta como editada e é gravada como estava.</li>
+<li>Salvar copia do mmap, em blocos, tudo o que não mudou, sem decodificar, quando o arquivo inteiro já usa a quebra de linha escolhida e a codificação não muda. Só as linhas novas passam pelo Python. A quebra de linha é detectada no arquivo todo, e não nos primeiros bytes.</li>
+<li>Depois de salvar o mmap é solto (o Windows não substitui um arquivo mapeado) e o resultado é reindexado.</li>
 </ul>
-<p>O arquivo ainda é completamente editável - apenas as features visuais pesadas são suspensas.</p>
+<p>Medições com um arquivo de código de linhas curtas, em uma máquina de 1 núcleo (maior pausa do laço de eventos durante a abertura):</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Arquivo</th>
+<th>Abertura</th>
+<th>Maior pausa</th>
+<th>Salvar</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>21 MB</td>
+<td>3,2 s, pausa de 3,1 s</td>
+<td>0,12 s, pausa de 44 ms</td>
+<td>0,10 s</td>
+</tr>
+<tr>
+<td>47 MB</td>
+<td>0,85 s, pausa de 584 ms</td>
+<td>0,27 s, pausa de 97 ms</td>
+<td>0,28 s</td>
+</tr>
+<tr>
+<td>125 MB (gigante)</td>
+<td>-</td>
+<td>0,15 s, pausa de 15 ms</td>
+<td>0,41 s</td>
+</tr>
+<tr>
+<td>268 MB (gigante)</td>
+<td>-</td>
+<td>0,18 s, pausa de 14 ms</td>
+<td>0,85 s</td>
+</tr>
+</tbody>
+</table></div>
+<p>Digitar, rolar e apertar Enter em um arquivo de 45 MB não passam de 30 ms. Os principais ganhos vieram de três pontos que varriam o documento inteiro: o gutter consultava o Tk linha por linha até o fim do arquivo a cada redesenho, o folding relia o texto todo a cada pausa na digitação e o complexity lens analisava o arquivo inteiro com <code>ast</code>.</p>
 <h3 id="cache-de-syntax-highlighting">Cache de Syntax Highlighting<a class="anchor" href="#cache-de-syntax-highlighting" aria-label="Link para esta seção">#</a></h3>
 <p>O highlighter (<code>src/syntax/highlighter.py</code>) mantém um cache de resultados por hash do conteúdo. Re-highlight de um arquivo não modificado é um lookup de O(1). Qualquer edição invalida apenas o cache do arquivo editado, não o cache global.</p>
 <h3 id="diagnosticando-lentidão-manualmente">Diagnosticando lentidão manualmente<a class="anchor" href="#diagnosticando-lentidão-manualmente" aria-label="Link para esta seção">#</a></h3>
@@ -457,7 +523,7 @@ cProfile.print_stats(sort='cumulative')
 </tbody>
 </table></div>
 <hr />
-<h2 id="-cursor-customizável-srcuicursor_managerpy">🖱️ Cursor Customizável (<code>src/ui/cursor_manager.py</code>)<a class="anchor" href="#-cursor-customizável-srcuicursor_managerpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="cursor-customizável-srcuicursor_managerpy">Cursor Customizável (<code>src/ui/cursor_manager.py</code>)<a class="anchor" href="#cursor-customizável-srcuicursor_managerpy" aria-label="Link para esta seção">#</a></h2>
 <p>Acesso: integrado ao seletor de tema/aparência (categoria <strong>Cursor</strong> dentro de <a href="configuracoes.html">Configurações</a>).</p>
 <p>Substitui o ponteiro do mouse do sistema por um cursor de software: emoji, texto, imagem (PNG/SVG via Pillow) ou combinações.</p>
 <h3 id="como-funciona-internamente">Como funciona internamente<a class="anchor" href="#como-funciona-internamente" aria-label="Link para esta seção">#</a></h3>
@@ -474,7 +540,7 @@ cProfile.print_stats(sort='cumulative')
 <li>Existe uma latência de até ~1 frame (≤16ms) entre o cursor real e o de software, imperceptível na maioria dos casos</li>
 </ul>
 <hr />
-<h2 id="-explorador-de-arquivos-remotos-srcuiremote_browserpy">🌐 Explorador de Arquivos Remotos (<code>src/ui/remote_browser.py</code>)<a class="anchor" href="#-explorador-de-arquivos-remotos-srcuiremote_browserpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="explorador-de-arquivos-remotos-srcuiremote_browserpy">Explorador de Arquivos Remotos (<code>src/ui/remote_browser.py</code>)<a class="anchor" href="#explorador-de-arquivos-remotos-srcuiremote_browserpy" aria-label="Link para esta seção">#</a></h2>
 <p>Suporta múltiplos protocolos de acesso remoto a arquivos em uma única interface unificada:</p>
 <div class="table-wrap"><table>
 <thead>
@@ -532,10 +598,10 @@ cProfile.print_stats(sort='cumulative')
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#-gerenciador-de-pacotes-pip-srcuipip_managerpy">Gerenciador de Pacotes Pip (src/ui/pip_manager.py)</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l2"><a href="#-gerenciador-de-processos-srcuiprocess_managerpy">Gerenciador de Processos (src/ui/process_manager.py)</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l2"><a href="#-modo-performance-srcuiperformance_panelpy">Modo Performance (src/ui/performance_panel.py)</a></li><li class="l3"><a href="#funcionalidades-controláveis">Funcionalidades controláveis</a></li><li class="l3"><a href="#monitor-automático">Monitor automático</a></li><li class="l2"><a href="#-performance-técnica-benchmarks-e-diagnóstico">Performance Técnica, Benchmarks e Diagnóstico</a></li><li class="l3"><a href="#metas-de-performance">Metas de Performance</a></li><li class="l3"><a href="#threading">Threading</a></li><li class="l3"><a href="#debounce-e-throttle">Debounce e Throttle</a></li><li class="l3"><a href="#modo-arquivo-grande">Modo Arquivo Grande</a></li><li class="l3"><a href="#cache-de-syntax-highlighting">Cache de Syntax Highlighting</a></li><li class="l3"><a href="#diagnosticando-lentidão-manualmente">Diagnosticando lentidão manualmente</a></li><li class="l3"><a href="#limites-conhecidos-do-tkinter">Limites conhecidos do Tkinter</a></li><li class="l3"><a href="#benchmarks-de-referência">Benchmarks de referência</a></li><li class="l3"><a href="#tuning-pelo-usuário">Tuning pelo usuário</a></li><li class="l2"><a href="#-cursor-customizável-srcuicursor_managerpy">Cursor Customizável (src/ui/cursor_manager.py)</a></li><li class="l3"><a href="#como-funciona-internamente">Como funciona internamente</a></li><li class="l3"><a href="#limitações-conhecidas">Limitações conhecidas</a></li><li class="l2"><a href="#-explorador-de-arquivos-remotos-srcuiremote_browserpy">Explorador de Arquivos Remotos (src/ui/remote_browser.py)</a></li><li class="l3"><a href="#funcionalidades-2">Funcionalidades</a></li></ul>
+    <ul><li class="l2"><a href="#gerenciador-de-pacotes-pip-srcuipip_managerpy">Gerenciador de Pacotes Pip (src/ui/pip_manager.py)</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l2"><a href="#gerenciador-de-processos-srcuiprocess_managerpy">Gerenciador de Processos (src/ui/process_manager.py)</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l2"><a href="#modo-performance-srcuiperformance_panelpy">Modo Performance (src/ui/performance_panel.py)</a></li><li class="l3"><a href="#funcionalidades-controláveis">Funcionalidades controláveis</a></li><li class="l3"><a href="#monitor-automático">Monitor automático</a></li><li class="l2"><a href="#performance-técnica-benchmarks-e-diagnóstico">Performance Técnica, Benchmarks e Diagnóstico</a></li><li class="l3"><a href="#metas-de-performance">Metas de Performance</a></li><li class="l3"><a href="#threading">Threading</a></li><li class="l3"><a href="#debounce-e-throttle">Debounce e Throttle</a></li><li class="l3"><a href="#arquivos-grandes-e-gigantes">Arquivos grandes e gigantes</a></li><li class="l3"><a href="#cache-de-syntax-highlighting">Cache de Syntax Highlighting</a></li><li class="l3"><a href="#diagnosticando-lentidão-manualmente">Diagnosticando lentidão manualmente</a></li><li class="l3"><a href="#limites-conhecidos-do-tkinter">Limites conhecidos do Tkinter</a></li><li class="l3"><a href="#benchmarks-de-referência">Benchmarks de referência</a></li><li class="l3"><a href="#tuning-pelo-usuário">Tuning pelo usuário</a></li><li class="l2"><a href="#cursor-customizável-srcuicursor_managerpy">Cursor Customizável (src/ui/cursor_manager.py)</a></li><li class="l3"><a href="#como-funciona-internamente">Como funciona internamente</a></li><li class="l3"><a href="#limitações-conhecidas">Limitações conhecidas</a></li><li class="l2"><a href="#explorador-de-arquivos-remotos-srcuiremote_browserpy">Explorador de Arquivos Remotos (src/ui/remote_browser.py)</a></li><li class="l3"><a href="#funcionalidades-2">Funcionalidades</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

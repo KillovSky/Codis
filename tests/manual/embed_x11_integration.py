@@ -9,9 +9,15 @@ Usa o ``xterm`` como "motor falso" e valida: reparentamento (pai = frame do
 Tk), redimensionamento, falha com log, timeout e ausência de órfãos.
 Não é coletado pelo pytest (nome sem prefixo ``test_``).
 """
-import sys, os, time, subprocess, tkinter as tk
-sys.path.insert(0, "/home/claude/proj")
+import os
+import subprocess
+import sys
+import time
+import tkinter as tk
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 from src.ui import window_embed as we
+
 
 def pump(root, secs):
     end = time.time() + secs

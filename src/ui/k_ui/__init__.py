@@ -90,8 +90,8 @@ class KUI:
     """Controlador principal do K-UI.
 
     - KGlassPane: editor flutua sobre cosmos com borda luminosa
-    - BgRenderer: nebulosa/aurora em thread PIL - sem lag
-    - apply_theme() robusto - reconstroi tudo corretamente
+    - BgRenderer: nebulosa/aurora em thread PIL
+    - apply_theme() reconstrói todos os elementos visuais
     - _show_welcome interceptado para usar KWelcome cosmica
     - FPS real reportado na statusbar
     """
@@ -687,11 +687,6 @@ class KUI:
             self._fps_report_job = None
 
     def apply_theme(self, t):
-        """Executa a operação 'apply theme'.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         if not self._enabled:
             return
         self._dark = getattr(t, "dark", True)
@@ -754,11 +749,6 @@ class KUI:
         self._fps_report_job = self._root.after(2000, _report)
 
     def _open_portal(self, _=None):
-        """Executa a operação 'open portal'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if not self._enabled:
             return
         _safe_del(self._portal)
@@ -769,11 +759,6 @@ class KUI:
         self._toggle_side()
 
     def _toggle_side(self, _=None):
-        """Executa a operação 'toggle side'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if not self._enabled or self._dock is None:
             return
         cb = self._hide_sb if self._dock.visible else self._show_sb
@@ -781,11 +766,6 @@ class KUI:
             cb()
 
     def _on_click_activity(self, _=None):
-        """Trata o evento 'click activity'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if self._engine:
             with contextlib.suppress(tk.TclError):
                 self._engine.notify_activity()
@@ -860,11 +840,6 @@ class KUI:
             self._root.event_generate("<<KUISolarPlanetClick>>", when="tail")
 
     def _on_tab_select(self, idx):
-        """Trata o evento 'tab select'.
-
-        Args:
-            idx: Índice do item.
-        """
         if not (0 <= idx < len(self._open_files)):
             return
         self._last_tab_action = "select", idx
@@ -893,9 +868,7 @@ class KUI:
             self._root.event_generate("<<KUITabClose>>", when="tail")
 
     def _minimize_tab_to_planet(self, _idx: int) -> None:
-        """
-        arquivos de _open_files são convertidos.
-        """
+        """Ativa o modo planeta (``_idx`` não é usado)."""
         if not self._enabled or not self._engine:
             return
 
@@ -1101,22 +1074,10 @@ class KUI:
         self._metric_job = self._root.after(5000, self._poll_metrics)
 
     def set_vim_mode(self, mode, cmd=""):
-        """Define 'vim mode'.
-
-        Args:
-            mode: Parâmetro da operação.
-            cmd: Parâmetro da operação.
-        """
         if self._stbar and self._stbar.winfo_exists():
             self._stbar.set_vim_mode(mode, cmd)
 
     def notify_diagnostics(self, errors, warnings):
-        """Executa a operação 'notify diagnostics'.
-
-        Args:
-            errors: Parâmetro da operação.
-            warnings: Parâmetro da operação.
-        """
         self._diag_errors = max(0, errors)
         self._diag_warnings = max(0, warnings)
         if self._topbar:
@@ -1132,11 +1093,6 @@ class KUI:
             self._engine.cosmos_event(kind)
 
     def notify_open_files(self, paths):
-        """Executa a operação 'notify open files'.
-
-        Args:
-            paths: Parâmetro da operação.
-        """
         self._open_files = list(paths)
         self._refresh_tabs()
         self._root.after_idle(self.sync_layers)
@@ -1179,11 +1135,6 @@ class KUI:
         )
 
     def reattach_panel(self, panel_key):
-        """Executa a operação 'reattach panel'.
-
-        Args:
-            panel_key: Parâmetro da operação.
-        """
         if self._detach_manager is not None:
             self._detach_manager.reattach(panel_key)
             return
@@ -1204,15 +1155,6 @@ class KUI:
         on_recent=None,
         recent_files=None,
     ):
-        """Executa a operação 'show welcome'.
-
-        Args:
-            on_new: Parâmetro da operação.
-            on_open: Parâmetro da operação.
-            on_folder: Parâmetro da operação.
-            on_recent: Parâmetro da operação.
-            recent_files: Parâmetro da operação.
-        """
         if not self._enabled:
             return
         _safe_del(self._welcome)
@@ -1242,11 +1184,6 @@ class KUI:
         self.sync_layers()
 
     def set_perf_profile(self, profile):
-        """Define 'perf profile'.
-
-        Args:
-            profile: Parâmetro da operação.
-        """
         self._profile = profile
         if self._engine:
             with contextlib.suppress(tk.TclError):
@@ -1366,4 +1303,3 @@ def build_kui_theme() -> Theme:
         activity_icon_inactive="#1e2030",
         activity_active_indicator="#7c4dff",
     )
-

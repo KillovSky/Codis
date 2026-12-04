@@ -4,10 +4,16 @@
 Valida: listar janelas, adotar por NOME do exe (sem handle), reparentar,
 devolver ao desktop mantendo o processo vivo, e fechar a janela externa.
 """
-import os, subprocess, sys, time, tkinter as tk
+import os
+import subprocess
+import sys
+import time
+import tkinter as tk
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from src.ui import app_embed as ae
 from src.ui import window_embed as we
+
 
 def pump(root, s):
     end = time.time() + s

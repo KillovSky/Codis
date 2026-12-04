@@ -28,10 +28,10 @@ Eventos emitidos por este módulo
 
 from __future__ import annotations
 
-import collections
 import contextlib
 import logging
 import sys
+import threading
 import time
 import tkinter as tk
 from collections.abc import Callable
@@ -42,12 +42,14 @@ from typing import Any
 from src._app_build import _AppBuildMixin
 from src._app_editor import _AppEditorMixin
 from src._app_kui import _AppKuiMixin
-from src._app_webpreview import _AppWebPreviewMixin
 from src._app_lsp import _AppLspMixin
+from src._app_recovery import _AppRecoveryMixin
 from src._app_settings import _AppSettingsMixin
 from src._app_tools import _AppToolsMixin
+from src._app_webpreview import _AppWebPreviewMixin
 from src.config import ConfigManager
 from src.constants import (
+    APP_VERSION,
     FONT_UI,
     LANG_LABEL,
     TAB_SIZE,
@@ -56,10 +58,13 @@ from src.editor.multi_cursor import MultiCursorManager
 from src.editor.pane import EditorPane
 from src.editor.snippets import SnippetEngine
 from src.editor.vim_mode import VimMode
+from src.extcompat import ExtensionRuntime, ExtensionStore
 from src.i18n import I18n, _t
 from src.lint.manager import LintManager
 from src.plugins.api import PluginAPI
 from src.plugins.loader import PluginLoader
+from src.plugins.registry import CommandTable, ExtensionPoints, HookTable
+from src.pyexec import is_frozen
 from src.theme.base import THEME_ORDER, THEMES, Theme, _define_themes
 from src.theme.manager import (
     ThemeManager,
@@ -79,6 +84,8 @@ from src.ui.project_templates import TemplateStore
 from src.ui.theme_preview_panel import ThemePreviewPanel
 from src.ui.zen_media import ZenMediaPlayer, ZenMiniOrb
 from src.ui.zen_player import ZenPlayerHost
+from src.updater import UpdateManager
+from src.updater.result import UpdateStatus
 from src.workspace_state import is_restricted
 
 
@@ -111,6 +118,7 @@ class CodisApp(
     _AppBuildMixin,
     _AppEditorMixin,
     _AppLspMixin,
+    _AppRecoveryMixin,
     _AppSettingsMixin,
     _AppToolsMixin,
     _AppKuiMixin,
@@ -156,6 +164,14 @@ class CodisApp(
         if not THEMES:
             _define_themes()
             _patch_all_themes()
+        # Extensões importadas: os temas precisam existir antes de o ThemeManager ler o tema salvo.
+        self._ext_store = ExtensionStore()
+        self._ext_runtime = ExtensionRuntime(self._ext_store)
+        self._ext_code: Any = None  # CodeManager, criado sob demanda (execução de código é opt-in)
+        try:
+            self._ext_runtime.activate_themes()
+        except Exception:
+            logger.warning("Falha ao carregar temas de extensões importadas", exc_info=True)
         self._tmgr = ThemeManager(self._cfg.get("theme", "fluent_dark"))
         _patch_theme(self._tmgr.theme)
         _apply_statusbar_patches()
@@ -171,6 +187,7 @@ class CodisApp(
             )
 
         self._snippets = SnippetEngine()
+        self._ext_runtime.snippets = self._snippets
         self._lint_mgr = LintManager(self._on_lint_result, self._cfg)
 
         self._lsp_mgr: LSPManager | None = None
@@ -186,9 +203,11 @@ class CodisApp(
             except (OSError, ImportError, RuntimeError) as exc:
                 logger.warning("LSP indisponível: %s", exc)
 
-        self._command_registry: dict[str, tuple[str, Callable]] = {}
-        self._plugin_hooks: dict[str, list[Callable]
-                                 ] = collections.defaultdict(list)
+        self._plugin_hooks = HookTable()
+        self._commands = CommandTable()
+        self._extensions = ExtensionPoints()
+        self._plugin_keymap: dict[str, list[tuple[str, Callable[[], bool] | None]]] = {}
+        self._plugin_key_bound: set[str] = set()
         self._plugin_api = PluginAPI(self)
         self._plugin_loader = PluginLoader(self._plugin_api)
 
@@ -272,7 +291,9 @@ class CodisApp(
         self._lint_mgr.attach(self._root)
         self._load_plugins()
         self._rebuild_theme_menu()
+        self._recovery_start()
         self._restore_session_or_welcome()
+        self._recovery_offer()
         self._setup_autosave()
         self._setup_tracker_heartbeat()
         self._update_title()
@@ -355,46 +376,23 @@ class CodisApp(
                 500, self._clipboard_poll_tick)
 
     def _silent_update_check(self) -> None:
-        """Verifica atualizações em background e exibe badge discreto se houver."""
-        import contextlib
-        import threading
+        """Verifica atualizações em background e exibe aviso discreto se houver."""
+        manager = UpdateManager.from_config(self._cfg, APP_VERSION)
+        if is_frozen():
+            manager.cleanup_leftovers()
 
-        from src.updater import UpdateManager
-        from src.updater.result import UpdateStatus
-
-        token = self._cfg.get("github_token", "")
-        _upd_url = (
-            str(self._cfg.get("updater_url", "KillovSky/Codis")).strip()
-            or "KillovSky/Codis"
-        )
-        _parts = _upd_url.split("/", 1)
-        _upd_owner = _parts[0] if len(_parts) == 2 else "KillovSky"
-        _upd_repo = _parts[1] if len(_parts) == 2 else "Codis"
-        from src.updater.channel import UpdateChannel as _UC
-
-        mgr = UpdateManager(
-            current_version=__import__(
-                "src.constants", fromlist=["APP_VERSION"]
-            ).APP_VERSION,
-            github_token=token,
-            channel=_UC(owner=_upd_owner, repo=_upd_repo, token=token),
-        )
-
-        def _worker() -> None:
+        def worker() -> None:
             with contextlib.suppress(Exception):
-                result = mgr.check()
+                result = manager.check()
                 if result.status == UpdateStatus.UPDATE_AVAILABLE:
+                    message = _t(
+                        "update.notify",
+                        "⬆  Codis {version} disponível - Ajuda › Verificar Atualizações",
+                        version=result.latest_version,
+                    )
+                    self._root.after(0, lambda: self._status.notify(message))
 
-                    def _notify() -> None:
-                        with contextlib.suppress(Exception):
-                            self._status.notify(
-                                f"⬆  Codis {result.latest_version} disponível — Ajuda › Verificar Atualizações",
-                            )
-
-                    self._root.after(0, _notify)
-
-        threading.Thread(target=_worker, daemon=True,
-                         name="codis-update-check").start()
+        threading.Thread(target=worker, daemon=True, name="codis-update-check").start()
 
     def _bind_panel_tab_context_menu(self, key: str, lbl: tk.Label) -> None:
         """Vincula menu de contexto (clique direito) à aba de painel.
@@ -581,7 +579,6 @@ class CodisApp(
         self._current_panel = "problems"
         self._current_sidebar = "explorer"
         self._active_pane = None
-        self._plugin_hooks = collections.defaultdict(list)
 
         self._cfg._change_callbacks["theme"] = []
         self._tmgr._change_callbacks.clear()
@@ -613,7 +610,7 @@ class CodisApp(
                 self._set_workspace(workspace)
 
         for path, content, lang in open_files:
-            try:
+            with contextlib.suppress(tk.TclError, AttributeError):
                 if path and path.exists():
                     self._open_file(path)
                 else:
@@ -623,8 +620,6 @@ class CodisApp(
                         e.text.delete("1.0", "end")
                         e.text.insert("1.0", content)
                         e.language = lang
-            except (tk.TclError, AttributeError):
-                pass
 
         if 0 <= active_idx < len(self._editors):
             with contextlib.suppress(tk.TclError):
@@ -782,7 +777,7 @@ class CodisApp(
 
     def _patch_constant(self, key: str, value: Any) -> None:
         """Atualiza a constante correspondente em ``src.constants`` em tempo real."""
-        try:
+        with contextlib.suppress(ValueError, AttributeError):
             mod = sys.modules.get("src.constants")
             if not mod:
                 return
@@ -791,8 +786,6 @@ class CodisApp(
                 setattr(mod, const, int(value))
             elif key == "large_file_mb":
                 mod.LARGE_FILE_BYTES = int(value) * 1024 * 1024
-        except (ValueError, AttributeError):
-            pass
 
     def _apply_a11y_setting(self, key: str, value: Any) -> None:
         """Aplica configuração de acessibilidade ao módulo _a11y em tempo real."""
@@ -1226,9 +1219,8 @@ class CodisApp(
             if sel:
                 enc = encodings[sel[0]][0]
                 e = self._e()
-                if e:
-                    e.encoding = enc
-                    self._status.set_encoding(enc)
+                if e and e.set_save_encoding(enc):
+                    self._status.set_encoding(e.encoding)
             dlg.destroy()
 
         lb.bind("<Double-Button-1>", _apply)

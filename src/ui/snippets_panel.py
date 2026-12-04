@@ -60,7 +60,6 @@ class SnippetsPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -309,14 +308,6 @@ class SnippetsPanel(tk.Frame):
         self._preview.pack(fill="both", expand=True)
 
     def _make_btn(self, parent, text, cmd, primary=False):
-        """Executa 'make btn' e retorna o resultado.
-
-        Args:
-            parent: Widget pai Tkinter.
-            text: Dado textual a processar.
-            cmd: Parâmetro da operação.
-            primary: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         b = tk.Label(
             parent,
@@ -363,11 +354,6 @@ class SnippetsPanel(tk.Frame):
         return self._lang_lb.get(sel[0]).strip()
 
     def _on_lang_select(self, _e=None) -> None:
-        """Trata o evento 'lang select'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         self._current_lang = self._selected_lang()
         self._refresh_list()
 
@@ -399,7 +385,7 @@ class SnippetsPanel(tk.Frame):
         """Exibe o corpo do snippet selecionado.
 
         Args:
-            e: Evento de seleção.
+            _e: Evento de seleção.
         """
         snip = self._get_selected_snip()
         if snip is None:
@@ -455,7 +441,7 @@ class SnippetsPanel(tk.Frame):
         snip = self._get_selected_snip()
         if snip is None:
             return
-        msg = _t("snippets.confirm_delete", prefix=snip.prefix)
+        msg = _t("snippets.confirm_delete", name=snip.prefix)
         if messagebox.askyesno(_t("snippets.delete"), msg, parent=self):
             self._snippets.remove(self._selected_lang(), snip.prefix)
             self._refresh_list()

@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,12 +104,12 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-utilitários-pessoais">📅 Utilitários Pessoais<a class="anchor" href="#-utilitários-pessoais" aria-label="Link para esta seção">#</a></h1>
+<h1 id="utilitários-pessoais">Utilitários Pessoais<a class="anchor" href="#utilitários-pessoais" aria-label="Link para esta seção">#</a></h1>
 <p>O Codis embute três utilitários de produtividade pessoal que não dependem de projeto ou workspace aberto: <strong>Calendário</strong>, <strong>Calculadora</strong> e <strong>Relógio</strong>. Os três abrem como janelas independentes (<code>Toplevel</code>) e podem ficar abertos em paralelo ao editor.</p>
 <p>Acesso: menu <strong>Ferramentas → Calendário &amp; Pessoal</strong>.</p>
 <hr />
-<h2 id="-calendário-srcuicalendar_panelpy">📅 Calendário (<code>src/ui/calendar_panel.py</code>)<a class="anchor" href="#-calendário-srcuicalendar_panelpy" aria-label="Link para esta seção">#</a></h2>
-<p>Atalho de menu: <strong>Ferramentas → Calendário &amp; Pessoal → 📅 Calendário</strong>.</p>
+<h2 id="calendário-srcuicalendar_panelpy">Calendário (<code>src/ui/calendar_panel.py</code>)<a class="anchor" href="#calendário-srcuicalendar_panelpy" aria-label="Link para esta seção">#</a></h2>
+<p>Atalho de menu: <strong>Ferramentas → Calendário &amp; Pessoal → Calendário</strong>.</p>
 <h3 id="funcionalidades">Funcionalidades<a class="anchor" href="#funcionalidades" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>Grade mensal navegável com visual polido e indicador do dia atual</li>
@@ -128,8 +130,8 @@
 </ol>
 <p>A persistência dos eventos é local (não há sincronização em nuvem).</p>
 <hr />
-<h2 id="-calculadora-srcuicalculator_panelpy">🔢 Calculadora (<code>src/ui/calculator_panel.py</code>)<a class="anchor" href="#-calculadora-srcuicalculator_panelpy" aria-label="Link para esta seção">#</a></h2>
-<p>Atalho: <strong>Ferramentas → Calendário &amp; Pessoal → 🔢 Calculadora</strong> · <code>Ctrl+Alt+C</code>.</p>
+<h2 id="calculadora-srcuicalculator_panelpy">Calculadora (<code>src/ui/calculator_panel.py</code>)<a class="anchor" href="#calculadora-srcuicalculator_panelpy" aria-label="Link para esta seção">#</a></h2>
+<p>Atalho: <strong>Ferramentas → Calendário &amp; Pessoal → Calculadora</strong> · <code>Ctrl+Alt+C</code>.</p>
 <h3 id="modos-disponíveis">Modos disponíveis<a class="anchor" href="#modos-disponíveis" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
@@ -155,7 +157,7 @@
 </table></div>
 <h3 id="funcionalidades-1">Funcionalidades<a class="anchor" href="#funcionalidades-1" aria-label="Link para esta seção">#</a></h3>
 <ul>
-<li>Display elegante com histórico de expressão e resultado lado a lado</li>
+<li>Display com histórico de expressão e resultado lado a lado</li>
 <li>Histórico persistente de cálculos (salvo em <code>calc_history.json</code> na pasta de configuração do usuário), navegável com <code>↑</code>/<code>↓</code> no campo de expressão</li>
 <li>Anotações livres associadas a cada entrada do histórico</li>
 <li>Campo de entrada aceita <strong>expressões Python completas</strong> (não apenas a sintaxe da calculadora), avaliadas em um sandbox restrito de builtins seguros (<code>abs</code>, <code>round</code>, funções de <code>math</code>, etc.) - nenhuma chamada arbitrária do Python é permitida</li>
@@ -164,8 +166,8 @@
 <h3 id="sandbox-de-avaliação">Sandbox de avaliação<a class="anchor" href="#sandbox-de-avaliação" aria-label="Link para esta seção">#</a></h3>
 <p>A calculadora <strong>não</strong> usa <code>eval()</code> aberto. Apenas um conjunto fixo de builtins matemáticos seguros é exposto ao avaliador, então não é possível executar código arbitrário do sistema através do campo de expressão.</p>
 <hr />
-<h2 id="-relógio-alarmes-e-cronômetro-srcuiclock_panelpy">🕐 Relógio, Alarmes e Cronômetro (<code>src/ui/clock_panel.py</code>)<a class="anchor" href="#-relógio-alarmes-e-cronômetro-srcuiclock_panelpy" aria-label="Link para esta seção">#</a></h2>
-<p>Atalho: <strong>Ferramentas → Calendário &amp; Pessoal → 🕐 Relógio</strong> · <code>Ctrl+Alt+K</code>.</p>
+<h2 id="relógio-alarmes-e-cronômetro-srcuiclock_panelpy">Relógio, Alarmes e Cronômetro (<code>src/ui/clock_panel.py</code>)<a class="anchor" href="#relógio-alarmes-e-cronômetro-srcuiclock_panelpy" aria-label="Link para esta seção">#</a></h2>
+<p>Atalho: <strong>Ferramentas → Calendário &amp; Pessoal → Relógio</strong> · <code>Ctrl+Alt+K</code>.</p>
 <p>A janela do relógio tem três abas:</p>
 <div class="table-wrap"><table>
 <thead>
@@ -216,10 +218,10 @@
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#-calendário-srcuicalendar_panelpy">Calendário (src/ui/calendar_panel.py)</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l3"><a href="#fluxo-de-uso">Fluxo de uso</a></li><li class="l2"><a href="#-calculadora-srcuicalculator_panelpy">Calculadora (src/ui/calculator_panel.py)</a></li><li class="l3"><a href="#modos-disponíveis">Modos disponíveis</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l3"><a href="#sandbox-de-avaliação">Sandbox de avaliação</a></li><li class="l2"><a href="#-relógio-alarmes-e-cronômetro-srcuiclock_panelpy">Relógio, Alarmes e Cronômetro (src/ui/clock_panel.py)</a></li><li class="l3"><a href="#alarmes">Alarmes</a></li><li class="l3"><a href="#cronômetro">Cronômetro</a></li><li class="l2"><a href="#relação-com-o-menu">Relação com o menu</a></li></ul>
+    <ul><li class="l2"><a href="#calendário-srcuicalendar_panelpy">Calendário (src/ui/calendar_panel.py)</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l3"><a href="#fluxo-de-uso">Fluxo de uso</a></li><li class="l2"><a href="#calculadora-srcuicalculator_panelpy">Calculadora (src/ui/calculator_panel.py)</a></li><li class="l3"><a href="#modos-disponíveis">Modos disponíveis</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l3"><a href="#sandbox-de-avaliação">Sandbox de avaliação</a></li><li class="l2"><a href="#relógio-alarmes-e-cronômetro-srcuiclock_panelpy">Relógio, Alarmes e Cronômetro (src/ui/clock_panel.py)</a></li><li class="l3"><a href="#alarmes">Alarmes</a></li><li class="l3"><a href="#cronômetro">Cronômetro</a></li><li class="l2"><a href="#relação-com-o-menu">Relação com o menu</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-# 🏛️ Governança do Projeto Codis
+# Governança do Projeto Codis
 
 Este documento descreve como o Codis é mantido, como decisões são tomadas e como a comunidade pode participar.
 
@@ -22,7 +22,7 @@ A comunidade do Codis tem papel ativo nas decisões do projeto. Toda sugestão, 
 
 ### Como a comunidade participa
 
-- **Votação informal em Issues e Discussions**: reações 👍/👎 e comentários são considerados ao priorizar features e mudanças
+- **Votação informal em Issues e Discussions**: reações /e comentários são considerados ao priorizar features e mudanças
 - **Roadmap público**: o planejamento de versões futuras é discutido abertamente em Discussions com tag `[roadmap]`
 - **Propostas de feature**: qualquer pessoa pode propor features - as mais votadas pela comunidade recebem prioridade
 - **Revisão de PRs**: membros ativos da comunidade são encorajados a revisar Pull Requests e fornecer feedback técnico

@@ -525,6 +525,7 @@ class _AppKuiMixin:
                 self._cfg,
                 cwd=str(self._workspace) if self._workspace else str(
                     Path.home()),
+                app=self,
             )
 
         with contextlib.suppress(tk.TclError):

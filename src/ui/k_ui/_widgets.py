@@ -44,7 +44,6 @@ class KGlassPane:
     """
 
     def __init__(self, dark: bool = True) -> None:
-        """Inicializa o painel glassmorphism da KUI."""
         self._p = _pal(dark)
         self._dark = dark
         self._ph = random.uniform(0, _TAU)
@@ -818,12 +817,6 @@ class KStatusBar(tk.Canvas):
             self._last_dyn = dyn
 
     def set_vim_mode(self, mode, cmd=""):
-        """Define 'vim mode'.
-
-        Args:
-            mode: Parâmetro da operação.
-            cmd: Parâmetro da operação.
-        """
         if not self.winfo_exists():
             return
         if mode in self._VIM:

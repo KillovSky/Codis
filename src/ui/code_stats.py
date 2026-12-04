@@ -21,8 +21,9 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 from tkinter import messagebox as mb
 
-from src.constants import FONT_MONO, FONT_UI
+from src.constants import FONT_MONO, FONT_UI, SKIP_DIRS
 from src.i18n import _t
+from src.textfmt import format_size
 
 EXT_LANG: dict[str, str] = {
     ".py": "Python",
@@ -157,24 +158,6 @@ COMPLEXITY_PATTERNS = {
     "C++": (r"\bvoid\b", r"\bclass\b", r"\btemplate\b", r"\bif\b"),
 }
 
-SKIP_DIRS = {
-    ".codis_trash",
-    ".git",
-    "__pycache__",
-    "node_modules",
-    ".venv",
-    "venv",
-    "dist",
-    "build",
-    ".next",
-    "coverage",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    "target",
-    ".cargo",
-    ".gradle",
-}
 BINARY_EXTS = {
     ".pyc",
     ".pyo",
@@ -272,13 +255,11 @@ def _scan(root: Path) -> dict:
         rec["size"] += size
 
         if lang in COMPLEXITY_PATTERNS and size < 512 * 1024:
-            try:
+            with contextlib.suppress(OSError, UnicodeDecodeError):
                 src = path.read_text(encoding="utf-8", errors="replace")
                 cx = sum(len(re.findall(p, src))
                          for p in COMPLEXITY_PATTERNS[lang])
                 rec["complexity"] += cx
-            except (OSError, UnicodeDecodeError):
-                pass
 
         file_count += 1
         total_size += size
@@ -295,19 +276,6 @@ def _scan(root: Path) -> dict:
     }
 
 
-def _fmt_size(n: int) -> str:
-    """Executa 'fmt size' e retorna o resultado.
-
-    Args:
-        n: Parâmetro da operação.
-    """
-    if n < 1024:
-        return f"{n} B"
-    if n < 1024**2:
-        return f"{n / 1024:.1f} KB"
-    return f"{n / 1024**2:.1f} MB"
-
-
 def _bar(pct: float, width: int = 22) -> str:
     filled = max(0, min(width, round(pct / 100 * width)))
     return "█" * filled + "░" * (width - filled)
@@ -317,7 +285,6 @@ class CodeStatsPanel(tk.Frame):
     """Native CodeStats panel - full project analysis dashboard."""
 
     def __init__(self, parent: tk.Widget, tmgr, cfg) -> None:
-        """Inicializa o painel de estatísticas de código."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -330,7 +297,6 @@ class CodeStatsPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -446,7 +412,6 @@ class CodeStatsPanel(tk.Frame):
 
         Args:
             text: Dado textual a processar.
-            tag: Parâmetro da operação.
         """
         self._txt.config(state="normal")
         if tag:
@@ -456,12 +421,6 @@ class CodeStatsPanel(tk.Frame):
         self._txt.config(state="disabled")
 
     def _write_replace(self, text: str, tag: str = "") -> None:
-        """Executa a operação 'write replace'.
-
-        Args:
-            text: Dado textual a processar.
-            tag: Parâmetro da operação.
-        """
         self._txt.config(state="normal")
         self._txt.delete("1.0", "end")
         if tag:
@@ -476,7 +435,6 @@ class CodeStatsPanel(tk.Frame):
         Args:
             data: Dado textual a processar.
             root: Widget pai Tkinter.
-            elapsed: Parâmetro da operação.
         """
         self._scanning = False
         self._btn.config(text=_t("codestats.refresh"))
@@ -497,7 +455,7 @@ class CodeStatsPanel(tk.Frame):
             ("Code lines", f"{data['code_lines']:,}", "accent"),
             ("Comment lines", f"{data['comment_lines']:,}", "dim"),
             ("Blank lines", f"{data['blank_lines']:,}", "dim"),
-            ("Total size", f"{_fmt_size(data['total_size'])}", "num"),
+            ("Total size", f"{format_size(data['total_size'])}", "num"),
             ("Languages", f"{len(data['by_lang'])}", "num"),
             ("Complexity", f"{data['total_complexity']:,}", "warn"),
         ]

@@ -77,7 +77,7 @@ def is_valid(text_len: int, op: TextOp) -> bool:
     """Se ``op`` cabe num documento de ``text_len`` caracteres (sem clamp)."""
     if op.op == "insert":
         return 0 <= op.pos <= text_len and bool(op.text)
-    return op.length > 0 and 0 <= op.pos and op.pos + op.length <= text_len
+    return op.length > 0 and op.pos >= 0 and op.pos + op.length <= text_len
 
 
 def apply_op(text: str, op: TextOp) -> str:

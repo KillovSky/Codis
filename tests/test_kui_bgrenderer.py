@@ -6,8 +6,8 @@ import pytest
 
 pytest.importorskip("PIL")
 
-from src.ui.k_ui._bgrenderer import BgRenderer  # noqa: E402
-from src.ui.k_ui._perf import _PERF  # noqa: E402
+from src.ui.k_ui._bgrenderer import BgRenderer
+from src.ui.k_ui._perf import _PERF
 
 
 def make(profile="balanced"):

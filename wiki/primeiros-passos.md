@@ -1,4 +1,4 @@
-# 🚀 Primeiros Passos
+# Primeiros Passos
 
 Este guia cobre tudo que você precisa para instalar e rodar o Codis pela primeira vez.
 
@@ -17,6 +17,14 @@ Este guia cobre tudo que você precisa para instalar e rodar o Codis pela primei
 > Todos os pacotes em `requirements.txt` são opcionais e ativam funcionalidades extras.
 
 ### Dependências opcionais
+
+No Gerenciador de Pacotes (`python run.py --pip`), a aba **Codis Deps** mostra tudo o que o Codis pode usar, agrupado por finalidade: recursos do editor, linguagens e depuração, qualidade de código, bancos de dados, **compilar o Codis** (PyInstaller) e desenvolvimento. Ela:
+
+- verifica **no ambiente em que o pip instala** (o venv escolhido), sem importar os pacotes, então um módulo que depende de uma biblioteca nativa não trava a lista;
+- mostra a versão instalada, avisa quando está abaixo do mínimo e oferece **Atualizar**;
+- tem conjuntos prontos: **Recursos comuns**, **Essenciais**, **Compilar o Codis** e **Desenvolver no Codis**, sempre pedindo confirmação com a lista exata de pacotes;
+- **nunca instala `python-mpv` nem `python-vlc` em lote**. Esses pacotes precisam da libmpv ou do VLC no sistema (o pip não os instala) e, sem eles, o módulo não carrega. A aba procura a biblioteca no disco e, se faltar, mostra como obtê-la em vez de oferecer a instalação;
+- **Copiar diagnóstico** gera um texto com Python, sistema, Tcl/Tk, Git e o estado de cada dependência, útil para relatar problemas.
 
 | Ferramenta | Instalação | Funcionalidade |
 |---|---|---|
@@ -39,7 +47,7 @@ Este guia cobre tudo que você precisa para instalar e rodar o Codis pela primei
 | `websockets` | `pip install websockets` | Colaboração em tempo real, painéis de chat |
 | `Pygments` | `pip install Pygments` | Exportação de código com highlight em HTML |
 | `charset-normalizer` | `pip install charset-normalizer` | Detecção automática de encoding (senão usa `chardet` como fallback) |
-| `chardet` | `pip install chardet` | Fallback de detecção de encoding (sem ele, UTF-8 é assumido para tudo) |
+| `chardet` | `pip install chardet` | Fallback de detecção de encoding. Arquivos UTF-8 e com BOM são reconhecidos sem nenhum dos dois; eles só ajudam com codificações antigas (Windows-1252, Shift-JIS etc.) |
 | `py7zr` | `pip install py7zr` | Suporte a arquivos `.7z` no painel de arquivos |
 | `rarfile` | `pip install rarfile` | Suporte a arquivos `.rar` no painel de arquivos |
 | `pywinpty` | `pip install pywinpty` | Terminal PTY completo no Windows (senão usa `subprocess` simples) |
@@ -48,7 +56,7 @@ Este guia cobre tudo que você precisa para instalar e rodar o Codis pela primei
 Nenhuma dessas ferramentas é obrigatória. O Codis funciona sem elas, mas recursos específicos ficam indisponíveis.
 
 > **Lixeira:** Por padrão o Codis move os arquivos excluídos para `.codis_trash/`
-> dentro do projeto. Um ícone 🗑 na barra lateral permite restaurar ou excluir
+> dentro do projeto. Um ícone na barra lateral permite restaurar ou excluir
 > permanentemente os arquivos deletados.
 
 ---
@@ -59,22 +67,22 @@ Nenhuma dessas ferramentas é obrigatória. O Codis funciona sem elas, mas recur
 
 | Versão | Suporte | Observação |
 |---|---|---|
-| 3.12.x | ✅ Oficial | Versão de desenvolvimento e CI |
-| 3.13.x | ✅ Testado | CI executa em 3.13 a cada push |
-| 3.11.x | ❌ Não suportado | f-strings com aspas aninhadas (PEP 701) requerem 3.12+ |
-| 3.10.x e anteriores | ❌ Não suportado | - |
-| PyPy | ⚠️ Não testado | Tkinter no PyPy tem comportamentos diferentes |
+| 3.12.x | Oficial | Versão de desenvolvimento e CI |
+| 3.13.x | Testado | CI executa em 3.13 a cada push |
+| 3.11.x | Não suportado | f-strings com aspas aninhadas (PEP 701) requerem 3.12+ |
+| 3.10.x e anteriores | Não suportado | - |
+| PyPy | Não testado | Tkinter no PyPy tem comportamentos diferentes |
 
 ### Windows
 
 | Versão | Arquitetura | Suporte | Binário oficial |
 |---|---|---|---|
-| Windows 11 | x64 | ✅ | ✅ |
-| Windows 11 | ARM64 | ✅ | ✅ |
-| Windows 10 (21H2+) | x64 | ✅ | ✅ |
-| Windows 10 | x86 (32-bit) | ✅ | ✅ |
-| Windows 10 < 21H2 | x64 | ⚠️ | ✅ (não testado sistematicamente) |
-| Windows 8.1 e anteriores | - | ❌ | ❌ |
+| Windows 11 | x64 | Sim | Sim |
+| Windows 11 | ARM64 | Sim | Sim |
+| Windows 10 (21H2+) | x64 | Sim | Sim |
+| Windows 10 | x86 (32-bit) | Sim | Sim |
+| Windows 10 < 21H2 | x64 | Parcial | (não testado sistematicamente) |
+| Windows 8.1 e anteriores | - | Não | Não |
 
 Requisitos: Python 3.12+ com Tkinter (incluso no instalador oficial) e Visual C++ Redistributable 2015–2022 (para algumas dependências opcionais).
 
@@ -82,13 +90,13 @@ Requisitos: Python 3.12+ com Tkinter (incluso no instalador oficial) e Visual C+
 
 | Distribuição | Versão | Arquitetura | Suporte |
 |---|---|---|---|
-| Ubuntu | 22.04 LTS (Jammy) | x64 | ✅ Testado no CI |
-| Ubuntu | 24.04 LTS (Noble) | x64, ARM64 | ✅ Testado no CI |
-| Debian | 12 (Bookworm) | x64 | ✅ |
-| Fedora | 39+ | x64 | ✅ |
-| Arch Linux | Rolling | x64 | ✅ |
-| openSUSE Leap | 15.5+ | x64 | ⚠️ Não testado sistematicamente |
-| Alpine Linux | - | - | ❌ musl libc incompatível com binário PyInstaller |
+| Ubuntu | 22.04 LTS (Jammy) | x64 | Testado no CI |
+| Ubuntu | 24.04 LTS (Noble) | x64, ARM64 | Testado no CI |
+| Debian | 12 (Bookworm) | x64 | Sim |
+| Fedora | 39+ | x64 | Sim |
+| Arch Linux | Rolling | x64 | Sim |
+| openSUSE Leap | 15.5+ | x64 | Não testado sistematicamente |
+| Alpine Linux | - | - | musl libc incompatível com binário PyInstaller |
 
 ```bash
 # Ubuntu / Debian
@@ -104,11 +112,11 @@ sudo dnf install python3-tkinter python3.12 libX11 libXft fontconfig
 
 | Versão | Arquitetura | Suporte | Binário oficial |
 |---|---|---|---|
-| macOS 14 Sonoma | ARM64 (Apple Silicon) | ✅ | ✅ |
-| macOS 13 Ventura | ARM64 (Apple Silicon) | ✅ | ✅ |
-| macOS 12 Monterey | ARM64 | ⚠️ | ✅ (não testado sistematicamente) |
-| macOS (qualquer) | Intel x64 | ⚠️ Sem binário | Execute via Python local |
-| macOS < 12 | - | ❌ | ❌ |
+| macOS 14 Sonoma | ARM64 (Apple Silicon) | Sim | Sim |
+| macOS 13 Ventura | ARM64 (Apple Silicon) | Sim | Sim |
+| macOS 12 Monterey | ARM64 | Parcial | (não testado sistematicamente) |
+| macOS (qualquer) | Intel x64 | Sem binário | Execute via Python local |
+| macOS < 12 | - | Não | Não |
 
 > **macOS Intel:** os runners `macos-13` (Intel) foram descontinuados pelo GitHub Actions em janeiro de 2025, portanto não há binário oficial para Intel. Usuários Intel podem compilar localmente com `pip install pyinstaller && python package_codis.py pyinstaller`.
 
@@ -118,20 +126,20 @@ Requisitos: `brew install python@3.12 tcl-tk`.
 
 | Funcionalidade | Windows | Linux | macOS |
 |---|---|---|---|
-| Editor de código completo | ✅ | ✅ | ✅ |
-| Terminal integrado (PTY) | ✅ (com pywinpty) | ✅ | ✅ |
-| Terminal integrado (subprocess) | ✅ (fallback) | ✅ (fallback) | ✅ (fallback) |
-| Git panel completo | ✅ | ✅ | ✅ |
-| LSP (autocomplete, hover, etc.) | ✅ | ✅ | ✅ |
-| DAP (debug adapter) | ✅ | ✅ | ✅ |
-| File watcher (mudanças externas) | ✅ | ✅ | ✅ |
-| Lixeira nativa (send2trash) | ✅ | ✅ | ✅ |
-| DPI awareness automático | ✅ | ⚠️ (parcial) | ⚠️ (parcial) |
-| Notificações do sistema | ⚠️ (via messagebox) | ⚠️ (via messagebox) | ⚠️ (via messagebox) |
-| Suporte a .rar / .7z | ✅ (com deps) | ✅ (com deps) | ✅ (com deps) |
-| Player de vídeo (mpv/vlc) | ✅ (manual) | ✅ (manual) | ✅ (manual) |
+| Editor de código completo | Sim | Sim | Sim |
+| Terminal integrado (PTY) | (com pywinpty) | Sim | Sim |
+| Terminal integrado (subprocess) | (fallback) | (fallback) | (fallback) |
+| Git panel completo | Sim | Sim | Sim |
+| LSP (autocomplete, hover, etc.) | Sim | Sim | Sim |
+| DAP (debug adapter) | Sim | Sim | Sim |
+| File watcher (mudanças externas) | Sim | Sim | Sim |
+| Lixeira nativa (send2trash) | Sim | Sim | Sim |
+| DPI awareness automático | Sim | (parcial) | (parcial) |
+| Notificações do sistema | (via messagebox) | (via messagebox) | (via messagebox) |
+| Suporte a .rar / .7z | (com deps) | (com deps) | (com deps) |
+| Player de vídeo (mpv/vlc) | (manual) | (manual) | (manual) |
 
-> **Legenda:** ✅ Suportado/testado · ⚠️ Funcional com limitações · ❌ Não suportado
+> **Legenda:** Sim: suportado e testado · Parcial: funcional com limitações · Não: não suportado
 
 ---
 
@@ -159,12 +167,23 @@ pip install Pillow markdown            # só K-UI + preview Markdown
 
 ## Primeiro Uso - Wizard de Configuração
 
-Na primeira execução, o **Wizard de Primeiro Uso** é exibido automaticamente. Ele permite:
+Na primeira execução, o **Wizard de Primeiro Uso** é exibido automaticamente, em 10 passos: boas-vindas, idioma, tela e interface, tema, fonte, recuo, recursos do editor, extras, voz e acessibilidade, e resumo.
 
-- Escolher o tema inicial (Dark, Light, Monokai, Catppuccin etc.)
-- Definir o idioma da interface (14 idiomas disponíveis)
-- Configurar o shell padrão do terminal integrado
-- Ajustar tamanho de fonte e preferências básicas do editor
+**Os valores já vêm ajustados ao seu computador.** Antes de abrir, o Codis detecta:
+
+| Detectado | Usado para |
+|---|---|
+| Idioma do sistema | Idioma da interface (um dos 14 disponíveis; `en` se não houver correspondência) |
+| Modo claro/escuro e alto contraste | Tema (`fluent_light`, `fluent_dark` ou `high_contrast`) |
+| Resolução, DPI e zoom do sistema | Tamanho da fonte do editor e escala da interface (modo automático) |
+| Aumento de texto da acessibilidade | Tamanho da fonte e opção **Fonte grande na interface** |
+| Fontes monoespaçadas instaladas | Fonte do editor (Cascadia Code, JetBrains Mono, Fira Code, Consolas, Menlo, DejaVu Sans Mono etc., conforme o sistema) |
+| Preferência de menos animações | **Reduzir animações** |
+| Memória e núcleos | Em máquinas com menos de 4 GB ou até 2 núcleos, minimapa e animações começam desligados |
+
+O passo **Tela e interface** mostra o que foi detectado, permite escolher entre escala automática e manual e tem o botão **Usar valores recomendados**, que restaura tudo para a sugestão do sistema. Qualquer item não detectado cai no padrão do Codis, e todos os valores podem ser mudados nos passos seguintes.
+
+Na janela do wizard, a rolagem funciona com o mouse no Windows, no macOS e no Linux; **Enter** ou **Alt+Direita** avança e **Alt+Esquerda** volta.
 
 Após o wizard, as configurações são salvas em `~/.codis/config.json`. Para reexibir o wizard, delete `config.json` e reinicie o Codis.
 
@@ -222,7 +241,23 @@ A restauração automática está **desativada por padrão**. Para ativar:
 1. Abra **Arquivo → Configurações** (`Ctrl+,`)
 2. Ative a opção `session_restore`
 
-Com ela ativa, o Codis reabrirá automaticamente o workspace e os arquivos da sessão anterior ao reiniciar.
+Com ela ativa, o Codis reabrirá automaticamente o workspace e os arquivos da sessão anterior ao reiniciar, voltando para a aba que estava ativa (a escolha é feita pelo arquivo, então continua certa mesmo que alguma aba sem nome ou arquivo apagado mude as posições).
+
+---
+
+## Recuperação de Alterações Não Salvas
+
+Independente da restauração de sessão, o Codis protege o que você digitou e ainda não salvou. A cada `recovery_interval` segundos (20 por padrão), os arquivos com alterações pendentes, **inclusive abas sem nome**, são copiados para `~/.codis/recovery/`. A cópia roda em segundo plano e só grava o que mudou.
+
+- **Saída normal:** as cópias são apagadas. Ao salvar um arquivo, a cópia dele também some.
+- **Queda, travamento ou falta de energia:** na próxima abertura o Codis mostra o diálogo **Recuperar alterações não salvas**, com os arquivos marcados. Você escolhe **Restaurar selecionados**, **Descartar tudo** ou **Agora não** (a oferta volta na próxima vez).
+- **Nada é sobrescrito em silêncio:** o texto recuperado volta como alteração pendente, e o arquivo em disco só muda quando você salvar. Se o arquivo foi alterado por outra ferramenta depois da cópia, ou foi apagado, o conteúdo abre em uma aba nova com o sufixo "(recuperado)".
+- Várias janelas do Codis podem ficar abertas ao mesmo tempo: cada uma guarda suas cópias separadas, e só as de processos que não existem mais são oferecidas para recuperação.
+- Arquivos acima de 5 milhões de caracteres não são copiados, e o total guardado é limitado a 40 milhões.
+
+Se você fechar o Codis depois de uma falha ao salvar (por exemplo, disco cheio) e escolher sair mesmo assim, as cópias são mantidas e oferecidas na próxima abertura em vez de apagadas.
+
+Para desligar, defina `recovery_enabled` como `false` em **Configurações → Salvamento**.
 
 ---
 
@@ -251,7 +286,7 @@ A suíte roda **headless** (sem display gráfico), adequada para CI/CD. Ver [tes
 
 ## Modos Standalone
 
-O Codis permite abrir qualquer módulo individualmente sem iniciar o editor completo. São **29 modos** disponíveis (mais 4 aliases).
+O Codis permite abrir qualquer módulo individualmente sem iniciar o editor completo. São **41 modos** disponíveis (mais 4 aliases).
 
 ```bash
 # Subcomandos diretos (preferido)

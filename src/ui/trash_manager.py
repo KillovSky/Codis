@@ -38,6 +38,7 @@ from typing import Any
 
 from src.constants import FONT_UI
 from src.i18n import _t
+from src.textfmt import format_size
 from src.trash_core import (
     CrossDeviceError,
     TrashEntry,
@@ -45,7 +46,6 @@ from src.trash_core import (
     TrashRegistry,
     TrashStore,
     _remove_tree,
-    human_size,
     trash_root_for,
     tree_size,
 )
@@ -91,7 +91,7 @@ class TrashManager:
     def _setting(cls, key: str, default: Any) -> Any:
         try:
             return cls._cfg.get(key, default) if cls._cfg is not None else default
-        except Exception:  # noqa: BLE001
+        except Exception:
             return default
 
     @classmethod
@@ -120,7 +120,7 @@ class TrashManager:
                 try:
                     fn(str(p))
                     return None
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("send2trash falhou para '%s': %s - usando lixeira do projeto", p, exc)
 
         store = TrashStore.for_root(trash_root_for(p, cls._workspace))
@@ -206,7 +206,7 @@ class TrashManager:
         def _run() -> None:
             try:
                 n = cls.purge_expired()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.debug("purge_expired falhou", exc_info=True)
                 n = 0
             if done:
@@ -238,11 +238,11 @@ def reveal_in_file_manager(path: Path) -> None:
     target = path if path.is_dir() else path.parent
     try:
         if sys.platform == "win32":
-            os.startfile(str(target))  # type: ignore[attr-defined]  # noqa: S606
+            os.startfile(str(target))  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
-            subprocess.Popen(["open", str(target)])  # noqa: S603,S607
+            subprocess.Popen(["open", str(target)])
         else:
-            subprocess.Popen(["xdg-open", str(target)])  # noqa: S603,S607
+            subprocess.Popen(["xdg-open", str(target)])
     except OSError as exc:
         logger.debug("Não foi possível abrir '%s': %s", target, exc)
 
@@ -258,7 +258,6 @@ class TrashPanel(tk.Frame):
     """
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any, workspace: Path | None = None) -> None:
-        """Inicializa o painel da lixeira do workspace."""
         t = tmgr.theme
         super().__init__(parent, bg=t.sidebar_bg)
         self._tmgr = tmgr
@@ -415,7 +414,7 @@ class TrashPanel(tk.Frame):
 
     def _row(self, e: TrashEntry) -> tuple[str, str, str, str]:
         icon = "📁" if e.is_dir else "📄"
-        return (f"{icon} {e.name}", self._rel_origin(e), human_size(e.size), _ago(e.deleted_at))
+        return (f"{icon} {e.name}", self._rel_origin(e), format_size(e.size, "…"), _ago(e.deleted_at))
 
     def _render(self) -> None:
         keep = set(self._tree.selection())
@@ -440,7 +439,7 @@ class TrashPanel(tk.Frame):
             return
         total = len(self._entries)
         known = [e.size for e in self._entries.values() if e.size is not None]
-        size = human_size(sum(known)) + ("+" if len(known) < total else "")
+        size = format_size(sum(known), "…") + ("+" if len(known) < total else "")
         if shown != total:
             txt = _t("trash.status_filtered", shown=shown, n=total, size=size, default="{shown} de {n} · {size}")
         else:
@@ -523,7 +522,7 @@ class TrashPanel(tk.Frame):
         def runner() -> None:
             try:
                 result = work(progress)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.warning("Operação da lixeira falhou: %s", exc)
                 result = exc
 
@@ -605,7 +604,7 @@ class TrashPanel(tk.Frame):
         if total == 0:
             return
         known = [e.size for e in self._entries.values() if e.size is not None]
-        size = human_size(sum(known)) + ("+" if len(known) < total else "")
+        size = format_size(sum(known), "…") + ("+" if len(known) < total else "")
         msg = _t("trash.confirm_empty", n=total, size=size,
                  default="Esvaziar a lixeira? {n} item(ns) ({size}) serão excluídos permanentemente.")
         if not messagebox.askyesno(_t("trash.title", "Lixeira"), msg, icon="warning", parent=self):

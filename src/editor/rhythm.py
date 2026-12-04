@@ -128,7 +128,7 @@ class CodeRhythm:
             try:
                 self._on_flow_change(new_state)
             except Exception:
-                logger.debug("Suppressed error", exc_info=True)
+                logger.debug("record_keystroke: erro ignorado", exc_info=True)
 
     def _window_cpm(self) -> float:
         """Calcula caracteres por minuto a partir da janela de timestamps atual.

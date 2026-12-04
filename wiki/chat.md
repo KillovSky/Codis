@@ -1,4 +1,4 @@
-# 💬 Chat ao Vivo (Painel de Chat Universal)
+# Chat ao Vivo (Painel de Chat Universal)
 
 Cliente de chat multi-protocolo embutido no Codis. A arquitetura é dividida em **núcleo sem Tk** (`src/chat/`) e **interface** (`src/ui/chat_panel.py`):
 
@@ -10,7 +10,7 @@ Cliente de chat multi-protocolo embutido no Codis. A arquitetura é dividida em 
 | Histórico | `src/chat/history.py` | JSONL por canal, permissão 0600, tamanho limitado |
 | Interface | `src/ui/chat_panel.py`, `chat_render.py`, `chat_profile_dialog.py` | Renderização incremental, composer, busca, diálogo de conexão |
 
-Acesso: **Configurações → Remoto & Colaboração → Chat ao Vivo...** ou o ícone 💬 da barra de atividades.
+Acesso: `Ctrl+Alt+L`, **Ferramentas → Remoto & Colaboração → Chat ao Vivo…** ou o ícone 💬 da barra de atividades.
 
 > Não confundir com [Colaboração em Tempo Real](colaboracao.md) (edição compartilhada). O Chat é um cliente de mensageria genérico para conversar com a equipe **enquanto** você programa.
 

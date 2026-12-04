@@ -304,7 +304,7 @@ class ChatSession:
         return items
 
     def snapshot(self, name: str, from_abs: int = 0) -> tuple[int, list[Msg]]:
-        """(índice absoluto da 1ª msg devolvida, mensagens a partir de ``from_abs``)."""
+        """Mensagens do canal a partir de ``from_abs``, junto com o índice absoluto da primeira devolvida."""
         with self.lock:
             ch = self.channels.get(name)
             if not ch:

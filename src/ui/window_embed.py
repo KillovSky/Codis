@@ -640,9 +640,9 @@ class Win32Backend:
             if saved is not None:
                 c.set_style(handle, saved.style)
                 c.set_exstyle(handle, saved.exstyle)
-            l, t, r, b = saved.rect if saved and saved.rect else (100, 100, 900, 700)
+            left, t, r, b = saved.rect if saved and saved.rect else (100, 100, 900, 700)
             c.set_pos(
-                handle, l, t, max(_MIN_WINDOW_W, r - l), max(_MIN_WINDOW_H, b - t),
+                handle, left, t, max(_MIN_WINDOW_W, r - left), max(_MIN_WINDOW_H, b - t),
                 _SWP_FRAMECHANGED | _SWP_NOACTIVATE | _SWP_NOZORDER | _SWP_SHOWWINDOW,
             )
             return
@@ -1039,7 +1039,7 @@ def _spawn(
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     else:
         kwargs["start_new_session"] = True
-    proc = subprocess.Popen(list(argv), **kwargs)  # noqa: S603
+    proc = subprocess.Popen(list(argv), **kwargs)
     _LIVE_PROCS.add(proc)
     return proc
 
@@ -1296,7 +1296,7 @@ class EmbeddedAppPanel(tk.Frame):
         if self._adopt_pids is not None:
             try:
                 return list(self._adopt_pids())
-            except Exception:  # noqa: BLE001
+            except Exception:
                 return []
         return []
 
@@ -1447,11 +1447,9 @@ class EmbeddedAppPanel(tk.Frame):
                 self._release_proc(proc)
                 return
             if time.monotonic() < deadline and reaper_host is not None:
-                try:
+                with contextlib.suppress(tk.TclError):
                     reaper_host.after(150, _reap)
                     return
-                except tk.TclError:
-                    pass
             _signal_process(proc, force=True)
             with contextlib.suppress(Exception):
                 proc.wait(timeout=0.5)

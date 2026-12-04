@@ -29,6 +29,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
+from src.textfmt import format_size
 
 _MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 
@@ -36,15 +37,6 @@ _MAX_RESPONSE_BYTES = 20 * 1024 * 1024
 def _do_request(
     method: str, url: str, headers: dict[str, str], body: str, timeout: int = 20
 ) -> dict:
-    """Executa 'do request' e retorna o resultado.
-
-    Args:
-        method: Parâmetro da operação.
-        url: Parâmetro da operação.
-        headers: Parâmetro da operação.
-        body: Parâmetro da operação.
-        timeout: Parâmetro da operação.
-    """
     t0 = time.time()
     try:
         scheme = urllib.parse.urlparse(url).scheme.lower()
@@ -108,28 +100,10 @@ def _do_request(
 
 
 def _fmt_json(text: str) -> str:
-    """Executa 'fmt json' e retorna o resultado.
-
-    Args:
-        text: Dado textual a processar.
-    """
     try:
         return json.dumps(json.loads(text), indent=2, ensure_ascii=False)
     except (json.JSONDecodeError, ValueError):
         return text
-
-
-def _fmt_size(n: int) -> str:
-    """Executa 'fmt size' e retorna o resultado.
-
-    Args:
-        n: Parâmetro da operação.
-    """
-    if n < 1024:
-        return f"{n} B"
-    if n < 1024**2:
-        return f"{n / 1024:.1f} KB"
-    return f"{n / 1024**2:.1f} MB"
 
 
 def _apply_env(text: str, env: dict[str, str]) -> str:
@@ -149,7 +123,6 @@ class RestClientPanel(tk.Frame):
     """Embedded REST client panel."""
 
     def __init__(self, parent: tk.Widget, tmgr, cfg) -> None:
-        """Inicializa o cliente REST integrado."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -159,7 +132,6 @@ class RestClientPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -341,12 +313,6 @@ class RestClientPanel(tk.Frame):
             w.tag_configure("null", foreground=t.fg_muted)
 
     def _make_text(self, parent, height: int = 5, **kwargs) -> tk.Text:
-        """Executa 'make text' e retorna o resultado.
-
-        Args:
-            parent: Widget pai Tkinter.
-            height: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         state = kwargs.pop("state", "normal")
         wrap = kwargs.pop("wrap", "none")
@@ -376,11 +342,6 @@ class RestClientPanel(tk.Frame):
         return txt
 
     def _build_auth_tab(self, parent) -> None:
-        """Constrói a seção 'auth tab' do componente.
-
-        Args:
-            parent: Widget pai Tkinter.
-        """
         t = self._tmgr.theme
         self._auth_type = tk.StringVar(value="None")
         row = tk.Frame(parent, bg=t.editor_bg)
@@ -488,25 +449,11 @@ class RestClientPanel(tk.Frame):
         ).start()
 
     def _worker(self, method: str, url: str, headers: dict, body: str) -> None:
-        """Worker thread que executa operação assíncrona.
-
-        Args:
-            method: Parâmetro da operação.
-            url: Parâmetro da operação.
-            headers: Parâmetro da operação.
-            body: Parâmetro da operação.
-        """
+        """Worker thread que executa operação assíncrona."""
         result = _do_request(method, url, headers, body)
         self.after(0, lambda: self._show_result(result, method, url))
 
     def _show_result(self, r: dict, method: str, url: str) -> None:
-        """Executa a operação 'show result'.
-
-        Args:
-            r: Parâmetro da operação.
-            method: Parâmetro da operação.
-            url: Parâmetro da operação.
-        """
         self._loading = False
         self._send_btn.config(text=f"  {_t('rest.send')}  ", state="normal")
         status = r["status"]
@@ -518,7 +465,7 @@ class RestClientPanel(tk.Frame):
         )
         self._status_lbl.config(text=f"  {status} {reason}", fg=color)
         self._time_lbl.config(
-            text=f"{r['elapsed'] * 1000:.0f} ms  -  {_fmt_size(r['size'])}"
+            text=f"{r['elapsed'] * 1000:.0f} ms  -  {format_size(r['size'])}"
         )
 
         body = r.get("body", "")
@@ -561,11 +508,6 @@ class RestClientPanel(tk.Frame):
             )
 
     def _load_history(self, _: tk.Event) -> None:
-        """Executa a operação 'load history'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         idx = self._hist_list.curselection()
         if not idx:
             return
@@ -601,11 +543,6 @@ class RestClientPanel(tk.Frame):
                     _t("hc.rest_client.save_failed"), str(exc))
 
     def apply_theme(self, tmgr) -> None:
-        """Executa a operação 'apply theme'.
-
-        Args:
-            tmgr: Parâmetro da operação.
-        """
         self._tmgr = tmgr
         for w in self.winfo_children():
             w.destroy()

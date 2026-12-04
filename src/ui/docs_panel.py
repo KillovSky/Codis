@@ -48,7 +48,6 @@ class DocsPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -202,33 +201,17 @@ class DocsPanel(tk.Frame):
         )
 
     def _on_list_configure(self, _):
-        """Trata o evento 'list configure'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         self._canvas.config(scrollregion=self._canvas.bbox("all"))
 
     def _on_canvas_configure(self, _):
-        """Trata o evento 'canvas configure'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         self._canvas.itemconfig(
             self._list_win_id, width=self._canvas.winfo_width())
 
     def _on_wheel(self, e):
-        """Trata o evento 'wheel'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         delta = -1 * (e.delta // 120) if e.delta else (1 if e.num == 5 else -1)
         self._canvas.yview_scroll(delta, "units")
 
     def _on_filter_change(self, *_):
-        """Trata o evento 'filter change'."""
         if self._filter_job:
             with contextlib.suppress(tk.TclError):
                 self.after_cancel(self._filter_job)
@@ -254,7 +237,7 @@ class DocsPanel(tk.Frame):
         content = editor.text.get("1.0", "end-1c")
         self._entries = []
 
-        try:
+        with contextlib.suppress(KeyError, AttributeError, TypeError):
             from src.editor.kdocs import JSDocParser
 
             _fname = (
@@ -295,10 +278,8 @@ class DocsPanel(tk.Frame):
                         "desc": (doc.get("description") or "")[:80],
                     }
                 )
-        except (KeyError, AttributeError, TypeError):
-            pass
 
-        try:
+        with contextlib.suppress(AttributeError, TypeError):
             from src.editor.kdocs import KDocsParser
 
             anns = KDocsParser.parse(content)
@@ -319,18 +300,11 @@ class DocsPanel(tk.Frame):
                         "tags": ann.tags,
                     }
                 )
-        except (AttributeError, TypeError):
-            pass
 
         self._entries.sort(key=lambda e: e.get("line", 0))
         self._render_list()
 
     def _render_list(self, query: str = "") -> None:
-        """Executa a operação 'render list'.
-
-        Args:
-            query: Parâmetro da operação.
-        """
         t = self._tmgr.theme
 
         for child in list(self._list_inner.winfo_children()):
@@ -532,11 +506,6 @@ class DocsPanel(tk.Frame):
             row.bind("<Leave>", _enhanced_leave)
 
     def apply_theme(self, tmgr: ThemeManager) -> None:
-        """Executa a operação 'apply theme'.
-
-        Args:
-            tmgr: Parâmetro da operação.
-        """
         self._tmgr = tmgr
         for child in self.winfo_children():
             with contextlib.suppress(tk.TclError):

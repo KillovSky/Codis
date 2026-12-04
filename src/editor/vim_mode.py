@@ -75,7 +75,6 @@ class VimMode:
         quit_cb: Callable | None = None,
         save_cb: Callable | None = None,
     ) -> None:
-        """Inicializa o modo Vim no widget de texto ``txt``."""
         self.editor_pane = editor_pane
         self._source_text: tk.Text = editor_pane.text
         self._on_mode_change = on_mode_change
@@ -412,7 +411,7 @@ class VimMode:
         """Handler dedicado para Enter - executa o buffer COMMAND ou move linha.
 
         Args:
-            event: Evento Tkinter de teclado.
+            _event: Evento Tkinter de teclado.
 
         Returns:
             ``"break"`` para consumir o evento; ``None`` para passar adiante.
@@ -941,7 +940,7 @@ class VimMode:
         Args:
             cmd: Comando ex completo (com ou sem o ``%`` inicial).
         """
-        try:
+        with contextlib.suppress(re.error, tk.TclError, ValueError):
             partes = cmd.lstrip("%").lstrip("s").lstrip("/").split("/")
             if len(partes) < 2:
                 return
@@ -959,14 +958,12 @@ class VimMode:
             self._txt.delete("1.0", "end")
             self._txt.insert("1.0", new_val)
             self._modified = True
-        except (re.error, tk.TclError, ValueError):
-            pass
 
     def _buscar_proximo(self, direction: int = 1) -> None:
         """Busca a próxima ocorrência do padrão de busca atual.
 
         Args:
-            direcao: ``1`` para frente, ``-1`` para trás.
+            direction: ``1`` para frente, ``-1`` para trás.
         """
         pattern = getattr(self, "_ultimo_padrao_busca", "")
         if not pattern or not self._txt:

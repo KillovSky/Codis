@@ -22,6 +22,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 from typing import Any
 
+from src import fs_ops
 from src.config import ConfigManager
 from src.constants import (
     FONT_UI,
@@ -74,6 +75,9 @@ class FileTree(tk.Frame):
     - Atalhos de teclado (F2 renomear, Del deletar, Ctrl+C copiar, Ctrl+X cortar, Ctrl+V colar)
     - Watcher de mudanças no sistema de arquivos
     """
+
+    # Ligado pelo app: itens de menu de contexto vindos de plugins.
+    context_provider: Callable[[str, Any], list[tuple[str, Callable[[], None]]]] | None = None
 
     ICONS = {
         "folder": "📁",
@@ -152,9 +156,11 @@ class FileTree(tk.Frame):
         tmgr: ThemeManager,
         cfg: ConfigManager,
         on_open: Callable[[Path], None],
+        on_renamed: Callable[[Path, Path], None] | None = None,
     ) -> None:
         t = tmgr.theme
         super().__init__(parent, bg=t.sidebar_bg)
+        self._on_renamed = on_renamed
         self._ignore_rules = None
         self._tmgr = tmgr
         self._cfg = cfg
@@ -491,12 +497,10 @@ class FileTree(tk.Frame):
         if q in path.name.lower():
             return True
         if path.is_dir():
-            try:
+            with contextlib.suppress(PermissionError, OSError):
                 for child in path.rglob("*"):
                     if child.is_file() and q in child.name.lower():
                         return True
-            except (PermissionError, OSError):
-                pass
         return False
 
     def _on_search_change(self, *_: Any) -> None:
@@ -671,6 +675,11 @@ class FileTree(tk.Frame):
             menu.add_command(
                 label=_t("filetree.reveal"), command=lambda: self._reveal(first)
             )
+            extra = type(self).context_provider("file_tree", first) if type(self).context_provider else []
+            if extra:
+                menu.add_separator()
+                for label, action in extra:
+                    menu.add_command(label=label, command=action)
 
         try:
             menu.tk_popup(e.x_root, e.y_root)
@@ -799,15 +808,13 @@ class FileTree(tk.Frame):
 
     @staticmethod
     def _reveal(path: Path) -> None:
-        try:
+        with contextlib.suppress(OSError):
             if sys.platform == "win32":
                 subprocess.Popen(["explorer", "/select,", str(path)])
             elif sys.platform == "darwin":
                 subprocess.Popen(["open", "-R", str(path)])
             else:
                 subprocess.Popen(["xdg-open", str(path.parent)])
-        except OSError:
-            pass
 
     def _copy_or_cut(self, mode: str, paths: list[Path]) -> None:
         self._clipboard_data = (mode, paths)
@@ -819,21 +826,65 @@ class FileTree(tk.Frame):
         dest_dir = self._get_target_directory()
         if not dest_dir:
             return
+        moved_any = False
         for src in src_paths:
             dest = dest_dir / src.name
             try:
                 if mode == "copy":
-                    if src.is_file():
-                        shutil.copy2(src, dest)
-                    else:
-                        shutil.copytree(src, dest)
-                else:
-                    src.rename(dest)
+                    self._paste_copy(src, dest)
+                elif self._paste_move(src, dest):
+                    moved_any = True
             except (OSError, shutil.Error) as e:
                 messagebox.showerror(
                     _t("hc.git_panel.error"), f"Failed to {mode}: {e}", parent=self
                 )
+        if moved_any:
+            self._clipboard_data = None  # o que foi movido não existe mais na origem
         self.refresh()
+
+    def _confirm_replace(self, dest: Path) -> bool:
+        """Pergunta antes de sobrescrever; o padrão da resposta é "não"."""
+        return messagebox.askyesno(
+            _t("filetree.replace_title", "Replace?"),
+            _t("filetree.replace_prompt", name=dest.name),
+            icon="warning",
+            default="no",
+            parent=self,
+        )
+
+    def _paste_copy(self, src: Path, dest: Path) -> None:
+        if dest == src:
+            dest = fs_ops.unique_copy_path(dest)  # copiar para a própria pasta cria "nome copy"
+        elif dest.exists():
+            if src.is_dir() or dest.is_dir():
+                self._show_exists_error(dest)
+                return
+            if not self._confirm_replace(dest):
+                return
+        if src.is_dir():
+            shutil.copytree(src, dest)
+        else:
+            shutil.copy2(src, dest)
+
+    def _show_exists_error(self, dest: Path) -> None:
+        messagebox.showerror(_t("hc.git_panel.error"), _t("filetree.err_exists", name=dest.name), parent=self)
+
+    def _paste_move(self, src: Path, dest: Path) -> bool:
+        """Move ``src`` para ``dest`` sem sobrescrever em silêncio. Devolve se moveu."""
+        if dest == src:
+            return False
+        if dest.exists():
+            if src.is_dir() or dest.is_dir():
+                self._show_exists_error(dest)
+                return False
+            if not self._confirm_replace(dest):
+                return False
+            os.replace(src, dest)
+        else:
+            src.rename(dest)
+        if self._on_renamed:
+            self._on_renamed(src, dest)
+        return True
 
     def _get_target_directory(self) -> Path | None:
         sel = self._tree.selection()
@@ -876,12 +927,22 @@ class FileTree(tk.Frame):
             initialvalue=path.name,
             parent=self,
         )
-        if new_name and new_name != path.name:
-            try:
-                path.rename(path.parent / new_name)
-                self.refresh()
-            except OSError as e:
-                messagebox.showerror(_t("hc.git_panel.error"), str(e))
+        if not new_name or new_name == path.name:
+            return
+        problem = fs_ops.check_new_name(new_name, path.parent, current=path.name)
+        if problem:
+            key = "filetree.err_exists" if problem == fs_ops.EXISTS else "filetree.err_invalid"
+            messagebox.showerror(_t("hc.git_panel.error"), _t(key, name=new_name), parent=self)
+            return
+        target = path.parent / new_name
+        try:
+            path.rename(target)
+        except OSError as e:
+            messagebox.showerror(_t("hc.git_panel.error"), str(e), parent=self)
+            return
+        if self._on_renamed:
+            self._on_renamed(path, target)
+        self.refresh()
 
     def _rename_selected(self, _e: tk.Event = None) -> None:
         sel = self._tree.selection()
@@ -1054,7 +1115,7 @@ class FileTree(tk.Frame):
 
         def _run() -> None:
             new_status: dict[str, str] = {}
-            try:
+            with contextlib.suppress(OSError, FileNotFoundError, subprocess.TimeoutExpired):
                 r = subprocess.run(
                     ["git", "status", "--porcelain", "-u",
                         "--ignore-submodules=dirty"],
@@ -1072,8 +1133,6 @@ class FileTree(tk.Frame):
                         fname = line[3:].strip()
                         full = str(root / fname)
                         new_status[full] = status[0] if status else "?"
-            except (OSError, FileNotFoundError, subprocess.TimeoutExpired):
-                pass
             with contextlib.suppress(Exception):
                 self.after(0, self._apply_git_status, new_status)
 
@@ -1105,7 +1164,7 @@ class FileTree(tk.Frame):
         """Watcher leve: verifica mtime do diretório raiz a cada _WATCH_INTERVAL s."""
         while not self._watch_stop.is_set():
             if self._root_path and self._root_path.exists():
-                try:
+                with contextlib.suppress(OSError):
                     mtime = self._root_path.stat().st_mtime
                     key = str(self._root_path)
                     if self._last_mtime.get(key) != mtime:
@@ -1113,8 +1172,6 @@ class FileTree(tk.Frame):
                         with contextlib.suppress(tk.TclError):
                             self.event_generate(
                                 "<<FileTreeRefresh>>", when="tail")
-                except OSError:
-                    pass
             self._watch_stop.wait(_WATCH_INTERVAL)
 
     def _update_trash_badge(self) -> None:

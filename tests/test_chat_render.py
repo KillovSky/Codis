@@ -1,6 +1,7 @@
 import time
 
-from src.ui.chat_render import blend, day_label, ellipsize, normalize_url, safe_text, tokenize
+from src.theme.colors import mix
+from src.ui.chat_render import day_label, ellipsize, normalize_url, safe_text, tokenize
 
 
 def test_tokenize_code_bold_urls():
@@ -25,6 +26,6 @@ def test_normalize_url_blocks_dangerous_schemes():
 
 def test_misc():
     assert safe_text("a\x00b\U0001F600c") == "ab\ufffdc"
-    assert blend("#000000", "#ffffff", 0.5) == "#808080"
+    assert mix("#000000", "#ffffff", 0.5) == "#808080"
     assert day_label(time.time()) == "Hoje" and day_label(time.time() - 86400) == "Ontem"
     assert ellipsize("abcdefghij", 5) == "abcd\u2026"

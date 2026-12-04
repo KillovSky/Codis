@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-desenvolvimento-remoto-via-ssh">🖥️ Desenvolvimento Remoto via SSH<a class="anchor" href="#-desenvolvimento-remoto-via-ssh" aria-label="Link para esta seção">#</a></h1>
+<h1 id="desenvolvimento-remoto-via-ssh">Desenvolvimento Remoto via SSH<a class="anchor" href="#desenvolvimento-remoto-via-ssh" aria-label="Link para esta seção">#</a></h1>
 <p>O Codis suporta edição de arquivos em servidores remotos diretamente pela interface do editor, sem precisar instalar nada no servidor além do SSH padrão.</p>
 <hr />
 <h2 id="requisitos">Requisitos<a class="anchor" href="#requisitos" aria-label="Link para esta seção">#</a></h2>
@@ -114,7 +116,7 @@
 <p>Nenhuma instalação no servidor é necessária.</p>
 <hr />
 <h2 id="configurando-um-perfil-ssh">Configurando um Perfil SSH<a class="anchor" href="#configurando-um-perfil-ssh" aria-label="Link para esta seção">#</a></h2>
-<p>Acesse <strong>Ferramentas → Remoto &amp; Colaboração → SSH Remoto…</strong>, pelo atalho <code>Ctrl+Shift+H</code>, ou pelo ícone 🖧 na barra de atividades (visível quando a chave de configuração <strong><code>ssh_enabled</code></strong> estiver definida como <code>true</code> - não existe por padrão em <code>config.json</code>, sendo necessário adicioná-la manualmente ou usar o menu/atalho).</p>
+<p>Acesse <strong>Ferramentas → Remoto &amp; Colaboração → SSH Remoto…</strong>, pelo atalho <code>Ctrl+Shift+H</code>, ou pelo ícone na barra de atividades (visível quando a chave de configuração <strong><code>ssh_enabled</code></strong> estiver definida como <code>true</code> - não existe por padrão em <code>config.json</code>, sendo necessário adicioná-la manualmente ou usar o menu/atalho).</p>
 <p>Clique em <strong>+ Novo Perfil</strong> e preencha:</p>
 <div class="table-wrap"><table>
 <thead>
@@ -358,7 +360,7 @@ listar, baixar e enviar; defina <code>CODIS_SSH_NOMUX=1</code> para desativar.</
 </tbody>
 </table></div>
 <blockquote>
-<p>As configurações <code>debug_dap_enabled</code>/<code>debug_dap_port</code> pertencem à categoria <strong>Avançado</strong> (depuração local, sem SSH) - veja <a href="debug.html">Debug</a> e <a href="configuracoes.html#-avan%C3%A7ado">Configurações → Avançado</a>. O túnel de debug SSH descrito acima usa portas informadas diretamente no diálogo, não essas chaves.</p>
+<p>As configurações <code>debug_dap_enabled</code>/<code>debug_dap_port</code> pertencem à categoria <strong>Avançado</strong> (depuração local, sem SSH) - veja <a href="debug.html">Debug</a> e <a href="configuracoes.html#avan%C3%A7ado">Configurações → Avançado</a>. O túnel de debug SSH descrito acima usa portas informadas diretamente no diálogo, não essas chaves.</p>
 </blockquote>
 <hr />
 <h2 id="segurança-e-robustez">Segurança e robustez<a class="anchor" href="#segurança-e-robustez" aria-label="Link para esta seção">#</a></h2>
@@ -389,7 +391,7 @@ listar, baixar e enviar; defina <code>CODIS_SSH_NOMUX=1</code> para desativar.</
     <ul><li class="l2"><a href="#requisitos">Requisitos</a></li><li class="l2"><a href="#configurando-um-perfil-ssh">Configurando um Perfil SSH</a></li><li class="l2"><a href="#testando-a-conexão">Testando a Conexão</a></li><li class="l2"><a href="#navegando-arquivos-remotos">Navegando Arquivos Remotos</a></li><li class="l3"><a href="#salvar-envia-de-volta-sync-ao-salvar">Salvar envia de volta (sync ao salvar)</a></li><li class="l3"><a href="#protocolos">Protocolos</a></li><li class="l2"><a href="#debug-remoto-dap-via-túnel-ssh">Debug Remoto (DAP via Túnel SSH)</a></li><li class="l2"><a href="#configuração-avançada-com-jump-host">Configuração Avançada com Jump Host</a></li><li class="l2"><a href="#autenticação">Autenticação</a></li><li class="l2"><a href="#limitações">Limitações</a></li><li class="l2"><a href="#configurações">Configurações</a></li><li class="l2"><a href="#segurança-e-robustez">Segurança e robustez</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

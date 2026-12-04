@@ -15,7 +15,7 @@ Módulo centralizado com helpers usados por todos os painéis:
       1× por intervalo, mesmo que múltiplos eventos disparem juntos.
 
   bg_recursive(widget, color)
-      Versão iterativa (sem recursão Python) de _set_bg_recursive;
+      Aplica bg= ao widget e a todos os descendentes, sem recursão Python;
       usa uma fila explícita e suprime TclError silenciosamente.
 
   StickyScrollregion
@@ -56,24 +56,20 @@ def debounce_canvas(
 
     def _apply() -> None:
         _job[0] = None
-        try:
+        with contextlib.suppress(tk.TclError):
             if not canvas.winfo_exists():
                 return
             canvas.config(scrollregion=canvas.bbox("all"))
             canvas.itemconfig(window_id, width=canvas.winfo_width())
-        except tk.TclError:
-            pass
 
     def _trigger(_event: Any = None) -> None:
         if _job[0]:
             with contextlib.suppress(tk.TclError):
                 canvas.after_cancel(_job[0])
-        try:
+        with contextlib.suppress(tk.TclError):
             if not canvas.winfo_exists():
                 return
             _job[0] = canvas.after(ms, _apply)
-        except tk.TclError:
-            pass
 
     canvas.bind("<Configure>", _trigger, add="+")
     if extra_widget is not None:
@@ -115,12 +111,10 @@ class BatchPacker:
     def _schedule(self) -> None:
         if self._job:
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             if not self._master.winfo_exists():
                 return
             self._job = self._master.after(0, self.flush)
-        except tk.TclError:
-            pass
 
     def flush(self) -> None:
         """Aplica todas as operações pendentes imediatamente."""
@@ -171,12 +165,10 @@ class ThrottledRedraw:
         self._dirty = True
         if self._job:
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             if not self._master.winfo_exists():
                 return
             self._job = self._master.after(self._interval, self._fire)
-        except tk.TclError:
-            pass
 
     def _fire(self) -> None:
         self._job = None

@@ -2,23 +2,23 @@
 
 ---
 
-## 📚 Antes de Pedir Ajuda - Consulte Primeiro
+## Antes de Pedir Ajuda - Consulte Primeiro
 
 A maioria das dúvidas e problemas já tem resposta na documentação:
 
 | Recurso | Quando usar |
 |---|---|
-| [❓ FAQ](../wiki/faq.md) | Problemas de instalação, editor, atalhos, temas |
-| [📖 Wiki completa](../wiki/README.md) | Documentação detalhada de todos os recursos |
-| [🌿 Wiki Git](../wiki/git.md) | Autenticação, tokens, SSH, push/pull |
-| [🧩 Wiki Plugins](../wiki/plugins.md) | Desenvolver e instalar plugins |
-| [⚙️ Wiki Configurações](../wiki/configuracoes.md) | Todas as opções do config.json |
-| [🔍 Issues existentes](../../issues?q=is%3Aissue) | Bugs já reportados e resolvidos |
-| [💬 Discussões](../../discussions) | Perguntas gerais da comunidade |
+| [FAQ](../wiki/faq.md) | Problemas de instalação, editor, atalhos, temas |
+| [Wiki completa](../wiki/README.md) | Documentação detalhada de todos os recursos |
+| [Wiki Git](../wiki/git.md) | Autenticação, tokens, SSH, push/pull |
+| [Wiki Plugins](../wiki/plugins.md) | Desenvolver e instalar plugins |
+| [Wiki Configurações](../wiki/configuracoes.md) | Todas as opções do config.json |
+| [Issues existentes](../../issues?q=is%3Aissue) | Bugs já reportados e resolvidos |
+| [Discussões](../../discussions) | Perguntas gerais da comunidade |
 
 ---
 
-## 🐛 Reportar um Bug
+## Reportar um Bug
 
 **[→ Abrir issue de bug](../../issues/new?template=bug_report.yml)**
 
@@ -30,7 +30,7 @@ Inclua sempre:
 
 ---
 
-## 💡 Sugerir uma Feature
+## Sugerir uma Feature
 
 **[→ Abrir issue de feature](../../issues/new?template=feature_request.yml)**
 
@@ -38,7 +38,7 @@ Antes de abrir, verifique se não pode ser feito como [plugin](../wiki/plugins.m
 
 ---
 
-## 💬 Dúvidas de Uso
+## Dúvidas de Uso
 
 Para dúvidas que não são bugs nem pedidos de feature - instalação, configuração, como usar determinado recurso, ajuda com plugins ou temas:
 
@@ -51,7 +51,7 @@ As Discussions são para:
 
 ---
 
-## 🔐 Vulnerabilidades de Segurança
+## Vulnerabilidades de Segurança
 
 **Não abra issues públicas para vulnerabilidades.**
 
@@ -73,6 +73,6 @@ Este projeto é mantido por uma pessoa em tempo livre. Os tempos abaixo são est
 
 ---
 
-## 🤝 A Forma Mais Eficaz de Obter Ajuda
+## A Forma Mais Eficaz de Obter Ajuda
 
 Se você tem habilidade técnica, abrir um **Pull Request com a correção** é a forma mais rápida de ver o problema resolvido. Veja o [Guia de Contribuição](../CONTRIBUTING.md).

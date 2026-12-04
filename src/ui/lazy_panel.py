@@ -47,7 +47,7 @@ class LazyPanel:
             if callable(fn):
                 try:
                     fn(*args, **kw)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.debug("replay %s.%s falhou: %s", object.__getattribute__(self, "_lp_name"), meth, exc)
         return real
 

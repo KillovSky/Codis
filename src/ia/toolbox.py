@@ -34,11 +34,18 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from src import proc_registry
+from src.constants import SKIP_DIRS
 from src.i18n import _t
 from src.ia.checkpoints import CheckpointStore
 from src.workspace_state import is_restricted
 
 logger = logging.getLogger("Codis.IA.Toolbox")
+
+def _run(*args, **kwargs):
+    """``subprocess.run`` registrado como tarefa da IA, para o Gerenciador de Processos poder encerrá-lo."""
+    return proc_registry.run(*args, kind="ia", **kwargs)
+
 
 TOOL_SCHEMA: list[dict[str, Any]] = [
     {
@@ -890,7 +897,7 @@ class ToolExecutor:
                 ep = getattr(ed, "path", None)
                 if ep and Path(ep).resolve() == target:
                     return ed
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("busca de editor aberto falhou", exc_info=True)
         return None
 
@@ -1023,7 +1030,7 @@ class ToolExecutor:
         root = self._workspace()
         c = cwd or (str(root) if root else None)
         try:
-            r = subprocess.run(
+            r = _run(
                 ["git"] + args,
                 cwd=c,
                 capture_output=True,
@@ -1052,7 +1059,7 @@ class ToolExecutor:
         if blocked:
             return blocked
         cps = self._cps()
-        if cps is not None and cps._current is not None:  # noqa: SLF001
+        if cps is not None and cps._current is not None:
             cps.record_write(dest)
         elif dest.exists() and dest.stat().st_size > 0:
             bak = dest.with_suffix(dest.suffix + ".bak")
@@ -1071,7 +1078,7 @@ class ToolExecutor:
                 tmp.write(content)
                 tmp_path = Path(tmp.name)
             tmp_path.replace(dest)
-            if cps is not None and cps._current is not None:  # noqa: SLF001
+            if cps is not None and cps._current is not None:
                 cps.record_after(dest)
             sz = dest.stat().st_size
             sz_str = f"{sz // 1024}KB" if sz >= 1024 else f"{sz}B"
@@ -1082,19 +1089,6 @@ class ToolExecutor:
             return _t("ia.tool_write_ok", path=str(rel), size=sz_str)
         except Exception as exc:
             return _t("ia.tool_write_err", path=str(dest), err=exc)
-
-    _IGNORED = {
-        "__pycache__",
-        ".codis_trash",
-        "node_modules",
-        ".git",
-        "venv",
-        ".venv",
-        "dist",
-        "build",
-        "target",
-        ".mypy_cache",
-    }
 
     def _tool_read_active_file(self) -> str:
         """Retorna o conteúdo do editor ativo com número de linhas à esquerda."""
@@ -1206,7 +1200,7 @@ class ToolExecutor:
                 e
                 for e in entries
                 if (show_hidden or not e.name.startswith("."))
-                and e.name not in self._IGNORED
+                and e.name not in SKIP_DIRS
             ]
             for i, entry in enumerate(entries):
                 connector = "\\-- " if i == len(entries) - 1 else "|-- "
@@ -1290,7 +1284,7 @@ class ToolExecutor:
         for fp in sorted(root.rglob("*")):
             if not fp.is_file():
                 continue
-            if any(p in self._IGNORED for p in fp.parts):
+            if any(p in SKIP_DIRS for p in fp.parts):
                 continue
             if ext_filter and fp.suffix.lower() not in ext_filter:
                 continue
@@ -1336,7 +1330,7 @@ class ToolExecutor:
         for fp in sorted(root.rglob("*")):
             if not fp.is_file():
                 continue
-            if any(p in self._IGNORED for p in fp.parts):
+            if any(p in SKIP_DIRS for p in fp.parts):
                 continue
             if ext_filter and fp.suffix.lower() not in ext_filter:
                 continue
@@ -1386,7 +1380,7 @@ class ToolExecutor:
         for fp in sorted(root.rglob("*")):
             if not fp.is_file():
                 continue
-            if any(p in self._IGNORED for p in fp.parts):
+            if any(p in SKIP_DIRS for p in fp.parts):
                 continue
             if ext_filter and fp.suffix.lower() not in ext_filter:
                 continue
@@ -1445,7 +1439,7 @@ class ToolExecutor:
         counts: dict[str, int] = {}
         for p in root.rglob("*"):
             if p.is_file() and p.suffix.lower() in ext_map:
-                if not any(d in self._IGNORED for d in p.parts):
+                if not any(d in SKIP_DIRS for d in p.parts):
                     lang = ext_map[p.suffix.lower()]
                     counts[lang] = counts.get(lang, 0) + 1
         if counts:
@@ -1461,20 +1455,18 @@ class ToolExecutor:
             )
             if recent:
                 parts.append(f"**Commits recentes:**\n```\n{recent}\n```")
-        try:
+        with contextlib.suppress(OSError):
             entries = sorted(
                 root.iterdir(), key=lambda p: (p.is_file(), p.name.lower())
             )
             tree = [
                 (f"  {e.name}/" if e.is_dir() else f"  {e.name}")
                 for e in entries
-                if not e.name.startswith(".") and e.name not in self._IGNORED
+                if not e.name.startswith(".") and e.name not in SKIP_DIRS
             ]
             if tree:
                 parts.append("**Estrutura raiz:**\n```\n" +
                              "\n".join(tree) + "\n```")
-        except OSError:
-            pass
         return "\n".join(parts)
 
     def _tool_read_diagnostics(self) -> str:
@@ -1550,7 +1542,7 @@ class ToolExecutor:
         for fp in sorted(root.rglob("*")):
             if not fp.is_file():
                 continue
-            if any(p in self._IGNORED for p in fp.parts):
+            if any(p in SKIP_DIRS for p in fp.parts):
                 continue
             if ext_filter and fp.suffix.lower() not in ext_filter:
                 continue
@@ -1623,7 +1615,7 @@ class ToolExecutor:
         for fp in sorted(root.rglob("*")):
             if not fp.is_file():
                 continue
-            if any(p in self._IGNORED for p in fp.parts):
+            if any(p in SKIP_DIRS for p in fp.parts):
                 continue
             if ext_filter and fp.suffix.lower() not in ext_filter:
                 continue
@@ -1678,7 +1670,7 @@ class ToolExecutor:
         found = []
         for tool in tools:
             try:
-                r = subprocess.run(
+                r = _run(
                     [tool, "--version"],
                     capture_output=True,
                     text=True,
@@ -1714,7 +1706,7 @@ class ToolExecutor:
         results: list[str] = []
         for mgr, cmd in to_try.items():
             try:
-                r = subprocess.run(
+                r = _run(
                     cmd, capture_output=True, text=True, timeout=8, check=False
                 )
                 if r.returncode == 0 and r.stdout.strip():
@@ -1893,7 +1885,7 @@ class ToolExecutor:
             return f"Nenhum formatador para '{ext}'."
         try:
             original = self._read(resolved)
-            proc = subprocess.run(
+            proc = _run(
                 cmd,
                 input=original if ext in (
                     ".py", ".js", ".ts", ".json") else None,
@@ -1939,7 +1931,7 @@ class ToolExecutor:
                     results.append(f"📄 {path}: (dry-run) seria criado.")
                     continue
                 cps = self._cps()
-                if cps is not None and cps._current is not None:  # noqa: SLF001
+                if cps is not None and cps._current is not None:
                     cps.record_write(resolved)
                 resolved.parent.mkdir(parents=True, exist_ok=True)
                 resolved.touch()
@@ -1976,7 +1968,7 @@ class ToolExecutor:
         if env:
             run_env.update(env)
         try:
-            result = subprocess.run(
+            result = _run(
                 command,
                 shell=True,
                 cwd=cwd,
@@ -2040,7 +2032,7 @@ class ToolExecutor:
                 run_env["PYTHONPATH"] = cwd
             if env:
                 run_env.update(env)
-            r = subprocess.run(
+            r = _run(
                 [runtime, str(sp)],
                 cwd=cwd,
                 capture_output=True,
@@ -2092,13 +2084,11 @@ class ToolExecutor:
         else:
             selected = None
             for cmd in [["pytest", "--version"]]:
-                try:
-                    subprocess.run(cmd, capture_output=True,
-                                   timeout=5, check=False)
+                with contextlib.suppress(FileNotFoundError):
+                    _run(cmd, capture_output=True,
+                         timeout=5, check=False)
                     selected = ["pytest"]
                     break
-                except FileNotFoundError:
-                    pass
             if not selected:
                 if (root / "package.json").exists():
                     selected = ["npm", "test"]
@@ -2112,7 +2102,7 @@ class ToolExecutor:
         if extra_args:
             full_cmd.extend(extra_args.split())
         try:
-            result = subprocess.run(
+            result = _run(
                 full_cmd,
                 cwd=str(root),
                 capture_output=True,
@@ -2148,7 +2138,7 @@ class ToolExecutor:
             return _t("ia.tool_outside_ws")
         try:
             cps = self._cps()
-            if cps is not None and cps._current is not None:  # noqa: SLF001
+            if cps is not None and cps._current is not None:
                 cps.record_created_dir(dest)
             dest.mkdir(parents=True, exist_ok=True)
             return _t("ia.tool_dir_created", path=str(dest.relative_to(root.resolve())))
@@ -2184,7 +2174,7 @@ class ToolExecutor:
         from src.trash_core import TrashStore, trash_root_for
 
         cps = self._cps()
-        if cps is not None and cps._current is not None:  # noqa: SLF001
+        if cps is not None and cps._current is not None:
             cps.trash(target)
         else:
             TrashStore.for_root(trash_root_for(target, self._workspace())).put(target)
@@ -2234,7 +2224,7 @@ class ToolExecutor:
         try:
             shutil.move(str(src_path), str(dst_path))
             cps = self._cps()
-            if cps is not None and cps._current is not None:  # noqa: SLF001
+            if cps is not None and cps._current is not None:
                 cps.record_move(src_path, dst_path)
             return _t("ia.tool_moved", src=src, dst=dst)
         except Exception as exc:
@@ -2256,7 +2246,7 @@ class ToolExecutor:
             return f"[Erro] destino já existe: {dst}"
         try:
             cps = self._cps()
-            if cps is not None and cps._current is not None:  # noqa: SLF001
+            if cps is not None and cps._current is not None:
                 cps.record_write(dst_path)
             (shutil.copytree if src_path.is_dir() else shutil.copy2)(
                 str(src_path), str(dst_path)
@@ -2295,7 +2285,7 @@ class ToolExecutor:
 
         def run(cmd: str) -> None:
             """Executa a ferramenta de IA e retorna o resultado."""
-            r = subprocess.run(
+            r = _run(
                 cmd,
                 shell=True,
                 cwd=str(dest),
@@ -2397,7 +2387,7 @@ class ToolExecutor:
         if extra_args:
             cmd.extend(extra_args.split())
         try:
-            r = subprocess.run(
+            r = _run(
                 cmd, cwd=cwd, capture_output=True, text=True, timeout=120, check=False
             )
             out = (r.stdout + r.stderr).strip()
@@ -2464,6 +2454,7 @@ class ToolExecutor:
             suffix = f"\nComando: {command}" if command else ""
             return _t("ia.tool_term_opened", name=name) + suffix
         return _t("ia.tool_no_terminal")
+
 
 _GITIGNORE: dict[str, str] = {
     "node-ts": "__pycache__/\nnode_modules/\ndist/\n.env\n*.log\n",

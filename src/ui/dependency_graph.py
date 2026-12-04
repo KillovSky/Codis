@@ -257,6 +257,7 @@ def _layout(
             n.x += n.vx
             n.y += n.vy
 
+
 _KIND_COLORS = {
     "local": ("#3b8fd4", "#cfe8ff"),
     "stdlib": ("#27ae60", "#cff0dc"),

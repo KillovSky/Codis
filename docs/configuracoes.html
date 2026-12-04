@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-configurações">⚙️ Configurações<a class="anchor" href="#-configurações" aria-label="Link para esta seção">#</a></h1>
+<h1 id="configurações">Configurações<a class="anchor" href="#configurações" aria-label="Link para esta seção">#</a></h1>
 <p>As configurações do Codis são armazenadas em <code>~/.codis/config.json</code> e gerenciadas pela classe <code>ConfigManager</code> (<code>src/config.py</code>). A janela de Configurações (<code>src/ui/settings_window.py</code>) organiza todas as opções em <strong>24 categorias</strong> na sidebar lateral, cada uma documentada nesta página.</p>
 <hr />
 <h2 id="como-acessar-as-configurações">Como Acessar as Configurações<a class="anchor" href="#como-acessar-as-configurações" aria-label="Link para esta seção">#</a></h2>
@@ -138,7 +140,7 @@
 <p>Alterações feitas na janela de Configurações aplicam-se <strong>imediatamente</strong> à sessão atual, sem reiniciar o Codis - cada categoria é renderizada sob demanda e mantida em cache, então alternar entre elas é instantâneo mesmo em janelas com muitas opções.</p>
 <hr />
 <h2 id="as-24-categorias">As 24 Categorias<a class="anchor" href="#as-24-categorias" aria-label="Link para esta seção">#</a></h2>
-<h3 id="-editor">✏ Editor<a class="anchor" href="#-editor" aria-label="Link para esta seção">#</a></h3>
+<h3 id="editor">Editor<a class="anchor" href="#editor" aria-label="Link para esta seção">#</a></h3>
 <p>Opções fundamentais de edição de texto.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -280,7 +282,7 @@
 <td><code>encoding</code></td>
 <td>string</td>
 <td><code>&quot;utf-8&quot;</code></td>
-<td>Codificação padrão de arquivos</td>
+<td>Codificação de gravação de <strong>arquivos novos</strong> (<code>utf-8</code>, <code>utf-8-bom</code>, <code>utf-16</code>, <code>latin-1</code>, <code>cp1252</code>, <code>ascii</code>). Arquivos que já existem são gravados na codificação em que foram lidos</td>
 </tr>
 <tr>
 <td><code>eol</code></td>
@@ -290,7 +292,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-editor-avançado">− Editor Avançado<a class="anchor" href="#-editor-avançado" aria-label="Link para esta seção">#</a></h3>
+<h3 id="editor-avançado">Editor Avançado<a class="anchor" href="#editor-avançado" aria-label="Link para esta seção">#</a></h3>
 <p>Recursos de produtividade documentados em profundidade em <a href="inteligencia-editor.html">Inteligência do Editor</a>.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -394,7 +396,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-autocomplete">💬 Autocomplete<a class="anchor" href="#-autocomplete" aria-label="Link para esta seção">#</a></h3>
+<h3 id="autocomplete">Autocomplete<a class="anchor" href="#autocomplete" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -437,7 +439,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="a-aparência">A Aparência<a class="anchor" href="#a-aparência" aria-label="Link para esta seção">#</a></h3>
+<h3 id="aparência">Aparência<a class="anchor" href="#aparência" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -498,9 +500,9 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-cursor">🖱 Cursor<a class="anchor" href="#-cursor" aria-label="Link para esta seção">#</a></h3>
+<h3 id="cursor">Cursor<a class="anchor" href="#cursor" aria-label="Link para esta seção">#</a></h3>
 <p>Categoria especial: em vez de uma lista simples de chaves, embute diretamente o <code>CursorPickerPanel</code> (<code>src/ui/cursor_manager.py</code>) - o seletor visual de cursor customizado (emoji, texto ou imagem). Ver <a href="sistema-performance.html#cursor-customiz%C3%A1vel-srcuicursormanagerpy">Cursor Customizável</a> para os detalhes completos de implementação.</p>
-<h3 id="-interface--layout">🖥 Interface / Layout<a class="anchor" href="#-interface--layout" aria-label="Link para esta seção">#</a></h3>
+<h3 id="interface--layout">Interface / Layout<a class="anchor" href="#interface--layout" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -549,7 +551,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-salvamento">💾 Salvamento<a class="anchor" href="#-salvamento" aria-label="Link para esta seção">#</a></h3>
+<h3 id="salvamento">Salvamento<a class="anchor" href="#salvamento" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -571,6 +573,18 @@
 <td>int</td>
 <td><code>30</code></td>
 <td>Intervalo de autosave em segundos (5–600)</td>
+</tr>
+<tr>
+<td><code>recovery_enabled</code></td>
+<td>bool</td>
+<td><code>true</code></td>
+<td>Guarda cópias das alterações não salvas para restaurá-las após uma queda (ver <a href="primeiros-passos.html#recupera%C3%A7%C3%A3o-de-altera%C3%A7%C3%B5es-n%C3%A3o-salvas">Primeiros Passos</a>)</td>
+</tr>
+<tr>
+<td><code>recovery_interval</code></td>
+<td>int</td>
+<td><code>20</code></td>
+<td>Intervalo entre as cópias de recuperação, em segundos (mínimo 5)</td>
 </tr>
 <tr>
 <td><code>format_on_save</code></td>
@@ -598,7 +612,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-lint">🔍 Lint<a class="anchor" href="#-lint" aria-label="Link para esta seção">#</a></h3>
+<h3 id="lint">Lint<a class="anchor" href="#lint" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -647,7 +661,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-lsp-language-server-protocol">🔤 LSP (Language Server Protocol)<a class="anchor" href="#-lsp-language-server-protocol" aria-label="Link para esta seção">#</a></h3>
+<h3 id="lsp-language-server-protocol">LSP (Language Server Protocol)<a class="anchor" href="#lsp-language-server-protocol" aria-label="Link para esta seção">#</a></h3>
 <p>Categoria própria, antes ausente da documentação - controla a integração com servidores de linguagem usados por Go to Definition, Find References, rename simbólico e mais (ver <a href="editor.html">Editor</a> e <a href="arquitetura.html">Arquitetura</a>).</p>
 <div class="table-wrap"><table>
 <thead>
@@ -685,7 +699,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-git">🌿 Git<a class="anchor" href="#-git" aria-label="Link para esta seção">#</a></h3>
+<h3 id="git">Git<a class="anchor" href="#git" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -728,7 +742,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-terminal">💻 Terminal<a class="anchor" href="#-terminal" aria-label="Link para esta seção">#</a></h3>
+<h3 id="terminal">Terminal<a class="anchor" href="#terminal" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -757,9 +771,15 @@
 <td>-</td>
 <td>Limite de linhas no scroll-back</td>
 </tr>
+<tr>
+<td><code>terminal_internal_python_warning</code></td>
+<td>bool</td>
+<td><code>true</code></td>
+<td>Aviso de risco ao abrir o terminal Python interno - ver <a href="terminal.html">Terminal</a></td>
+</tr>
 </tbody>
 </table></div>
-<h3 id="-árvore-de-arquivos-filetree">📁 Árvore de Arquivos (FileTree)<a class="anchor" href="#-árvore-de-arquivos-filetree" aria-label="Link para esta seção">#</a></h3>
+<h3 id="árvore-de-arquivos-filetree">Árvore de Arquivos (FileTree)<a class="anchor" href="#árvore-de-arquivos-filetree" aria-label="Link para esta seção">#</a></h3>
 <p>Categoria própria, antes sem cobertura na wiki.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -785,7 +805,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-render">🌐 Render<a class="anchor" href="#-render" aria-label="Link para esta seção">#</a></h3>
+<h3 id="render">Render<a class="anchor" href="#render" aria-label="Link para esta seção">#</a></h3>
 <p>Categoria própria, antes sem cobertura na wiki.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -805,7 +825,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-timeline">🕒 Timeline<a class="anchor" href="#-timeline" aria-label="Link para esta seção">#</a></h3>
+<h3 id="timeline">Timeline<a class="anchor" href="#timeline" aria-label="Link para esta seção">#</a></h3>
 <p>Controla o sistema de snapshots automáticos - ver <a href="backups-lixeira-arquivos.html#file-timeline-srcuifiletimelinepy">File Timeline</a>.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -831,7 +851,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-flowchart">🔀 Flowchart<a class="anchor" href="#-flowchart" aria-label="Link para esta seção">#</a></h3>
+<h3 id="flowchart">Flowchart<a class="anchor" href="#flowchart" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -856,7 +876,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-pomodoro">⏱ Pomodoro<a class="anchor" href="#-pomodoro" aria-label="Link para esta seção">#</a></h3>
+<h3 id="pomodoro">Pomodoro<a class="anchor" href="#pomodoro" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -887,7 +907,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="p-performance">P Performance<a class="anchor" href="#p-performance" aria-label="Link para esta seção">#</a></h3>
+<h3 id="performance">Performance<a class="anchor" href="#performance" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -966,7 +986,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-security">🔒 Security<a class="anchor" href="#-security" aria-label="Link para esta seção">#</a></h3>
+<h3 id="security">Security<a class="anchor" href="#security" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -985,7 +1005,7 @@
 </tr>
 </tbody>
 </table></div>
-<h3 id="-avançado">⚙ Avançado<a class="anchor" href="#-avançado" aria-label="Link para esta seção">#</a></h3>
+<h3 id="avançado">Avançado<a class="anchor" href="#avançado" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1026,7 +1046,7 @@
 <p>O <strong>Editor JSON Diretamente</strong> (edição bruta do <code>config.json</code>) é acessado pelo menu <strong>Configurações → Avançado</strong>, não por esta categoria - ela trata apenas dos limites de zoom de fonte e do depurador.</p>
 </blockquote>
 <p>Ver também: <a href="debug.html">Debug</a></p>
-<h3 id="-acessibilidade">♿ Acessibilidade<a class="anchor" href="#-acessibilidade" aria-label="Link para esta seção">#</a></h3>
+<h3 id="acessibilidade">Acessibilidade<a class="anchor" href="#acessibilidade" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1076,7 +1096,7 @@
 </tbody>
 </table></div>
 <p>Ver também: <a href="acessibilidade.html">Acessibilidade</a></p>
-<h3 id="-ssh-remoto">🖧 SSH Remoto<a class="anchor" href="#-ssh-remoto" aria-label="Link para esta seção">#</a></h3>
+<h3 id="ssh-remoto">SSH Remoto<a class="anchor" href="#ssh-remoto" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1135,7 +1155,7 @@
 <p>O <strong>Túnel de Debug SSH</strong> (botão <strong>Abrir Túnel Debug</strong> no painel remoto) usa as portas informadas diretamente no próprio diálogo, não as chaves <code>debug_dap_*</code> - essas pertencem ao Painel de Debug <strong>local</strong> (categoria Avançado). São mecanismos independentes; veja <a href="remote-ssh.html#debug-remoto-dap-via-t%C3%BAnel-ssh">Debug Remoto</a> e <a href="debug.html">Debug</a>.</p>
 </blockquote>
 <p>Ver também: <a href="remote-ssh.html">SSH Remoto</a></p>
-<h3 id="-colaboração">👥 Colaboração<a class="anchor" href="#-colaboração" aria-label="Link para esta seção">#</a></h3>
+<h3 id="colaboração">Colaboração<a class="anchor" href="#colaboração" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1185,7 +1205,7 @@
 </tbody>
 </table></div>
 <p>Ver também: <a href="colaboracao.html">Colaboração</a></p>
-<h3 id="-plugins">🔌 Plugins<a class="anchor" href="#-plugins" aria-label="Link para esta seção">#</a></h3>
+<h3 id="plugins">Plugins<a class="anchor" href="#plugins" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -1229,7 +1249,7 @@
 </tbody>
 </table></div>
 <p>Ver também: <a href="plugins.html#plugins-em-processo-isolado">Plugins - Processo Isolado</a></p>
-<h3 id="-sintaxe-customizada">🎨 Sintaxe Customizada<a class="anchor" href="#-sintaxe-customizada" aria-label="Link para esta seção">#</a></h3>
+<h3 id="sintaxe-customizada">Sintaxe Customizada<a class="anchor" href="#sintaxe-customizada" aria-label="Link para esta seção">#</a></h3>
 <p>Esta categoria abre o <strong>CustomKeywordsPanel</strong> em vez de uma lista de chaves simples. Permite definir palavras-chave adicionais por linguagem com cor de destaque personalizada, expandindo o highlight de sintaxe além dos padrões embutidos.</p>
 <p>As keywords são persistidas em <code>config.json</code> na chave <code>custom_keywords</code> como lista de objetos:</p>
 <pre><code class="language-json">&quot;custom_keywords&quot;: [
@@ -1300,6 +1320,12 @@
 <td>lista</td>
 <td><code>[]</code></td>
 <td>Histórico de arquivos e pastas recentes (gravado automaticamente)</td>
+</tr>
+<tr>
+<td><code>startup_screen</code></td>
+<td>string</td>
+<td><code>&quot;editor&quot;</code></td>
+<td>Tela ao iniciar sem argumentos: <code>&quot;editor&quot;</code> abre o editor, <code>&quot;launcher&quot;</code> abre a tela inicial com os atalhos das ferramentas</td>
 </tr>
 <tr>
 <td><code>exit_save_mode</code></td>
@@ -1499,7 +1525,7 @@
 </tbody>
 </table></div>
 <blockquote>
-<p>Os padrões acima refletem os <code>.get(chave, padrão)</code> do código na versão 1.0.1; se divergirem, o código é a fonte da verdade.</p>
+<p>Os padrões acima refletem os <code>.get(chave, padrão)</code> do código na versão 1.1.0.</p>
 </blockquote>
 <hr />
 <h2 id="idiomas">Idiomas<a class="anchor" href="#idiomas" aria-label="Link para esta seção">#</a></h2>
@@ -1592,10 +1618,10 @@
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#como-acessar-as-configurações">Como Acessar as Configurações</a></li><li class="l2"><a href="#as-24-categorias">As 24 Categorias</a></li><li class="l3"><a href="#-editor">Editor</a></li><li class="l3"><a href="#-editor-avançado">− Editor Avançado</a></li><li class="l3"><a href="#-autocomplete">Autocomplete</a></li><li class="l3"><a href="#a-aparência">A Aparência</a></li><li class="l3"><a href="#-cursor">Cursor</a></li><li class="l3"><a href="#-interface--layout">Interface / Layout</a></li><li class="l3"><a href="#-salvamento">Salvamento</a></li><li class="l3"><a href="#-lint">Lint</a></li><li class="l3"><a href="#-lsp-language-server-protocol">LSP (Language Server Protocol)</a></li><li class="l3"><a href="#-git">Git</a></li><li class="l3"><a href="#-terminal">Terminal</a></li><li class="l3"><a href="#-árvore-de-arquivos-filetree">Árvore de Arquivos (FileTree)</a></li><li class="l3"><a href="#-render">Render</a></li><li class="l3"><a href="#-timeline">Timeline</a></li><li class="l3"><a href="#-flowchart">Flowchart</a></li><li class="l3"><a href="#-pomodoro">Pomodoro</a></li><li class="l3"><a href="#p-performance">P Performance</a></li><li class="l3"><a href="#-security">Security</a></li><li class="l3"><a href="#-avançado">Avançado</a></li><li class="l3"><a href="#-acessibilidade">Acessibilidade</a></li><li class="l3"><a href="#-ssh-remoto">SSH Remoto</a></li><li class="l3"><a href="#-colaboração">Colaboração</a></li><li class="l3"><a href="#-plugins">Plugins</a></li><li class="l3"><a href="#-sintaxe-customizada">Sintaxe Customizada</a></li><li class="l2"><a href="#chaves-complementares-do-default_config">Chaves Complementares do DEFAULT_CONFIG</a></li><li class="l2"><a href="#chaves-avançadas-e-de-estado">Chaves Avançadas e de Estado</a></li><li class="l2"><a href="#idiomas">Idiomas</a></li><li class="l2"><a href="#comportamento-do-configmanager">Comportamento do ConfigManager</a></li></ul>
+    <ul><li class="l2"><a href="#como-acessar-as-configurações">Como Acessar as Configurações</a></li><li class="l2"><a href="#as-24-categorias">As 24 Categorias</a></li><li class="l3"><a href="#editor">Editor</a></li><li class="l3"><a href="#editor-avançado">Editor Avançado</a></li><li class="l3"><a href="#autocomplete">Autocomplete</a></li><li class="l3"><a href="#aparência">Aparência</a></li><li class="l3"><a href="#cursor">Cursor</a></li><li class="l3"><a href="#interface--layout">Interface / Layout</a></li><li class="l3"><a href="#salvamento">Salvamento</a></li><li class="l3"><a href="#lint">Lint</a></li><li class="l3"><a href="#lsp-language-server-protocol">LSP (Language Server Protocol)</a></li><li class="l3"><a href="#git">Git</a></li><li class="l3"><a href="#terminal">Terminal</a></li><li class="l3"><a href="#árvore-de-arquivos-filetree">Árvore de Arquivos (FileTree)</a></li><li class="l3"><a href="#render">Render</a></li><li class="l3"><a href="#timeline">Timeline</a></li><li class="l3"><a href="#flowchart">Flowchart</a></li><li class="l3"><a href="#pomodoro">Pomodoro</a></li><li class="l3"><a href="#performance">Performance</a></li><li class="l3"><a href="#security">Security</a></li><li class="l3"><a href="#avançado">Avançado</a></li><li class="l3"><a href="#acessibilidade">Acessibilidade</a></li><li class="l3"><a href="#ssh-remoto">SSH Remoto</a></li><li class="l3"><a href="#colaboração">Colaboração</a></li><li class="l3"><a href="#plugins">Plugins</a></li><li class="l3"><a href="#sintaxe-customizada">Sintaxe Customizada</a></li><li class="l2"><a href="#chaves-complementares-do-default_config">Chaves Complementares do DEFAULT_CONFIG</a></li><li class="l2"><a href="#chaves-avançadas-e-de-estado">Chaves Avançadas e de Estado</a></li><li class="l2"><a href="#idiomas">Idiomas</a></li><li class="l2"><a href="#comportamento-do-configmanager">Comportamento do ConfigManager</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

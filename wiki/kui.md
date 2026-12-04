@@ -1,4 +1,4 @@
-# ✦ K-UI - K-UI (Holográfica/Cósmica)
+# K-UI - K-UI (Holográfica/Cósmica)
 
 O **K-UI** (também chamado de K-UI) é uma engine de interface visual opcional que transforma o Codis em uma experiência cinematográfica com nebulosas, auroras, partículas quânticas e uma estética sci-fi imersiva, inspirada em Tron Legacy, Iron Man HUD e Cyberpunk 2077.
 

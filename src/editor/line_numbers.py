@@ -64,6 +64,9 @@ class LineNumbers(tk.Canvas):
         self._after_id: str | None = None
 
         self._current_line = 1
+        # Modo gigante: a janela do widget começa na linha ``line_offset + 1`` de um arquivo com ``line_total`` linhas.
+        self.line_offset = 0
+        self.line_total = 0
         self._breakpoints: set[int] = set()
         self._lint_lines: dict[int, str] = {}
         self._kdocs_lines: dict[int, str] = {}
@@ -169,7 +172,7 @@ class LineNumbers(tk.Canvas):
                 total = max(1, int(self._txt.index("end").split(".")[0]) - 1)
             except Exception:
                 total = 1
-            target = self._calc_desired_w(total)
+            target = self._calc_desired_w(max(total + self.line_offset, self.line_total))
 
         if target == self._desired_w:
             return
@@ -228,12 +231,10 @@ class LineNumbers(tk.Canvas):
         with contextlib.suppress(tk.TclError):
             self.delete("all")
 
-        try:
+        with contextlib.suppress(tk.TclError, ValueError):
             ins_ln = int(self._txt.index(tk.INSERT).split(".")[0])
             if ins_ln != self._current_line:
                 self._current_line = ins_ln
-        except (tk.TclError, ValueError):
-            pass
 
         t = self._theme
         self._update_width()
@@ -272,7 +273,13 @@ class LineNumbers(tk.Canvas):
         except Exception:
             _sticky_offset = 0
 
-        for n in range(first_n, total + 1):
+        # Só as linhas que cabem na altura do gutter: sem este limite, cada redesenho consultava
+        # o Tk linha por linha até o fim do arquivo (centenas de milhares de chamadas).
+        try:
+            last_n = int(self._txt.index(f"@0,{max(0, h_canvas - _sticky_offset)}").split(".")[0]) + 1
+        except (tk.TclError, ValueError):
+            last_n = total
+        for n in range(first_n, min(total, last_n) + 1):
             try:
                 dl = self._txt.dlineinfo(f"{n}.0")
             except tk.TclError:
@@ -353,7 +360,7 @@ class LineNumbers(tk.Canvas):
             self.create_text(
                 x_num,
                 cy,
-                text=str(n),
+                text=str(n + self.line_offset),
                 anchor="w",
                 fill=fg,
                 font=font,

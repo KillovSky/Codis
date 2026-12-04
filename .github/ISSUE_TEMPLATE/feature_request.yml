@@ -1,4 +1,4 @@
-name: "💡 Sugestão de Feature"
+name: "Sugestão de Feature"
 description: "Proponha uma nova funcionalidade ou melhoria para o Codis."
 title: "[FEATURE] "
 labels: ["melhoria", "precisa de triagem"]
@@ -26,7 +26,7 @@ body:
   - type: textarea
     id: problema
     attributes:
-      label: "🎯 Qual problema esta feature resolve?"
+      label: "Qual problema esta feature resolve?"
       description: "Descreva a dificuldade ou limitação atual. Foque no problema, não na solução."
       placeholder: "Quando estou fazendo X, preciso fazer Y manualmente toda vez, o que é tedioso porque..."
     validations:
@@ -35,7 +35,7 @@ body:
   - type: textarea
     id: solucao
     attributes:
-      label: "💡 Solução Proposta"
+      label: "Solução Proposta"
       description: "Como você imagina que isso funcionaria no Codis?"
       placeholder: |
         O Codis deveria ter um painel/botão/atalho que...
@@ -47,7 +47,7 @@ body:
   - type: textarea
     id: alternativas
     attributes:
-      label: "🔄 Alternativas Consideradas"
+      label: "Alternativas Consideradas"
       placeholder: |
         - Tentei usar X, mas não funciona porque...
         - Considerei fazer como plugin, mas...
@@ -56,7 +56,7 @@ body:
   - type: dropdown
     id: categoria
     attributes:
-      label: "🗂️ Categoria"
+      label: "Categoria"
       multiple: false
       options:
         - "Editor - digitação, autocomplete, syntax highlighting"
@@ -78,7 +78,7 @@ body:
   - type: dropdown
     id: impacto
     attributes:
-      label: "📈 Impacto para Você"
+      label: "Impacto para Você"
       options:
         - "Bloqueante - não consigo trabalhar direito sem ela"
         - "Alto - usaria diariamente, melhoraria muito meu fluxo"
@@ -101,7 +101,7 @@ body:
   - type: textarea
     id: referencias
     attributes:
-      label: "🔗 Referências e Contexto"
+      label: "Referências e Contexto"
       placeholder: |
         - Como outros editores fazem isso: [link/imagem]
         - Mockup ou screenshot de como deveria ser:
@@ -111,6 +111,6 @@ body:
   - type: checkboxes
     id: contribuir
     attributes:
-      label: "🤝 Você gostaria de ajudar a implementar?"
+      label: "Você gostaria de ajudar a implementar?"
       options:
         - label: "Sim, posso abrir um Pull Request com a implementação"

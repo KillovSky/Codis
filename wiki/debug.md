@@ -1,4 +1,4 @@
-# 🐞 Debug (DAP via debugpy)
+# Debug (DAP via debugpy)
 
 O Codis tem um painel de depuração real para Python: breakpoints, step into/over/out, inspeção de variáveis e um console com avaliação de expressões no frame parado - tudo isso conversando de fato com o protocolo **DAP** (Debug Adapter Protocol) através do [`debugpy`](https://github.com/microsoft/debugpy).
 
@@ -29,15 +29,15 @@ Quando a execução chegar numa linha marcada, ela **para** (`⏸ Stopped: break
 
 ### Controles da toolbar
 
-| Botão | Ação | Atalho sugerido |
-|---|---|---|
-| ▶ Run | Inicia uma nova sessão de depuração no arquivo ativo | F5 |
-| ⏹ Stop | Encerra a sessão e o processo depurado | - |
-| ↻ Restart | Para e inicia novamente (com os mesmos breakpoints) | - |
-| ⤵ Step Into | Entra na próxima função chamada na linha atual | F11 |
-| ⤴ Step Over | Executa a linha atual sem entrar em chamadas de função | F10 |
-| ⤴⤴ Step Out | Sai da função atual, voltando ao chamador | Shift+F11 |
-| ⏩ Continue | Segue a execução até o próximo breakpoint | F5 |
+| Botão | Ação |
+|---|---|
+| ▶ Run | Inicia uma nova sessão de depuração no arquivo ativo |
+| ⏹ Stop | Encerra a sessão e o processo depurado |
+| ↻ Restart | Para e inicia novamente (com os mesmos breakpoints) |
+| ⤵ Step Into | Entra na próxima função chamada na linha atual |
+| ⤴ Step Over | Executa a linha atual sem entrar em chamadas de função |
+| ⤴⤴ Step Out | Sai da função atual, voltando ao chamador |
+| ⏩ Continue | Segue a execução até o próximo breakpoint |
 
 Os botões de step/continue só têm efeito quando a execução está de fato parada num breakpoint (`⏸ Stopped`). Fora disso, o painel avisa que não há sessão parada para avançar.
 

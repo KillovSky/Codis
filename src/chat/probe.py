@@ -48,7 +48,7 @@ def probe(p: ChatProfile, timeout: float = 8) -> tuple[bool, str]:
         return True, f"{p.host}:{port} acessível ({info})"
     except HTTPFailure as exc:
         return False, str(exc)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return False, str(exc) or type(exc).__name__
 
 
@@ -64,9 +64,8 @@ def validate(p: ChatProfile, taken: set[str]) -> str | None:
         return "Informe o servidor."
     if not 1 <= p.port <= 65535:
         return "Porta inválida (1-65535)."
-    if p.proto in (ChatProtocol.IRC, ChatProtocol.IRCS):
-        if not p.nick or " " in p.nick:
-            return "Nick inválido (não pode ter espaços)."
+    if p.proto in (ChatProtocol.IRC, ChatProtocol.IRCS) and (not p.nick or " " in p.nick):
+        return "Nick inválido (não pode ter espaços)."
     if p.proto in (ChatProtocol.XMPP, ChatProtocol.XMPPS) and "@" not in p.jid:
         return "Informe o JID completo (usuario@dominio)."
     if p.proto in (ChatProtocol.SLACK, ChatProtocol.DISCORD, ChatProtocol.TELEGRAM) and not p.decoded_token():

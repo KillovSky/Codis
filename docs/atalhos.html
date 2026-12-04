@@ -4,14 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Atalhos de Teclado · Codis</title>
-<meta name="description" content="Referência completa de todos os atalhos padrão do Codis. Todos os atalhos operam sobre a janela principal." />
+<meta name="description" content="Referência completa dos atalhos padrão do Codis. Todos operam sobre a janela principal e podem ser redefinidos em Configurações → Atalhos de Teclado… (Key Remapper)." />
 <meta name="author" content="KillovSky" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#080812" />
 <link rel="canonical" href="https://killovsky.github.io/Codis/atalhos.html" />
 <meta property="og:type" content="article" />
 <meta property="og:title" content="Atalhos de Teclado · Codis" />
-<meta property="og:description" content="Referência completa de todos os atalhos padrão do Codis. Todos os atalhos operam sobre a janela principal." />
+<meta property="og:description" content="Referência completa dos atalhos padrão do Codis. Todos operam sobre a janela principal e podem ser redefinidos em Configurações → Atalhos de Teclado… (Key Remapper)." />
 <meta property="og:url" content="https://killovsky.github.io/Codis/atalhos.html" />
 <meta property="og:image" content="https://raw.githubusercontent.com/KillovSky/Codis/main/.github/Banner.png" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,8 +104,36 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-atalhos-de-teclado">⌨️ Atalhos de Teclado<a class="anchor" href="#-atalhos-de-teclado" aria-label="Link para esta seção">#</a></h1>
-<p>Referência completa de todos os atalhos padrão do Codis. Todos os atalhos operam sobre a janela principal.</p>
+<h1 id="atalhos-de-teclado">Atalhos de Teclado<a class="anchor" href="#atalhos-de-teclado" aria-label="Link para esta seção">#</a></h1>
+<p>Referência completa dos atalhos padrão do Codis. Todos operam sobre a janela principal e podem ser redefinidos em <strong>Configurações → Atalhos de Teclado…</strong> (Key Remapper).</p>
+<p>O esquema segue três famílias, para que a combinação seja previsível:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Família</th>
+<th>Uso</th>
+<th>Exemplo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ctrl+letra</code></td>
+<td>Edição e arquivo (convenções universais)</td>
+<td><code>Ctrl+S</code>, <code>Ctrl+F</code></td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+letra</code></td>
+<td>Painéis da barra lateral e do rodapé</td>
+<td><code>Ctrl+Shift+E</code> (Explorer)</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+letra</code></td>
+<td>Ferramentas, modos e janelas auxiliares</td>
+<td><code>Ctrl+Alt+C</code> (Calculadora)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Cada combinação executa uma única ação, e os mesmos atalhos aparecem nos menus, nos tooltips da Activity Bar e na janela <strong>Ajuda → Referência de Atalhos</strong>.</p>
 <hr />
 <h2 id="geral">Geral<a class="anchor" href="#geral" aria-label="Link para esta seção">#</a></h2>
 <div class="table-wrap"><table>
@@ -131,7 +161,7 @@
 <td>Tela cheia</td>
 </tr>
 <tr>
-<td><code>Ctrl+K Z</code></td>
+<td><code>Ctrl+Alt+Z</code></td>
 <td>Modo Zen (sem distrações)</td>
 </tr>
 </tbody>
@@ -216,19 +246,19 @@
 </tr>
 <tr>
 <td><code>Ctrl+D</code></td>
-<td>Duplicar linha</td>
+<td>Duplicar linha (com Multi-Cursor ativo, seleciona a próxima ocorrência)</td>
 </tr>
 <tr>
 <td><code>Ctrl+Shift+K</code></td>
 <td>Apagar linha</td>
 </tr>
 <tr>
-<td><code>Alt+↑</code></td>
-<td>Mover linha para cima</td>
+<td><code>Alt+↑</code> / <code>Alt+↓</code></td>
+<td>Mover linha para cima / para baixo</td>
 </tr>
 <tr>
-<td><code>Alt+↓</code></td>
-<td>Mover linha para baixo</td>
+<td><code>Alt+Shift+→</code> / <code>Alt+Shift+←</code></td>
+<td>Expandir / contrair a seleção</td>
 </tr>
 <tr>
 <td><code>Ctrl+/</code></td>
@@ -271,15 +301,11 @@
 <td>Buscar em todos os arquivos</td>
 </tr>
 <tr>
-<td><code>F3</code></td>
-<td>Próxima ocorrência</td>
+<td><code>F3</code> / <code>Shift+F3</code></td>
+<td>Próxima / anterior ocorrência</td>
 </tr>
 <tr>
-<td><code>Shift+F3</code></td>
-<td>Ocorrência anterior</td>
-</tr>
-<tr>
-<td><code>Escape</code></td>
+<td><code>Esc</code></td>
 <td>Fechar barra de busca</td>
 </tr>
 <tr>
@@ -291,20 +317,12 @@
 <td>Ir para símbolo</td>
 </tr>
 <tr>
-<td><code>F8</code></td>
-<td>Próximo problema (lint)</td>
+<td><code>F8</code> / <code>Shift+F8</code></td>
+<td>Próximo / anterior problema (lint)</td>
 </tr>
 <tr>
-<td><code>Shift+F8</code></td>
-<td>Problema anterior (lint)</td>
-</tr>
-<tr>
-<td><code>F7</code></td>
-<td>Próximo hunk de diff</td>
-</tr>
-<tr>
-<td><code>Shift+F7</code></td>
-<td>Hunk anterior de diff</td>
+<td><code>F7</code> / <code>Shift+F7</code></td>
+<td>Próximo / anterior hunk de diff</td>
 </tr>
 </tbody>
 </table></div>
@@ -319,12 +337,8 @@
 </thead>
 <tbody>
 <tr>
-<td><code>Ctrl+Tab</code></td>
-<td>Próxima aba</td>
-</tr>
-<tr>
-<td><code>Ctrl+Shift+Tab</code></td>
-<td>Aba anterior</td>
+<td><code>Ctrl+Tab</code> / <code>Ctrl+Shift+Tab</code></td>
+<td>Próxima / aba anterior</td>
 </tr>
 <tr>
 <td><code>Ctrl+PageDown</code> / <code>Ctrl+PageUp</code></td>
@@ -339,66 +353,98 @@
 <td>Ir para a última aba</td>
 </tr>
 <tr>
-<td><code>Ctrl+9</code></td>
-<td>Ir para a última aba</td>
-</tr>
-<tr>
 <td><code>Ctrl+Shift+T</code></td>
 <td>Reabrir a última aba fechada</td>
 </tr>
+<tr>
+<td><code>Ctrl+\</code></td>
+<td>Alternar foco entre os dois painéis do editor dividido</td>
+</tr>
 </tbody>
 </table></div>
 <hr />
-<h2 id="painéis-e-sidebar">Painéis e Sidebar<a class="anchor" href="#painéis-e-sidebar" aria-label="Link para esta seção">#</a></h2>
+<h2 id="painéis">Painéis<a class="anchor" href="#painéis" aria-label="Link para esta seção">#</a></h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Atalho</th>
-<th>Ação</th>
+<th>Painel</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>Ctrl+`` </code> ``</td>
-<td>Abrir/focar Terminal</td>
+<td><code>Ctrl+Shift+E</code></td>
+<td>Explorer</td>
 </tr>
 <tr>
-<td><code>Ctrl+M</code>*</td>
-<td>Abrir painel de Problemas</td>
+<td><code>Ctrl+Shift+F</code></td>
+<td>Pesquisa em arquivos</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+G</code></td>
+<td><a href="git.html">Git</a></td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+D</code></td>
+<td>Executar e depurar</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+X</code></td>
+<td>Extensões</td>
 </tr>
 <tr>
 <td><code>Ctrl+Shift+A</code></td>
-<td>Abrir painel de IA</td>
+<td>Assistente de IA</td>
 </tr>
 <tr>
-<td><code>Ctrl+Shift+N</code>**</td>
-<td>Abrir Scratchpad</td>
+<td><code>Ctrl+Shift+B</code></td>
+<td>Bookmarks</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+N</code></td>
+<td>Scratchpad</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+M</code></td>
+<td>Problemas</td>
 </tr>
 <tr>
 <td><code>Ctrl+Shift+J</code></td>
-<td>Abrir painel de Snippets</td>
+<td>Snippets</td>
 </tr>
 <tr>
 <td><code>Ctrl+Shift+R</code></td>
-<td>Abrir Regex Playground</td>
+<td>Regex Playground</td>
 </tr>
 <tr>
 <td><code>Ctrl+Shift+C</code></td>
-<td>Abrir Color Picker</td>
+<td>Color Picker</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+Q</code></td>
+<td>SQL Studio (painel inferior)</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+H</code></td>
+<td><a href="remote-ssh.html">SSH Remoto</a></td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+U</code></td>
+<td><a href="acessibilidade.html">Acessibilidade</a></td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+W</code></td>
+<td>Workspace Switcher (<a href="workspace-projeto.html">Workspace</a>)</td>
+</tr>
+<tr>
+<td><code>Ctrl+`</code></td>
+<td>Abrir/focar Terminal</td>
 </tr>
 </tbody>
 </table></div>
-<blockquote>
-<p>* O menu e o ícone da Activity Bar rotulam este atalho como &quot;Ctrl+Shift+M&quot;, mas a binding registrada no código é <code>&lt;Control-M&gt;</code>. <code>Ctrl+Shift+M</code> também está vinculado à Macro Toolbar (<code>&lt;Control-Shift-M&gt;</code>), que é mais específica e tende a prevalecer; confirme no seu sistema (veja <a href="linting.html">linting.md</a> para detalhes técnicos).</p>
-</blockquote>
-<blockquote>
-<p>O painel <a href="git.html">Git</a> também exibe um rótulo &quot;Ctrl+Shift+G&quot; na Activity Bar sem um keybind funcional correspondente no código atual - abra-o pelo ícone 🌿, pela barra de status ou pelo menu Exibir.</p>
-</blockquote>
-<blockquote>
-<p>** Com o cursor dentro do editor de código, <code>Ctrl+Shift+N</code> é capturado pelo <a href="inteligencia-editor.html#sticky-note-gutter">Sticky Note Gutter</a> antes de chegar ao Scratchpad. Use o menu ou a Activity Bar para abrir o Scratchpad de forma confiável.</p>
-</blockquote>
+<p>Pressionar o atalho de um painel já aberto recolhe a barra lateral.</p>
 <hr />
-<h2 id="multi-cursor-e-ferramentas-de-sistema">Multi-Cursor e Ferramentas de Sistema<a class="anchor" href="#multi-cursor-e-ferramentas-de-sistema" aria-label="Link para esta seção">#</a></h2>
+<h2 id="ferramentas-e-janelas">Ferramentas e Janelas<a class="anchor" href="#ferramentas-e-janelas" aria-label="Link para esta seção">#</a></h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -408,30 +454,113 @@
 </thead>
 <tbody>
 <tr>
-<td><code>Ctrl+Alt+M</code> (minúsculo, <code>&lt;Control-Alt-m&gt;</code>)</td>
-<td>Ativar/desativar Multi-Cursor</td>
+<td><code>Ctrl+Alt+L</code></td>
+<td><a href="chat.html">Chat ao Vivo</a></td>
 </tr>
 <tr>
-<td><code>Ctrl+Alt+M</code> (com Shift, <code>&lt;Control-Alt-M&gt;</code>)</td>
-<td>Abrir Gerenciador de Processos</td>
+<td><code>Ctrl+Alt+T</code></td>
+<td>Gerenciador de Tarefas</td>
 </tr>
 <tr>
-<td><code>Ctrl+Alt+↑</code> / <code>Ctrl+Alt+↓</code></td>
-<td>Adicionar cursor acima/abaixo (com Multi-Cursor ativo)</td>
+<td><code>Ctrl+Alt+W</code></td>
+<td>Time Tracker</td>
 </tr>
 <tr>
-<td><code>Ctrl+D</code></td>
-<td>Duplicar linha - ou selecionar próxima ocorrência se o Multi-Cursor estiver ativo</td>
+<td><code>Ctrl+Alt+D</code></td>
+<td>Diff de textos</td>
 </tr>
 <tr>
-<td><code>Ctrl+Shift+L</code></td>
-<td>Selecionar todas as ocorrências (com Multi-Cursor ativo)</td>
+<td><code>Ctrl+Alt+F</code></td>
+<td>Formatador de código</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+B</code></td>
+<td>Paint</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+C</code></td>
+<td>Calculadora</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+K</code></td>
+<td>Relógio</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+R</code></td>
+<td>Macro Toolbar</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+X</code></td>
+<td>Gerenciador de Processos</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+Y</code></td>
+<td><a href="embed-e-preview.html#2-preview-web-navegador-real-embutido">Preview Web</a></td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+P</code></td>
+<td>Painel Pomodoro</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+V</code></td>
+<td>Modo Vim</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+N</code></td>
+<td>K-UI</td>
 </tr>
 </tbody>
 </table></div>
-<blockquote>
-<p>Os dois atalhos <code>Ctrl+Alt+M</code> são tecnicamente sequências diferentes no código (<code>m</code> minúsculo vs <code>M</code>/Shift), mas dependendo do sistema operacional e layout de teclado, podem não se comportar como esperado. Veja <a href="inteligencia-editor.html#multi-cursor">Inteligência do Editor</a> para detalhes. Se um não funcionar, use o menu <strong>Ferramentas → Workspace &amp; Editor → Multi-Cursor</strong>.</p>
-</blockquote>
+<p>O painel de <a href="colaboracao.html">Colaboração</a> e o Zen Player são abertos pelo menu <strong>Ferramentas</strong>.</p>
+<hr />
+<h2 id="multi-cursor">Multi-Cursor<a class="anchor" href="#multi-cursor" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Atalho</th>
+<th>Ação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ctrl+Alt+M</code></td>
+<td>Ativar/desativar Multi-Cursor</td>
+</tr>
+<tr>
+<td><code>Ctrl+Alt+↑</code> / <code>Ctrl+Alt+↓</code></td>
+<td>Adicionar cursor acima/abaixo</td>
+</tr>
+<tr>
+<td><code>Ctrl+D</code></td>
+<td>Selecionar a próxima ocorrência</td>
+</tr>
+<tr>
+<td><code>Ctrl+Shift+L</code></td>
+<td>Selecionar todas as ocorrências</td>
+</tr>
+<tr>
+<td><code>Alt+Clique</code></td>
+<td>Adicionar cursor no ponto clicado</td>
+</tr>
+</tbody>
+</table></div>
+<p>Os atalhos de seleção só atuam com o Multi-Cursor ativo; detalhes em <a href="inteligencia-editor.html#multi-cursor">Inteligência do Editor</a>.</p>
+<hr />
+<h2 id="notas-de-linha">Notas de linha<a class="anchor" href="#notas-de-linha" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Atalho</th>
+<th>Ação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ctrl+Alt+S</code></td>
+<td>Adicionar/editar nota na linha do cursor (<a href="inteligencia-editor.html#sticky-note-gutter">Sticky Note Gutter</a>)</td>
+</tr>
+</tbody>
+</table></div>
 <hr />
 <h2 id="zoom">Zoom<a class="anchor" href="#zoom" aria-label="Link para esta seção">#</a></h2>
 <div class="table-wrap"><table>
@@ -468,11 +597,9 @@
 </tr>
 </tbody>
 </table></div>
-<blockquote>
-<p>O zoom acima afeta só o texto do editor; os atalhos <code>Ctrl+Alt</code> ajustam a <strong>escala da interface</strong> inteira (a mesma opção <code>ui_scale</code> das Configurações).</p>
-</blockquote>
+<p>O zoom <code>Ctrl</code> afeta só o texto do editor; os atalhos <code>Ctrl+Alt</code> ajustam a <strong>escala da interface</strong> inteira (a mesma opção <code>ui_scale</code> das Configurações).</p>
 <hr />
-<h2 id="execução-e-lint">Execução e Lint<a class="anchor" href="#execução-e-lint" aria-label="Link para esta seção">#</a></h2>
+<h2 id="execução">Execução<a class="anchor" href="#execução" aria-label="Link para esta seção">#</a></h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -503,15 +630,23 @@
 <tbody>
 <tr>
 <td><code>F12</code></td>
-<td>Ir para definição (LSP)</td>
+<td>Ir para definição</td>
+</tr>
+<tr>
+<td><code>Ctrl+F12</code></td>
+<td>Ir para implementação</td>
 </tr>
 <tr>
 <td><code>Shift+F12</code></td>
-<td>Encontrar referências (LSP)</td>
+<td>Encontrar referências</td>
 </tr>
 <tr>
 <td><code>F6</code></td>
-<td>Renomear símbolo (LSP)</td>
+<td>Renomear símbolo</td>
+</tr>
+<tr>
+<td><code>Ctrl+.</code></td>
+<td>Ações de código (quick fixes)</td>
 </tr>
 </tbody>
 </table></div>
@@ -530,85 +665,15 @@
 <td>Adicionar bookmark</td>
 </tr>
 <tr>
-<td><code>F2</code></td>
-<td>Próximo bookmark</td>
+<td><code>F2</code> / <code>Shift+F2</code></td>
+<td>Próximo / anterior bookmark</td>
 </tr>
 <tr>
-<td><code>Shift+F2</code></td>
-<td>Bookmark anterior</td>
+<td><code>Ctrl+Shift+B</code></td>
+<td>Abrir o painel de Bookmarks</td>
 </tr>
 </tbody>
 </table></div>
-<hr />
-<h2 id="recursos-exclusivos">Recursos Exclusivos<a class="anchor" href="#recursos-exclusivos" aria-label="Link para esta seção">#</a></h2>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>Atalho</th>
-<th>Ação</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>Ctrl+Alt+V</code></td>
-<td>Alternar Modo Vim</td>
-</tr>
-<tr>
-<td><code>Ctrl+Alt+N</code></td>
-<td>Alternar K-UI</td>
-</tr>
-<tr>
-<td><code>Ctrl+Alt+P</code></td>
-<td>Abrir painel Pomodoro (padrão do Key Remapper). <strong>Atenção:</strong> <code>_app_build.py</code> também liga <code>Ctrl+Alt+P</code> a mostrar/ocultar o Zen Player; se o atalho abrir o player, remapeie um dos dois em Ferramentas → Key Remapper</td>
-</tr>
-<tr>
-<td><code>Ctrl+Alt+Y</code></td>
-<td>Abrir o <a href="embed-e-preview.html#2-preview-web-navegador-real-embutido">Preview Web</a></td>
-</tr>
-<tr>
-<td><code>Ctrl+Shift+W</code></td>
-<td>Abrir o Workspace Switcher (<a href="workspace-projeto.html">Workspace</a>)</td>
-</tr>
-<tr>
-<td><code>Ctrl+\</code></td>
-<td>Alternar foco entre os dois painéis do editor dividido</td>
-</tr>
-<tr>
-<td>- <em>(sem atalho dedicado; use a Activity Bar → ✅)</em></td>
-<td>Abrir Gerenciador de Tarefas</td>
-</tr>
-<tr>
-<td><code>Ctrl+Shift+Q</code></td>
-<td>Abrir SQL Studio (painel inferior)</td>
-</tr>
-</tbody>
-</table></div>
-<hr />
-<h2 id="remoto--colaboração">Remoto &amp; Colaboração<a class="anchor" href="#remoto--colaboração" aria-label="Link para esta seção">#</a></h2>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>Atalho</th>
-<th>Ação</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>Ctrl+Shift+H</code></td>
-<td>Abrir <a href="remote-ssh.html">SSH Remoto</a></td>
-</tr>
-<tr>
-<td><code>Ctrl+Shift+U</code></td>
-<td>Abrir <a href="acessibilidade.html">Acessibilidade</a></td>
-</tr>
-</tbody>
-</table></div>
-<blockquote>
-<p>O painel de <a href="chat.html">Chat ao Vivo</a> exibe o rótulo &quot;Ctrl+Shift+T&quot; na Activity Bar, mas <code>Ctrl+Shift+T</code> está vinculado a <strong>Reabrir aba fechada</strong> (veja <a href="#abas">Abas</a>); abra o Chat pelo ícone 💬 ou pelo menu Ferramentas.</p>
-</blockquote>
-<blockquote>
-<p>O painel de <a href="colaboracao.html">Colaboração</a> não possui atalho de teclado dedicado - acesse via menu <strong>Ferramentas → Remoto &amp; Colaboração → Colaboração…</strong> ou pelo ícone 👥 na barra de atividades.</p>
-</blockquote>
 <hr />
 <h2 id="atalhos-específicos-do-vim-mode">Atalhos Específicos do Vim Mode<a class="anchor" href="#atalhos-específicos-do-vim-mode" aria-label="Link para esta seção">#</a></h2>
 <p>Ao entrar no Vim Mode (<code>Ctrl+Alt+V</code>), uma janela CLI separada é aberta. Os seguintes comandos Vim estão disponíveis nela:</p>
@@ -742,10 +807,10 @@
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#geral">Geral</a></li><li class="l2"><a href="#arquivo">Arquivo</a></li><li class="l2"><a href="#edição">Edição</a></li><li class="l2"><a href="#busca-e-navegação">Busca e Navegação</a></li><li class="l2"><a href="#abas">Abas</a></li><li class="l2"><a href="#painéis-e-sidebar">Painéis e Sidebar</a></li><li class="l2"><a href="#multi-cursor-e-ferramentas-de-sistema">Multi-Cursor e Ferramentas de Sistema</a></li><li class="l2"><a href="#zoom">Zoom</a></li><li class="l2"><a href="#execução-e-lint">Execução e Lint</a></li><li class="l2"><a href="#lsp">LSP</a></li><li class="l2"><a href="#bookmarks">Bookmarks</a></li><li class="l2"><a href="#recursos-exclusivos">Recursos Exclusivos</a></li><li class="l2"><a href="#remoto--colaboração">Remoto &amp; Colaboração</a></li><li class="l2"><a href="#atalhos-específicos-do-vim-mode">Atalhos Específicos do Vim Mode</a></li><li class="l3"><a href="#modo-normal">Modo NORMAL</a></li><li class="l3"><a href="#modo-command">Modo COMMAND</a></li><li class="l2"><a href="#k-ui-spotlight-k-ui">K-UI Spotlight (K-UI)</a></li><li class="l2"><a href="#observação-sobre-atalhos-de-clipboard">Observação sobre Atalhos de Clipboard</a></li></ul>
+    <ul><li class="l2"><a href="#geral">Geral</a></li><li class="l2"><a href="#arquivo">Arquivo</a></li><li class="l2"><a href="#edição">Edição</a></li><li class="l2"><a href="#busca-e-navegação">Busca e Navegação</a></li><li class="l2"><a href="#abas">Abas</a></li><li class="l2"><a href="#painéis">Painéis</a></li><li class="l2"><a href="#ferramentas-e-janelas">Ferramentas e Janelas</a></li><li class="l2"><a href="#multi-cursor">Multi-Cursor</a></li><li class="l2"><a href="#notas-de-linha">Notas de linha</a></li><li class="l2"><a href="#zoom">Zoom</a></li><li class="l2"><a href="#execução">Execução</a></li><li class="l2"><a href="#lsp">LSP</a></li><li class="l2"><a href="#bookmarks">Bookmarks</a></li><li class="l2"><a href="#atalhos-específicos-do-vim-mode">Atalhos Específicos do Vim Mode</a></li><li class="l3"><a href="#modo-normal">Modo NORMAL</a></li><li class="l3"><a href="#modo-command">Modo COMMAND</a></li><li class="l2"><a href="#k-ui-spotlight-k-ui">K-UI Spotlight (K-UI)</a></li><li class="l2"><a href="#observação-sobre-atalhos-de-clipboard">Observação sobre Atalhos de Clipboard</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

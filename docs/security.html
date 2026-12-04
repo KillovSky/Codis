@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-política-de-segurança---codis">🔐 Política de Segurança - Codis<a class="anchor" href="#-política-de-segurança---codis" aria-label="Link para esta seção">#</a></h1>
+<h1 id="política-de-segurança---codis">Política de Segurança - Codis<a class="anchor" href="#política-de-segurança---codis" aria-label="Link para esta seção">#</a></h1>
 <p>Este documento descreve como reportar vulnerabilidades de segurança e como o projeto as trata.</p>
 <hr />
 <h2 id="versões-suportadas">Versões Suportadas<a class="anchor" href="#versões-suportadas" aria-label="Link para esta seção">#</a></h2>
@@ -115,23 +117,23 @@
 </thead>
 <tbody>
 <tr>
-<td><code>1.0.1</code></td>
-<td>✅ Ativa - patches enviados assim que possível</td>
+<td>Versão estável mais recente</td>
+<td>Ativa - patches enviados assim que possível</td>
 </tr>
 <tr>
-<td><code>1.0.0</code></td>
-<td>⚠️ Atualize para a 1.0.1 (correções de segurança)</td>
+<td>Versões anteriores</td>
+<td>Atualize para a mais recente (as correções de segurança só entram nela)</td>
 </tr>
 <tr>
 <td>Forks, distribuições não oficiais, versões modificadas</td>
-<td>❌ Fora do escopo deste repositório</td>
+<td>Fora do escopo deste repositório</td>
 </tr>
 </tbody>
 </table></div>
 <hr />
 <h2 id="como-reportar-uma-vulnerabilidade">Como Reportar uma Vulnerabilidade<a class="anchor" href="#como-reportar-uma-vulnerabilidade" aria-label="Link para esta seção">#</a></h2>
 <blockquote>
-<p>⚠️ <strong>Não abra issues públicas para vulnerabilidades de segurança.</strong><br />
+<p><strong>Não abra issues públicas para vulnerabilidades de segurança.</strong><br />
 Issues públicas expõem usuários antes que haja uma correção disponível.</p>
 </blockquote>
 <h3 id="canal-preferencial">Canal preferencial<a class="anchor" href="#canal-preferencial" aria-label="Link para esta seção">#</a></h3>
@@ -181,7 +183,7 @@ Issues públicas expõem usuários antes que haja uma correção disponível.</p
 </table></div>
 <hr />
 <h2 id="escopo">Escopo<a class="anchor" href="#escopo" aria-label="Link para esta seção">#</a></h2>
-<h3 id="-em-escopo">✅ Em escopo<a class="anchor" href="#-em-escopo" aria-label="Link para esta seção">#</a></h3>
+<h3 id="em-escopo">Em escopo<a class="anchor" href="#em-escopo" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>Execução de código arbitrário via plugins sem confirmação do usuário</li>
 <li>Exfiltração de dados - credentials, tokens, chaves de API armazenadas</li>
@@ -192,8 +194,10 @@ Issues públicas expõem usuários antes que haja uma correção disponível.</p
 <li>Credenciais Git expostas em logs, estado compartilhado ou transmissões inseguras</li>
 <li>XSS ou injeção no render de Markdown/HTML interno</li>
 <li>Credenciais de banco de dados expostas via SQL Studio</li>
+<li>Código executado no terminal Python interno sem ação deliberada do usuário (por plugin, ferramenta de IA ou conteúdo aberto no editor)</li>
+<li>Execução de código, escrita fora da pasta de destino ou travamento da interface a partir de uma extensão importada de outro editor</li>
 </ul>
-<h3 id="-fora-do-escopo">❌ Fora do escopo<a class="anchor" href="#-fora-do-escopo" aria-label="Link para esta seção">#</a></h3>
+<h3 id="fora-do-escopo">Fora do escopo<a class="anchor" href="#fora-do-escopo" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>Bugs funcionais sem impacto de segurança → <a href="https://github.com/KillovSky/Codis/issues/new?template=bug_report.yml" target="_blank" rel="noopener">Issue normal</a></li>
 <li>Vulnerabilidades em dependências externas → reporte diretamente a elas</li>
@@ -252,10 +256,28 @@ Issues públicas expõem usuários antes que haja uma correção disponível.</p
 <li>Conexões SQLite usam <code>check_same_thread=False</code> com lock explícito para serialização de acesso concorrente</li>
 <li>Credenciais nunca aparecem em logs ou na interface</li>
 </ul>
-<h3 id="limitação-conhecida-por-design">Limitação conhecida (por design)<a class="anchor" href="#limitação-conhecida-por-design" aria-label="Link para esta seção">#</a></h3>
-<p>O sistema de confiança de plugins <strong>não é uma sandbox completa</strong>. Um plugin Python malicioso com permissão do usuário pode fazer qualquer coisa que Python pode fazer. <strong>Instale apenas plugins de fontes confiáveis.</strong></p>
-<p>Veja <a href="plugins.html">wiki/plugins.md</a> para detalhes sobre o modelo de segurança e as APIs disponíveis.</p>
-<hr />
+<h3 id="modelo-de-segurança-das-extensões-de-outros-editores">Modelo de segurança das extensões de outros editores<a class="anchor" href="#modelo-de-segurança-das-extensões-de-outros-editores" aria-label="Link para esta seção">#</a></h3>
+<p>A importação de extensões de outros editores (<code>src/extcompat/</code>: VS Code, Zed, Vim/Neovim, Sublime Text, JetBrains, Eclipse, Emacs, Pulsar/Atom, Brackets, IDLE e Thonny) <strong>só lê dados</strong> declarativos: temas, snippets, linguagens e gramáticas. Por padrão, nenhum JavaScript, Python, Elisp, Java, WASM, Lua ou Vimscript da extensão é executado; a exceção opcional está na seção seguinte.</p>
+<ul>
+<li><strong>Extração segura</strong> - <code>.vsix</code>, <code>.zip</code>, <code>.jar</code>, <code>.sublime-package</code> e <code>.tar</code> são extraídos recusando caminhos que escapam da pasta de destino e ignorando links simbólicos (em <code>.tar</code>, qualquer coisa que não seja arquivo ou pasta); há limite de quantidade de arquivos e de tamanho descompactado (medido durante a gravação, não pelo tamanho declarado)</li>
+<li><strong>Gramáticas de terceiros</strong> - o realce roda na thread da interface, então padrões com risco de backtracking explosivo (quantificador sobre grupo já quantificado), longos demais ou que o Python não compila são descartados, e trechos <code>begin</code>/<code>end</code> têm tamanho máximo</li>
+<li><strong>Rede só sob demanda</strong> - a busca e o download em catálogos (Open VSX, JetBrains, Pulsar, MELPA, GitHub) só acontecem quando o usuário pede. Só HTTPS, só os hosts de cada catálogo (também nos redirecionamentos; o Open VSX, por exemplo, serve os arquivos de <code>openvsx.eclipsecontent.org</code>), limite de tamanho e prazo total; identificadores de repositório, pacote e ramo são validados antes de montar a URL. A verificação de certificado nunca é desligada: se o Python falha, tenta-se <code>certifi</code> e o <code>curl</code> do sistema</li>
+<li><strong>Leitores sem avaliação</strong> - os formatos com linguagem própria (YAML do Sublime, CSON e LESS do Pulsar, Elisp do Emacs) passam por analisadores mínimos, com limite de profundidade, que só produzem dados. O tema do Thonny vem da árvore sintática (<code>ast</code>), sem importar o arquivo. XML que declara entidades é recusado (exceto as sintaxes do Kate e do GtkSourceView, cujas entidades simples são expandidas pelo próprio Codis, sem aninhamento e com limite de tamanho), e <code>.jar</code> é lido como zip, sem carregar classes. A leitura heurística de formatos desconhecidos só procura cores em texto</li>
+<li><strong>Efeito limitado</strong> - uma extensão só registra temas, snippets e linguagens, tudo desfeito ao desativar; ela não recebe a <code>PluginAPI</code> nem acesso a configurações</li>
+<li><strong>Sem confiança no conteúdo</strong> - mesmo sem executar código, instale extensões apenas de fontes que você conhece; um tema ou snippet é dado, mas um snippet pode inserir texto indesejado no seu código</li>
+</ul>
+<h3 id="execução-opcional-de-código">Execução opcional de código<a class="anchor" href="#execução-opcional-de-código" aria-label="Link para esta seção">#</a></h3>
+<p>Desligada por padrão, só para extensões do VS Code (Node) e plugins do Sublime Text (Python), e <strong>fora do modelo acima</strong>: com ela, o código da extensão roda de fato, em outro processo.</p>
+<ul>
+<li><strong>Duas confirmações expressas.</strong> A geral (três declarações e a frase <code>ASSUMO O RISCO</code>) e uma por extensão (declarações e uma frase que cresce com o risco das permissões marcadas), esta atrelada ao SHA-256 do conteúdo. O Codis refaz o hash antes de cada início de processo; arquivo alterado invalida a confirmação.</li>
+<li><strong>Nada na abertura.</strong> O Codis só recoloca os comandos na paleta; o processo sobe quando o usuário usa um comando.</li>
+<li><strong>Runtime externo.</strong> <code>node</code> ou <code>python</code> do sistema (ou o escolhido pelo usuário), sem shell, com ambiente reduzido (sem credenciais, <code>HOME</code> na pasta de dados da extensão).</li>
+<li><strong>Isolamento básico.</strong> Sem permissões extras, o Node roda com o modelo de permissões (leitura na pasta da extensão, gravação só na pasta de dados, sem <code>child_process</code>) e o Python em modo isolado com gancho de auditoria (sem subprocessos, <code>ctypes</code> ou arquivos fora das pastas permitidas). Isso <strong>reduz acidentes e não impede código malicioso</strong>: a rede não é restringida e há formas de contornar ganchos em processo.</li>
+<li><strong>Permissões por extensão.</strong> O bloqueio não é mais tudo ou nada: cada extensão pode receber, só para ela, <strong>Processos</strong>, <strong>Arquivos</strong>, <strong>Módulos nativos</strong>, <strong>Variáveis de ambiente</strong> e <strong>Sem isolamento</strong> (tudo isso e sem o modelo de permissões nem o gancho). A escolha é do usuário, caixa por caixa, no diálogo de confirmação, que mostra o que cada uma libera, o que pode dar errado e os arquivos onde o código parece usar a API correspondente. A frase de confirmação acompanha o maior risco marcado (<code>EXECUTAR</code>, <code>ASSUMO O RISCO</code> ou <code>SEM ISOLAMENTO</code>) e as declarações extras só aparecem nos níveis alto e crítico. As permissões ficam presas ao SHA-256 da confirmação: código alterado volta ao zero, e mudar as permissões reinicia o processo. Se o Node instalado não consegue liberar só aquela permissão (versões antigas do modelo de permissões), o diálogo avisa que ela vai rodar sem isolamento de arquivos.</li>
+<li><strong>Limites.</strong> Mensagens de até 4 MiB, corte de enxurrada, tempo máximo sem sinal e kill do grupo de processos ao parar.</li>
+<li><strong>Ponte restrita.</strong> O código só enxerga o documento ativo e pode pedir ao Codis: aplicar edições nele, mostrar mensagens, pedir texto ou escolha, ler e escrever a área de transferência e mudar a barra de status.</li>
+</ul>
+<p>Relate vulnerabilidades neste recurso como qualquer outra (veja o início deste documento).</p>
 <h2 id="créditos">Créditos<a class="anchor" href="#créditos" aria-label="Link para esta seção">#</a></h2>
 <p>Pesquisadores que reportarem vulnerabilidades válidas de forma responsável serão creditados nas notas de release (com permissão) como <strong>Security Researchers</strong>.</p>
 <hr />
@@ -265,6 +287,18 @@ Issues públicas expõem usuários antes que haja uma correção disponível.</p
 <li><a href="https://docs.python.org/3/library/subprocess.html#security-considerations" target="_blank" rel="noopener">Python Security - subprocess</a></li>
 <li><a href="https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/creating-a-repository-security-advisory" target="_blank" rel="noopener">GitHub - Private Security Advisories</a></li>
 </ul>
+<h3 id="modelo-de-segurança-do-terminal-python-interno">Modelo de segurança do terminal Python interno<a class="anchor" href="#modelo-de-segurança-do-terminal-python-interno" aria-label="Link para esta seção">#</a></h3>
+<p>A opção <strong>Python interno (Codis)</strong> do terminal executa o que o usuário digita <strong>dentro do próprio processo do Codis</strong>, com os mesmos privilégios dele e acesso direto aos objetos em uso (<code>app</code>, <code>root</code>, <code>cfg</code> ...). Isso é <strong>intencional</strong>: é uma ferramenta para inspecionar e alterar o programa em tempo real.</p>
+<ul>
+<li><strong>Só por ação do usuário</strong> - o REPL aceita apenas o que é digitado na aba (ou enviado pelos comandos <em>Executar arquivo</em> e <em>Executar seleção</em>). A <code>PluginAPI</code> não expõe o terminal e a ferramenta de IA que abre abas de terminal não está ligada ao app, então nenhum deles consegue digitar nele</li>
+<li><strong>Aviso antes de abrir</strong> - um diálogo explica o risco e exige confirmação; o usuário pode desligar avisos futuros (<code>terminal_internal_python_warning</code>)</li>
+<li><strong>Sem acesso pela rede</strong> - não há porta, socket nem servidor; o único ponto de acesso é a aba do terminal</li>
+<li><strong>Sem isolamento</strong> - não é sandbox. Quem digita ali pode ler credenciais da configuração, alterar o Codis ou executar qualquer coisa que o Python permita. Não cole nele código de origem desconhecida</li>
+</ul>
+<h3 id="limitação-conhecida-por-design">Limitação conhecida (por design)<a class="anchor" href="#limitação-conhecida-por-design" aria-label="Link para esta seção">#</a></h3>
+<p>O sistema de confiança de plugins <strong>não é uma sandbox completa</strong>. Um plugin Python malicioso com permissão do usuário pode fazer qualquer coisa que Python pode fazer. <strong>Instale apenas plugins de fontes confiáveis.</strong></p>
+<p>Veja <a href="plugins.html">wiki/plugins.md</a> para detalhes sobre o modelo de segurança e as APIs disponíveis.</p>
+<hr />
 
     </article>
     <footer class="pager">
@@ -277,10 +311,10 @@ Issues públicas expõem usuários antes que haja uma correção disponível.</p
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#versões-suportadas">Versões Suportadas</a></li><li class="l2"><a href="#como-reportar-uma-vulnerabilidade">Como Reportar uma Vulnerabilidade</a></li><li class="l3"><a href="#canal-preferencial">Canal preferencial</a></li><li class="l3"><a href="#alternativa">Alternativa</a></li><li class="l2"><a href="#o-que-incluir-no-relatório">O que Incluir no Relatório</a></li><li class="l2"><a href="#escopo">Escopo</a></li><li class="l3"><a href="#-em-escopo">Em escopo</a></li><li class="l3"><a href="#-fora-do-escopo">Fora do escopo</a></li><li class="l2"><a href="#processo-de-resposta">Processo de Resposta</a></li><li class="l2"><a href="#modelo-de-segurança-do-sistema-de-plugins">Modelo de Segurança do Sistema de Plugins</a></li><li class="l3"><a href="#mitigações-implementadas">Mitigações implementadas</a></li><li class="l3"><a href="#modelo-de-segurança-do-sql-studio">Modelo de segurança do SQL Studio</a></li><li class="l3"><a href="#limitação-conhecida-por-design">Limitação conhecida (por design)</a></li><li class="l2"><a href="#créditos">Créditos</a></li><li class="l2"><a href="#referências">Referências</a></li></ul>
+    <ul><li class="l2"><a href="#versões-suportadas">Versões Suportadas</a></li><li class="l2"><a href="#como-reportar-uma-vulnerabilidade">Como Reportar uma Vulnerabilidade</a></li><li class="l3"><a href="#canal-preferencial">Canal preferencial</a></li><li class="l3"><a href="#alternativa">Alternativa</a></li><li class="l2"><a href="#o-que-incluir-no-relatório">O que Incluir no Relatório</a></li><li class="l2"><a href="#escopo">Escopo</a></li><li class="l3"><a href="#em-escopo">Em escopo</a></li><li class="l3"><a href="#fora-do-escopo">Fora do escopo</a></li><li class="l2"><a href="#processo-de-resposta">Processo de Resposta</a></li><li class="l2"><a href="#modelo-de-segurança-do-sistema-de-plugins">Modelo de Segurança do Sistema de Plugins</a></li><li class="l3"><a href="#mitigações-implementadas">Mitigações implementadas</a></li><li class="l3"><a href="#modelo-de-segurança-do-sql-studio">Modelo de segurança do SQL Studio</a></li><li class="l3"><a href="#modelo-de-segurança-das-extensões-de-outros-editores">Modelo de segurança das extensões de outros editores</a></li><li class="l3"><a href="#execução-opcional-de-código">Execução opcional de código</a></li><li class="l2"><a href="#créditos">Créditos</a></li><li class="l2"><a href="#referências">Referências</a></li><li class="l3"><a href="#modelo-de-segurança-do-terminal-python-interno">Modelo de segurança do terminal Python interno</a></li><li class="l3"><a href="#limitação-conhecida-por-design">Limitação conhecida (por design)</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

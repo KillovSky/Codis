@@ -22,7 +22,7 @@ import tkinter as tk
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from tkinter import messagebox, scrolledtext, ttk
 from typing import Any
 
@@ -105,6 +105,7 @@ def _due_status(due_str: str) -> tuple[str, str]:
     except ValueError:
         return ("", "")
 
+
 REPEAT_MODES = [
     ("once", "Uma vez"),
     ("minutely", "A cada N minutos"),
@@ -150,14 +151,14 @@ def _next_run(st: ScheduledTask) -> datetime | None:
             return None
         if st.mode == "minutely":
             base = datetime.fromisoformat(st.last_run) if st.last_run else now
-            return base.replace(second=0, microsecond=0) + __import__(
-                "datetime"
-            ).timedelta(minutes=max(1, st.interval_n))
+            return base.replace(second=0, microsecond=0) + timedelta(
+                minutes=max(1, st.interval_n)
+            )
         if st.mode == "hourly":
             base = datetime.fromisoformat(st.last_run) if st.last_run else now
-            return base.replace(minute=0, second=0, microsecond=0) + __import__(
-                "datetime"
-            ).timedelta(hours=max(1, st.interval_n))
+            return base.replace(minute=0, second=0, microsecond=0) + timedelta(
+                hours=max(1, st.interval_n)
+            )
         if st.mode == "daily":
             h, m = map(int, st.run_at.split(":"))
             candidate = now.replace(hour=h, minute=m, second=0, microsecond=0)
@@ -211,7 +212,6 @@ class Scheduler:
     """Thread daemon que verifica tarefas agendadas a cada ~10s."""
 
     def __init__(self, get_tasks: Callable, on_result: Callable) -> None:
-        """Inicializa o agendador de tarefas recorrentes."""
         self._get_tasks = get_tasks
         self._on_result = on_result
         self._running = False
@@ -276,7 +276,6 @@ class TaskManagerPanel(tk.Frame):
     """Gerenciador de Tarefas Kanban + Agendador."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel completo do gerenciador de tarefas."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -1170,7 +1169,7 @@ class TaskManagerPanel(tk.Frame):
         st = next((s for s in self._scheduled if s.id == sel[0]), None)
         if st and messagebox.askyesno(
             _t("tasks.del_sched_title", "Remover"),
-            _t("tasks.del_sched_confirm", f"Remover '{st.name}'?"),
+            _t("tasks.del_sched_confirm", name=st.name),
         ):
             self._scheduled = [s for s in self._scheduled if s.id != st.id]
             _save_scheduled(self._scheduled)
@@ -1223,7 +1222,7 @@ class TaskManagerPanel(tk.Frame):
     def _delete_task(self, task: Task) -> None:
         if messagebox.askyesno(
             _t("tasks.del_title", "Deletar"),
-            _t("tasks.del_confirm", f"Deletar '{task.title}'?"),
+            _t("tasks.del_confirm", title=task.title),
         ):
             self._tasks = [t for t in self._tasks if t.id != task.id]
             _save_tasks(self._tasks)
@@ -1235,6 +1234,7 @@ class TaskManagerPanel(tk.Frame):
         for w in self.winfo_children():
             w.destroy()
         self._build(tmgr.theme)
+
 
 _alpha_blend_hex = alpha_blend_hex
 
@@ -1248,7 +1248,6 @@ class _TaskEditor(tk.Toplevel):
     def __init__(
         self, parent: tk.Widget, tmgr: Any, task: Task, on_save: Callable
     ) -> None:
-        """Inicializa o editor de tarefa individual."""
         super().__init__(parent)
         t = tmgr.theme
         self._tmgr = tmgr
@@ -1434,7 +1433,6 @@ class _ScheduledTaskEditor(tk.Toplevel):
     def __init__(
         self, parent: tk.Widget, tmgr: Any, st: ScheduledTask | None, on_save: Callable
     ) -> None:
-        """Inicializa o editor de tarefa agendada."""
         super().__init__(parent)
         t = tmgr.theme
         self._tmgr = tmgr
@@ -1688,7 +1686,7 @@ class _ScheduledTaskEditor(tk.Toplevel):
         st.mode = self._mode_var.get()
         st.enabled = self._enabled_var.get()
         mode = st.mode
-        try:
+        with contextlib.suppress(ValueError):
             if mode == "once":
                 st.once_dt = getattr(self, "_once_var", tk.StringVar()).get()
             elif mode in ("minutely", "hourly"):
@@ -1703,8 +1701,6 @@ class _ScheduledTaskEditor(tk.Toplevel):
                         self, "_wd_var", tk.StringVar(value="Seg")).get()
                     st.weekday = WEEKDAYS.index(
                         wd_str) if wd_str in WEEKDAYS else 0
-        except ValueError:
-            pass
         return st
 
     def _test(self) -> None:

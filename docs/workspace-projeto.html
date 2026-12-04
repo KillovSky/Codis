@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,11 +104,11 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-workspace--produtividade-de-projeto">🗂️ Workspace &amp; Produtividade de Projeto<a class="anchor" href="#-workspace--produtividade-de-projeto" aria-label="Link para esta seção">#</a></h1>
+<h1 id="workspace--produtividade-de-projeto">Workspace &amp; Produtividade de Projeto<a class="anchor" href="#workspace--produtividade-de-projeto" aria-label="Link para esta seção">#</a></h1>
 <p>Esta página cobre o conjunto de ferramentas voltadas à organização do <strong>workspace</strong> (pasta de projeto) e à produtividade ao alternar entre projetos: troca rápida de workspace, templates de novo projeto, execução de código multi-linguagem, gravação de macros, remapeamento de atalhos e o modelo de confiança de pastas (Workspace Trust).</p>
 <p>Acesso à maioria delas: menu <strong>Ferramentas → Workspace &amp; Editor</strong>.</p>
 <hr />
-<h2 id="-workspace-switcher-srcuiworkspace_switcherpy">🔁 Workspace Switcher (<code>src/ui/workspace_switcher.py</code>)<a class="anchor" href="#-workspace-switcher-srcuiworkspace_switcherpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="workspace-switcher-srcuiworkspace_switcherpy">Workspace Switcher (<code>src/ui/workspace_switcher.py</code>)<a class="anchor" href="#workspace-switcher-srcuiworkspace_switcherpy" aria-label="Link para esta seção">#</a></h2>
 <p>Atalho: <code>Ctrl+Shift+W</code> ou <strong>Ferramentas → Workspace &amp; Editor → Alternar Workspace</strong>.</p>
 <p>Painel flutuante (700×480) para trocar rapidamente entre workspaces recentemente abertos.</p>
 <ul>
@@ -116,7 +118,7 @@
 <li>Ações: abrir, remover da lista de recentes, abrir no explorador de arquivos do sistema</li>
 </ul>
 <hr />
-<h2 id="-project-templates-srcuiproject_templatespy">📋 Project Templates (<code>src/ui/project_templates.py</code>)<a class="anchor" href="#-project-templates-srcuiproject_templatespy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="project-templates-srcuiproject_templatespy">Project Templates (<code>src/ui/project_templates.py</code>)<a class="anchor" href="#project-templates-srcuiproject_templatespy" aria-label="Link para esta seção">#</a></h2>
 <p>Atalho: <strong>Ferramentas → Workspace &amp; Editor → Novo Projeto a partir de Template</strong>.</p>
 <p>Cria projetos novos a partir de templates pré-definidos ou customizados pelo usuário. Cada template é uma pasta com arquivos e um <code>template.json</code> de metadados.</p>
 <h3 id="templates-embutidos">Templates embutidos<a class="anchor" href="#templates-embutidos" aria-label="Link para esta seção">#</a></h3>
@@ -191,8 +193,8 @@
 <li>Histórico de execuções com timestamp</li>
 </ul>
 <hr />
-<h2 id="-macro-recorder-srcuimacro_recorderpy">🎬 Macro Recorder (<code>src/ui/macro_recorder.py</code>)<a class="anchor" href="#-macro-recorder-srcuimacro_recorderpy" aria-label="Link para esta seção">#</a></h2>
-<p>Atalhos: <code>Ctrl+Shift+M</code> (iniciar/parar gravação) · <code>Ctrl+Alt+M</code> (reproduzir).</p>
+<h2 id="macro-recorder-srcuimacro_recorderpy">Macro Recorder (<code>src/ui/macro_recorder.py</code>)<a class="anchor" href="#macro-recorder-srcuimacro_recorderpy" aria-label="Link para esta seção">#</a></h2>
+<p>Atalho: <code>Ctrl+Alt+R</code> abre a Macro Toolbar, de onde se grava e reproduz.</p>
 <p>Grava e reproduz sequências de teclas e ações do editor.</p>
 <h3 id="funcionalidades-2">Funcionalidades<a class="anchor" href="#funcionalidades-2" aria-label="Link para esta seção">#</a></h3>
 <ul>
@@ -203,7 +205,7 @@
 <li>Importar/exportar macros como arquivo JSON, para compartilhar com outra instância do Codis</li>
 </ul>
 <hr />
-<h2 id="-key-remapper-srcuikey_remapperpy">⌨️ Key Remapper (<code>src/ui/key_remapper.py</code>)<a class="anchor" href="#-key-remapper-srcuikey_remapperpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="key-remapper-srcuikey_remapperpy">Key Remapper (<code>src/ui/key_remapper.py</code>)<a class="anchor" href="#key-remapper-srcuikey_remapperpy" aria-label="Link para esta seção">#</a></h2>
 <p>Acesso: <strong>Configurações → Atalhos de Teclado...</strong></p>
 <p>Permite remapear qualquer atalho de teclado da aplicação. Os atalhos customizados são persistidos separadamente da configuração principal e aplicados em toda a sessão.</p>
 <h3 id="arquitetura-interna">Arquitetura interna<a class="anchor" href="#arquitetura-interna" aria-label="Link para esta seção">#</a></h3>
@@ -231,7 +233,7 @@
 </table></div>
 <p>Para redefinir um atalho: localize a ação na lista pesquisável, clique em <strong>Capturar</strong>, pressione a nova combinação desejada - a janela de captura (320×120) registra a combinação e a salva imediatamente.</p>
 <hr />
-<h2 id="-workspace-trust-srcuiworkspace_trustpy">🔒 Workspace Trust (<code>src/ui/workspace_trust.py</code>)<a class="anchor" href="#-workspace-trust-srcuiworkspace_trustpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="workspace-trust-srcuiworkspace_trustpy">Workspace Trust (<code>src/ui/workspace_trust.py</code>)<a class="anchor" href="#workspace-trust-srcuiworkspace_trustpy" aria-label="Link para esta seção">#</a></h2>
 <p>Sistema de segurança acionado automaticamente ao abrir uma pasta <strong>nunca aberta antes</strong> nesta máquina.</p>
 <h3 id="como-funciona">Como funciona<a class="anchor" href="#como-funciona" aria-label="Link para esta seção">#</a></h3>
 <p>Ao abrir um workspace novo, o Codis exibe um diálogo de confiança perguntando se o conteúdo da pasta é confiável. Pastas marcadas como <strong>não confiáveis</strong> têm os seguintes recursos restringidos automaticamente:</p>
@@ -267,7 +269,7 @@
 <p>Este modelo é equivalente ao &quot;Workspace Trust&quot; do VS Code: protege contra a abertura descuidada de repositórios desconhecidos que poderiam, por exemplo, embutir um <code>.codis/plugins/malicioso.py</code> ou configurar um LSP apontando para um binário malicioso.</p>
 </blockquote>
 <hr />
-<h2 id="-panel-detach-srcuipanel_detachpy">🪟 Panel Detach (<code>src/ui/panel_detach.py</code>)<a class="anchor" href="#-panel-detach-srcuipanel_detachpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="panel-detach-srcuipanel_detachpy">Panel Detach (<code>src/ui/panel_detach.py</code>)<a class="anchor" href="#panel-detach-srcuipanel_detachpy" aria-label="Link para esta seção">#</a></h2>
 <p>Gerencia o <strong>destacamento</strong> de painéis (Terminal, Output, Git, Debug, Regex, Problems) para janelas flutuantes independentes, arrastáveis e redimensionáveis.</p>
 <p>Antes da versão atual, o destacamento só funcionava com o modo K-UI ativo, pois a lógica vivia dentro do controlador holográfico. O <code>PanelDetachManager</code> foi extraído como uma classe independente, instanciada uma única vez na inicialização do <code>CodisApp</code>, e funciona tanto no modo clássico quanto no modo K-UI - incluindo a janela flutuante com moldura holográfica (<code>KFloatWindow</code>), que é reaproveitada de <a href="kui.html">K-UI</a>.</p>
 <p>Compartilhar uma única instância entre os dois modos resolve um problema de UX: painéis destacados <strong>não são fechados à força</strong> quando o usuário alterna o K-UI ligado/desligado - eles continuam abertos normalmente.</p>
@@ -283,10 +285,10 @@
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#-workspace-switcher-srcuiworkspace_switcherpy">Workspace Switcher (src/ui/workspace_switcher.py)</a></li><li class="l2"><a href="#-project-templates-srcuiproject_templatespy">Project Templates (src/ui/project_templates.py)</a></li><li class="l3"><a href="#templates-embutidos">Templates embutidos</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l2"><a href="#-code-runner-configurável-srcuicode_runnerpy">Code Runner Configurável (src/ui/code_runner.py)</a></li><li class="l3"><a href="#linguagens-pré-configuradas">Linguagens pré-configuradas</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l2"><a href="#-macro-recorder-srcuimacro_recorderpy">Macro Recorder (src/ui/macro_recorder.py)</a></li><li class="l3"><a href="#funcionalidades-2">Funcionalidades</a></li><li class="l2"><a href="#-key-remapper-srcuikey_remapperpy">Key Remapper (src/ui/key_remapper.py)</a></li><li class="l3"><a href="#arquitetura-interna">Arquitetura interna</a></li><li class="l2"><a href="#-workspace-trust-srcuiworkspace_trustpy">Workspace Trust (src/ui/workspace_trust.py)</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l3"><a href="#persistência">Persistência</a></li><li class="l2"><a href="#-panel-detach-srcuipanel_detachpy">Panel Detach (src/ui/panel_detach.py)</a></li></ul>
+    <ul><li class="l2"><a href="#workspace-switcher-srcuiworkspace_switcherpy">Workspace Switcher (src/ui/workspace_switcher.py)</a></li><li class="l2"><a href="#project-templates-srcuiproject_templatespy">Project Templates (src/ui/project_templates.py)</a></li><li class="l3"><a href="#templates-embutidos">Templates embutidos</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l2"><a href="#-code-runner-configurável-srcuicode_runnerpy">Code Runner Configurável (src/ui/code_runner.py)</a></li><li class="l3"><a href="#linguagens-pré-configuradas">Linguagens pré-configuradas</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l2"><a href="#macro-recorder-srcuimacro_recorderpy">Macro Recorder (src/ui/macro_recorder.py)</a></li><li class="l3"><a href="#funcionalidades-2">Funcionalidades</a></li><li class="l2"><a href="#key-remapper-srcuikey_remapperpy">Key Remapper (src/ui/key_remapper.py)</a></li><li class="l3"><a href="#arquitetura-interna">Arquitetura interna</a></li><li class="l2"><a href="#workspace-trust-srcuiworkspace_trustpy">Workspace Trust (src/ui/workspace_trust.py)</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l3"><a href="#persistência">Persistência</a></li><li class="l2"><a href="#panel-detach-srcuipanel_detachpy">Panel Detach (src/ui/panel_detach.py)</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

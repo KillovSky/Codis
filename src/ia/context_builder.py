@@ -6,8 +6,7 @@ no system prompt antes de cada requisição.
 
 Com esse módulo ativo, a IA não precisa perguntar onde está o workspace,
 qual arquivo está aberto, qual linguagem é usada, ou como o projeto se
-estrutura. Ela recebe tudo como contexto implícito - permitindo que até
-tratamento de erro aqui" sejam compreendidos sem orientação extra.
+estrutura. Ela recebe tudo como contexto implícito, sem orientação extra.
 
 Informações coletadas (todas opcionais/seguras para falhar)
 -----------------------------------------------------------
@@ -49,7 +48,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from src import proc_registry
+from src.constants import SKIP_DIRS
+
 logger = logging.getLogger("Codis.IA.ContextBuilder")
+
+def _run(*args, **kwargs):
+    """``subprocess.run`` registrado como tarefa da IA, para o Gerenciador de Processos poder encerrá-lo."""
+    return proc_registry.run(*args, kind="ia", **kwargs)
+
 
 _MAX_CONTEXT_CHARS: int = 10_000
 
@@ -104,38 +111,6 @@ _IGNORED_EXTENSIONS: frozenset[str] = frozenset(
         ".exe",
         ".o",
         ".a",
-    }
-)
-
-_IGNORED_DIRS: frozenset[str] = frozenset(
-    {
-        ".codis_trash",
-        ".git",
-        ".hg",
-        ".svn",
-        "__pycache__",
-        ".mypy_cache",
-        ".pytest_cache",
-        ".ruff_cache",
-        "node_modules",
-        ".yarn",
-        ".pnp",
-        "venv",
-        ".venv",
-        "env",
-        ".env",
-        "dist",
-        "build",
-        "_build",
-        "site",
-        "out",
-        ".idea",
-        ".vscode",
-        ".eclipse",
-        "coverage",
-        ".coverage",
-        ".tox",
-        ".nox",
     }
 )
 
@@ -261,7 +236,6 @@ class _ContextBuilder:
         get_editor: Callable[[], Any] | None,
         get_workspace: Callable[[], Any] | None,
     ) -> None:
-        """Inicializa o construtor de contexto de IA."""
         self._get_editor = get_editor
         self._get_workspace = get_workspace
         self._parts: list[str] = []
@@ -317,7 +291,7 @@ class _ContextBuilder:
         """Branch atual, último commit e lista de arquivos modificados."""
         if workspace is None:
             return
-        try:
+        with contextlib.suppress(OSError, FileNotFoundError):
             branch = self._run_git(
                 ["git", "branch", "--show-current"], workspace)
             if not branch:
@@ -348,8 +322,6 @@ class _ContextBuilder:
                     )
 
             self._add("  |  ".join(git_parts))
-        except (OSError, FileNotFoundError):
-            pass
 
     def _collect_project_tree(self, workspace: Path | None) -> None:
         """Lista hierárquica compacta dos arquivos relevantes do workspace."""
@@ -387,7 +359,7 @@ class _ContextBuilder:
             if entry.name.startswith(".") and entry.name not in {".env.example"}:
                 continue
             if entry.is_dir():
-                if entry.name in _IGNORED_DIRS:
+                if entry.name in SKIP_DIRS:
                     continue
                 out.append(f"{indent}{entry.name}/")
                 self._walk_tree(root, entry, depth + 1, out)
@@ -405,7 +377,7 @@ class _ContextBuilder:
         for name in ("README.md", "README.rst", "README.txt", "README"):
             candidate = workspace / name
             if candidate.is_file():
-                try:
+                with contextlib.suppress(OSError):
                     lines = candidate.read_text(
                         "utf-8", errors="replace").splitlines()
 
@@ -417,8 +389,6 @@ class _ContextBuilder:
                     if meaningful:
                         snippet = "\n".join(meaningful)
                         self._add(f"### README (resumo)\n```\n{snippet}\n```")
-                except OSError:
-                    pass
                 return
 
     def _collect_dependencies(self, workspace: Path | None) -> None:
@@ -429,7 +399,7 @@ class _ContextBuilder:
             path = workspace / dep_file
             if not path.is_file():
                 continue
-            try:
+            with contextlib.suppress(OSError):
                 content = path.read_text("utf-8", errors="replace")
                 lines = [
                     l_.strip()
@@ -439,8 +409,6 @@ class _ContextBuilder:
                 preview = "\n".join(lines[:15])
                 self._add(
                     f"### Dependências (`{dep_file}`)\n```\n{preview}\n```")
-            except OSError:
-                pass
             return
 
     def _collect_active_file(
@@ -590,15 +558,13 @@ class _ContextBuilder:
         """Texto atualmente selecionado no editor (quando há seleção ativa)."""
         if self._over_budget():
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             selected = editor.text.get(tk.SEL_FIRST, tk.SEL_LAST)
             if selected and selected.strip():
                 preview = selected[:800]
                 if len(selected) > 800:
                     preview += "\n... (truncado)"
                 self._add(f"**Texto selecionado:**\n```{lang}\n{preview}\n```")
-        except tk.TclError:
-            pass
 
     def _collect_todos(self, content: str) -> None:
         """Coleta comentários TODO/FIXME/HACK do conteúdo para enriquecer o contexto."""
@@ -619,7 +585,7 @@ class _ContextBuilder:
 
     def _collect_diagnostics(self, editor: Any) -> None:
         """Erros e avisos do linter/LSP do arquivo ativo."""
-        try:
+        with contextlib.suppress(AttributeError):
             diags = getattr(editor, "_diags", []) or []
             if not diags:
                 self._add("**Diagnósticos:** ✅ Nenhum erro ou aviso")
@@ -635,12 +601,10 @@ class _ContextBuilder:
                     entry += f"  ({source})"
                 lines.append(entry)
             self._add("**Diagnósticos:**\n" + "\n".join(lines))
-        except AttributeError:
-            pass
 
     def _collect_style_hints(self, content: str) -> None:
         """Indentação detectada - para manter consistência ao gerar código."""
-        try:
+        with contextlib.suppress(ValueError, AttributeError):
             if not content:
                 return
             uses_tabs = "\t" in content
@@ -655,22 +619,18 @@ class _ContextBuilder:
                     break
             size_label = f" ({indent_size} por nível)" if indent_size else ""
             self._add(f"**Estilo:** indentação com {indent_char}{size_label}")
-        except (ValueError, AttributeError):
-            pass
 
     @staticmethod
     def _detect_project_languages(workspace: Path) -> list[tuple[str, int]]:
         """Retorna as linguagens mais presentes no workspace com contagem."""
         counts: dict[str, int] = {}
-        try:
+        with contextlib.suppress(OSError):
             for p in workspace.rglob("*"):
                 if p.is_file() and p.suffix.lower() in _EXT_TO_LANG:
-                    if any(part in _IGNORED_DIRS for part in p.parts):
+                    if any(part in SKIP_DIRS for part in p.parts):
                         continue
                     lang = _EXT_TO_LANG[p.suffix.lower()]
                     counts[lang] = counts.get(lang, 0) + 1
-        except OSError:
-            pass
         return sorted(counts.items(), key=lambda x: -x[1])[:6]
 
     def _add(self, text: str) -> None:
@@ -701,7 +661,7 @@ class _ContextBuilder:
     def _run_git(args: list[str], cwd: Path) -> str:
         """Executa um comando git e retorna stdout limpo, ou string vazia."""
         try:
-            result = subprocess.run(
+            result = _run(
                 args,
                 cwd=str(cwd),
                 capture_output=True,
@@ -734,6 +694,7 @@ def _extract_symbols(content: str, lang: str) -> list[str]:
         extractor = _extract_symbols_generic
     extractor(lines, symbols)
     return symbols
+
 
 _LANG_ALIASES: dict[str, str] = {
     "jsx": "javascript",
@@ -870,6 +831,7 @@ def _extract_symbols_generic(lines: list[str], out: list[str]) -> None:
         if m:
             out.append(f"function {m.group(1)}  (linha {i})")
 
+
 _SymExtractor = Callable[[list[str], list[str]], None]
 _SYMBOL_EXTRACTORS: dict[str, _SymExtractor] = {
     "python": _extract_symbols_python,
@@ -912,7 +874,6 @@ class ContextBuilder:
     """
 
     def __init__(self) -> None:
-        """Inicializa o builder com estado vazio."""
         self._data: dict = {}
 
     def set_code(self, code: str) -> ContextBuilder:

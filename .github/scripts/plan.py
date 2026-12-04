@@ -44,6 +44,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import appversion  # noqa: E402
 
 # Caminhos cuja mudança exige validar o código (testes, lint, i18n...).
 QUALITY_PATHS = (
@@ -98,11 +100,11 @@ def git(*args: str) -> str | None:
 
 
 def app_version() -> str:
-    text = (ROOT / "src" / "constants.py").read_text(encoding="utf-8")
-    m = re.search(r'^APP_VERSION\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
-    if not m:
-        fail("APP_VERSION não encontrado em src/constants.py")
-    return m.group(1)
+    try:
+        return appversion.app_version(ROOT)
+    except RuntimeError as exc:
+        fail(str(exc))
+
 
 
 def fail(msg: str) -> None:
@@ -167,7 +169,7 @@ def main() -> int:
     release_input = env("INPUT_RELEASE", "auto").lower()
     extended_input = env("INPUT_EXTENDED", "true").lower() != "false"
 
-    # ── 1. Canal de release ──────────────────────────────────────────────────
+    # 1. Canal de release
     version = current
     tag = ""
     kind = "none"
@@ -210,7 +212,7 @@ def main() -> int:
 
     prerelease = kind in ROLLING_TAGS or (kind == "stable" and "-" in version)
 
-    # ── 2. O que mudou desde o último build publicado? ───────────────────────
+    # 2. O que mudou desde o último build publicado?
     force = dispatch or event == "schedule"
     baseline = ""
     files: list[str] | None = None
@@ -248,7 +250,7 @@ def main() -> int:
     elif not run_build and not run_quality and not reason:
         reason = f"somente documentação/metadados mudaram ({changed_note})"
 
-    # ── 3. Nomes dos arquivos ────────────────────────────────────────────────
+    # 3. Nomes dos arquivos
     if kind == "stable":
         stem = f"Codis-v{version}"
     elif kind in ROLLING_TAGS:
@@ -259,7 +261,7 @@ def main() -> int:
         safe = re.sub(r"[^0-9A-Za-z._-]+", "-", ref_name) or "ref"
         stem = f"Codis-{safe}-{short}"
 
-    # ── 4. Matriz de plataformas ─────────────────────────────────────────────
+    # 4. Matriz de plataformas
     # Extras (ARM, x86, Intel) só em main/master/tag/disparo manual; nunca em PR/develop.
     wants_extras = (
         not is_pr and extended_input and (is_tag or dispatch or ref_name in MAIN_BRANCHES)

@@ -27,6 +27,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from src.i18n import _t
+from src.textfmt import format_size
 
 logger = logging.getLogger("Codis")
 
@@ -90,7 +91,6 @@ class _ZipReader:
     """Wrapper de leitura para arquivos ZIP."""
 
     def __init__(self, path: Path) -> None:
-        """Inicializa o leitor de arquivos ZIP."""
         self._zf = zipfile.ZipFile(path, "r")
 
     def list_entries(self) -> list[tuple[str, bool, int, int]]:
@@ -132,7 +132,6 @@ class _TarReader:
     """Wrapper de leitura para arquivos TAR (gz, bz2, xz, plain)."""
 
     def __init__(self, path: Path) -> None:
-        """Inicializa o leitor de arquivos TAR/TAR.GZ."""
         self._tf = tarfile.open(path, "r:*")
 
     def list_entries(self) -> list[tuple[str, bool, int, int]]:
@@ -169,7 +168,6 @@ class _RarReader:
     """Wrapper de leitura para arquivos RAR (requer rarfile)."""
 
     def __init__(self, path: Path) -> None:
-        """Inicializa o leitor de arquivos RAR."""
         if not _RARFILE_OK:
             raise RuntimeError(
                 "Para abrir arquivos RAR instale o pacote rarfile:\n"
@@ -215,7 +213,6 @@ class _SevenZipReader:
     """Wrapper de leitura para arquivos 7z (requer py7zr)."""
 
     def __init__(self, path: Path) -> None:
-        """Inicializa o leitor de arquivos 7-Zip."""
         if not _PY7ZR_OK:
             raise RuntimeError(
                 "Para abrir arquivos 7-Zip instale o pacote py7zr:\n    pip install py7zr"
@@ -320,7 +317,6 @@ class ArchivePanel(tk.Frame):
         path: Path,
         on_open_file: Callable[[Path], None] | None = None,
     ) -> None:
-        """Inicializa o painel de gerenciamento de arquivos comprimidos."""
         super().__init__(parent)
         self._path = path
         self._on_open_file = on_open_file
@@ -465,8 +461,8 @@ class ArchivePanel(tk.Frame):
                             else "-"
                         )
                         vals = (
-                            self._fmt_size(file_size),
-                            self._fmt_size(comp_size),
+                            format_size(file_size),
+                            format_size(comp_size),
                             ratio,
                         )
                         total_size += file_size
@@ -496,18 +492,10 @@ class ArchivePanel(tk.Frame):
         n_files = sum(1 for _, is_dir, _, _ in entries if not is_dir)
         self._status_var.set(
             f"{n_files} arquivo(s)  -  "
-            f"Total: {self._fmt_size(total_size)}  -  "
-            f"Comprimido: {self._fmt_size(total_comp)}  -  "
+            f"Total: {format_size(total_size)}  -  "
+            f"Comprimido: {format_size(total_comp)}  -  "
             f"Razão: {ratio_total}"
         )
-
-    @staticmethod
-    def _fmt_size(n: int) -> str:
-        for unit in ("B", "KB", "MB", "GB"):
-            if n < 1024:
-                return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
-            n /= 1024
-        return f"{n:.1f} TB"
 
     def _get_icon(self, filename: str) -> str:
         ext = Path(filename).suffix.lower()

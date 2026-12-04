@@ -60,7 +60,6 @@ class EditHeatmap:
         max_heat: int = 20,
         on_update: Callable[[], None] | None = None,
     ) -> None:
-        """Inicializa o heatmap de edições para o widget ``txt``."""
         self._decay_s = decay_s
         self._max_heat = max(1, max_heat)
         self._on_update = on_update
@@ -108,7 +107,7 @@ class EditHeatmap:
         try:
             self._on_update()
         except Exception:
-            logger.debug("Suppressed error", exc_info=True)
+            logger.debug("_notify: erro ignorado", exc_info=True)
 
     def _heat(self, line: int) -> float:
         """Calcula o calor acumulado (com decaimento se configurado)."""

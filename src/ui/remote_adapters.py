@@ -42,8 +42,10 @@ from enum import StrEnum
 from pathlib import Path
 from uuid import uuid4
 
+from src import proc_registry
 from src.constants import CONFIG_DIR
 from src.i18n import _t
+from src.textfmt import format_size
 from src.ui._persistence_utils import load_dataclass_list, save_dataclass_list
 
 logger = logging.getLogger("Codis.RemoteAdapters")
@@ -64,26 +66,16 @@ _LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 _NULL_FILE = "NUL" if sys.platform == "win32" else "/dev/null"
 
 _TEXT_EXTS: frozenset[str] = frozenset(
-    ".py .pyw .pyi .js .mjs .cjs .jsx .ts .tsx .html .htm .vue .svelte .css .scss "
-    ".less .json .jsonc .json5 .md .mdx .markdown .yml .yaml .xml .svg .xhtml .sql "
-    ".pgsql .toml .ini .cfg .env .conf .txt .log .sh .bash .zsh .fish .ksh .csh "
-    ".tcsh .ps1 .psm1 .bat .cmd .rs .go .c .h .cpp .cc .cxx .hpp .java .swift .kt "
-    ".rb .erb .php .pl .pm .r .jl .hs .lua .ex .exs .erl .dart .scala .vb .cs .fs "
-    ".asm .s .tf .proto .graphql .mk .gradle .properties .lock .service .rst .tex "
-    ".gitignore .gitattributes .editorconfig .dockerignore .npmrc .htaccess".split()
+    [".py", ".pyw", ".pyi", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".html", ".htm", ".vue", ".svelte", ".css", ".scss", ".less", ".json", ".jsonc", ".json5", ".md", ".mdx", ".markdown", ".yml", ".yaml", ".xml", ".svg", ".xhtml", ".sql", ".pgsql", ".toml", ".ini", ".cfg", ".env", ".conf", ".txt", ".log", ".sh", ".bash", ".zsh", ".fish", ".ksh", ".csh", ".tcsh", ".ps1", ".psm1", ".bat", ".cmd", ".rs", ".go", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".java", ".swift", ".kt", ".rb", ".erb", ".php", ".pl", ".pm", ".r", ".jl", ".hs", ".lua", ".ex", ".exs", ".erl", ".dart", ".scala", ".vb", ".cs", ".fs", ".asm", ".s", ".tf", ".proto", ".graphql", ".mk", ".gradle", ".properties", ".lock", ".service", ".rst", ".tex", ".gitignore", ".gitattributes", ".editorconfig", ".dockerignore", ".npmrc", ".htaccess"]
 )
 _TEXT_NAMES: frozenset[str] = frozenset(
-    "makefile dockerfile gemfile rakefile procfile vagrantfile jenkinsfile readme "
-    "license licence changelog authors contributors notice codeowners cmakelists.txt "
-    "requirements.txt .bashrc .zshrc .profile .bash_profile .vimrc .gitconfig .env".split()
+    ["makefile", "dockerfile", "gemfile", "rakefile", "procfile", "vagrantfile", "jenkinsfile", "readme", "license", "licence", "changelog", "authors", "contributors", "notice", "codeowners", "cmakelists.txt", "requirements.txt", ".bashrc", ".zshrc", ".profile", ".bash_profile", ".vimrc", ".gitconfig", ".env"]
 )
 _IMAGE_EXTS: frozenset[str] = frozenset(
     {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico", ".tiff"}
 )
 _BINARY_EXTS: frozenset[str] = frozenset(
-    ".zip .tar .gz .tgz .bz2 .xz .7z .rar .exe .dll .so .dylib .bin .o .a .class "
-    ".jar .pyc .pdf .doc .docx .xls .xlsx .ppt .pptx .mp3 .mp4 .mkv .avi .mov .wav "
-    ".flac .ogg .iso .img .dmg .woff .woff2 .ttf .otf .sqlite .db".split()
+    [".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".exe", ".dll", ".so", ".dylib", ".bin", ".o", ".a", ".class", ".jar", ".pyc", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".mp3", ".mp4", ".mkv", ".avi", ".mov", ".wav", ".flac", ".ogg", ".iso", ".img", ".dmg", ".woff", ".woff2", ".ttf", ".otf", ".sqlite", ".db"]
 )
 _SPECIAL_EXTS = {".ipynb": "notebook", ".csv": "csv", ".tsv": "csv"}
 
@@ -138,18 +130,6 @@ def file_icon(name: str, is_dir: bool = False) -> str:
     return "📄"
 
 
-def format_size(size: int | None) -> str:
-    """Tamanho legível (``1.4 MB``); vazio quando desconhecido."""
-    if size is None:
-        return ""
-    value = float(size)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if value < 1024 or unit == "TB":
-            return f"{int(value)} B" if unit == "B" else f"{value:.1f} {unit}"
-        value /= 1024
-    return ""
-
-
 def parse_human_size(text: str) -> int | None:
     """Converte ``1.2K``/``340``/``-`` em bytes (``None`` se não for tamanho)."""
     text = text.strip()
@@ -173,6 +153,7 @@ class Protocol(StrEnum):
     @classmethod
     def _missing_(cls, value: object) -> Protocol:
         return cls.SSH
+
 
 PROTO_DEFAULTS: dict[str, int] = {
     "ssh": 22,
@@ -245,6 +226,7 @@ def load_profiles() -> list[RemoteProfile]:
 
 def save_profiles(profiles: list[RemoteProfile]) -> None:
     save_dataclass_list(PROFILES_FILE, profiles, chmod_600=True)
+
 
 _URL_SCHEMES = {"dav": "webdav", "davs": "webdavs", "sftp": "sftp", "ssh": "ssh"}
 
@@ -355,6 +337,7 @@ def _make_ssl_context(verify: bool) -> ssl.SSLContext:
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
     return ctx
+
 
 _LS_RE = re.compile(
     r"^(?P<mode>[-dlbcpsDC?][rwxsStTl-]{9}[+.@]?)\s+\d+\s+\S+\s+\S+\s+"
@@ -791,12 +774,16 @@ class SSHAdapter(RemoteAdapter):
         ]  # fmt: skip
         argv = self._wrap(self._argv("ssh", extra, mux=False) + [self._target()])
         try:
-            return subprocess.Popen(  # noqa: S603
-                argv,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                **self._popen_kwargs(),
+            return proc_registry.track(
+                subprocess.Popen(
+                    argv,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    **self._popen_kwargs(),
+                ),
+                "remote",
+                "túnel de depuração",
             )
         except OSError as exc:
             logger.warning("Túnel de debug falhou: %s", exc)
@@ -806,7 +793,7 @@ class SSHAdapter(RemoteAdapter):
         if self._ctl_dir and self._ssh:
             ctl = os.path.join(self._ctl_dir, "%C")
             with contextlib.suppress(OSError, subprocess.SubprocessError):
-                subprocess.run(  # noqa: S603
+                subprocess.run(
                     [self._ssh, "-o", f"ControlPath={ctl}", "-O", "exit", self._target()],
                     capture_output=True,
                     timeout=5,
@@ -818,6 +805,7 @@ class SSHAdapter(RemoteAdapter):
             if directory:
                 shutil.rmtree(directory, ignore_errors=True)
                 setattr(self, attr, None)
+
 
 _DOS_LIST_RE = re.compile(
     r"^(?P<date>\d{2}-\d{2}-\d{2,4})\s+(?P<time>\d{1,2}:\d{2}\s*[AP]M?)\s+"
@@ -972,10 +960,8 @@ class FTPAdapter(RemoteAdapter):
             try:
                 ftp = self._client()
                 target = self._abs(path)
-                try:
+                with contextlib.suppress(ftplib.error_perm):
                     return self._mlsd(ftp, target), ""
-                except ftplib.error_perm:
-                    pass
                 ftp.cwd(target)
                 lines: list[str] = []
                 ftp.retrlines("LIST", lines.append)
@@ -1074,6 +1060,7 @@ class FTPAdapter(RemoteAdapter):
                 with contextlib.suppress(*ftplib.all_errors, OSError):
                     self._ftp.quit()
                 self._drop()
+
 
 _DATE_RE = re.compile(
     r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}|\d{2}-[A-Za-z]{3}-\d{4}\s+\d{2}:\d{2}"
@@ -1204,7 +1191,7 @@ class HTTPAdapter(RemoteAdapter):
         *,
         data: object = None,
         headers: dict[str, str] | None = None,
-    ):  # noqa: ANN202
+    ):
         """Abre ``url`` seguindo redirecionamentos também para métodos WebDAV."""
         merged = {**self._headers(), **(headers or {})}
         for _ in range(self._MAX_REDIRECTS + 1):
@@ -1288,6 +1275,7 @@ class HTTPAdapter(RemoteAdapter):
 
     def upload(self, local: Path, remote: str, progress: ProgressCb | None = None) -> Result:
         return False, _t("rbrowser.http_no_upload", "Upload não suportado via HTTP.")
+
 
 _PROPFIND_BODY = (
     b'<?xml version="1.0" encoding="utf-8"?>'

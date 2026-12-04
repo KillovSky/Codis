@@ -1,4 +1,4 @@
-# 📦 Builds e Empacotamento
+# Builds e Empacotamento
 
 Esta página descreve como empacotar o Codis para distribuição.
 
@@ -16,23 +16,20 @@ python package_codis.py
 
 ## setup.py
 
-O `setup.py` na raiz define os metadados do pacote Python. A versão **não é hardcoded** - é extraída dinamicamente de `APP_VERSION` em `src/constants.py` via regex, para nunca ficar dessincronizada:
+O `setup.py` na raiz define os metadados do pacote Python. A versão **não é hardcoded**: `setup.py`, o `pyproject.toml` (`dynamic = ["version"]`), o `package_codis.py`, o pipeline e o gerador de docs leem `APP_VERSION` de `src/constants.py` por `tools/appversion.py`, que usa regex em vez de importar o pacote (o import exigiria Tkinter):
 
 ```python
 # setup.py (resumido)
-import re
+import sys
 from pathlib import Path
 from setuptools import setup, find_packages
 
-def _find_version() -> str:
-    """Extrai APP_VERSION de src/constants.py."""
-    m = re.search(r'^APP_VERSION\s*=\s*["\']([^"\']+)["\']',
-                  Path("src/constants.py").read_text(encoding="utf-8"), re.MULTILINE)
-    return m.group(1)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+from appversion import app_version
 
 setup(
     name="codis",
-    version=_find_version(),
+    version=app_version(),
     python_requires=">=3.12",
     packages=find_packages(exclude=["tests*", "docs*", "wiki*", "build*", "dist*"]),
     install_requires=[],           # sem dependências obrigatórias
@@ -40,7 +37,7 @@ setup(
         "recommended": ["send2trash>=1.8.0", "Pillow>=9.0.0", "markdown>=3.4.0"],
         "full": ["send2trash>=1.8.0", "Pillow>=9.0.0", "markdown>=3.4.0",
                  "py7zr>=0.20.0", "rarfile>=4.0"],
-        "dev": ["pyinstaller", "pytest", "pytest-cov", "flake8", "pylint"],
+        "dev": ["pyinstaller", "pytest", "pytest-cov", "ruff", "mypy"],
     },
     entry_points={
         "console_scripts": ["codis = run:main"],
@@ -49,7 +46,7 @@ setup(
 )
 ```
 
-> `pip install .[dev]` instala as ferramentas de desenvolvimento (PyInstaller, pytest, flake8, pylint) de uma vez.
+> `pip install .[dev]` instala as ferramentas de desenvolvimento (PyInstaller, pytest, ruff, mypy e outras) de uma vez. O trecho acima é um resumo; a lista completa está no `pyproject.toml`.
 
 ### Instalação via pip (modo desenvolvimento)
 
@@ -83,10 +80,12 @@ O Codis inclui um modo dedicado em `package_codis.py` que monta automaticamente 
 
 ```bash
 pip install pyinstaller
-python package_codis.py pyinstaller            # gera em modo --onedir (padrão)
-python package_codis.py pyinstaller --onefile  # executável único em vez de pasta
+python package_codis.py pyinstaller            # executável único (--onefile, padrão)
+python package_codis.py pyinstaller --onedir   # pasta em vez de executável único
 python package_codis.py pyinstaller --debug    # mantém console para depuração
 ```
+
+> Sem o PyInstaller instalado o build não começa. No Gerenciador de Pacotes do Codis, a aba **Codis Deps** tem o grupo **Compilar o Codis** (PyInstaller, `build` e `twine`) e o botão **Compilar o Codis**, que instala só o que falta para gerar o executável.
 
 O padrão é um **executável único** (`--onefile`, mesmo modo do CI); use `--onedir` para gerar uma pasta (inicia mais rápido, pois não auto-extrai a cada execução).
 
@@ -200,7 +199,7 @@ Em **Actions → Pipeline → Run workflow**:
 
 ## Testes
 
-Os testes ficam em `tests/` - 70 arquivos, 1683 casos no total, rodando 100% headless (sem display gráfico):
+Os testes ficam em `tests/` - 95 arquivos, 2282 casos no total, rodando 100% headless (sem display gráfico):
 
 ```
 tests/
@@ -244,12 +243,13 @@ O Codis usa **Semantic Versioning** (SemVer):
 
 - `MAJOR.MINOR.PATCH` - ex: `1.0.0`
 - A versão é definida em `src/constants.py` (`APP_VERSION`)
-- O codinome de cada versão é definido em `APP_CODENAME` (ex: `"Aether"`)
+- O codinome de cada versão é definido em `APP_CODENAME` (ex: `"Caelus"`)
 
 Para lançar uma versão **não é preciso criar tag nem rodar nada manualmente**:
 
 1. Atualize `CHANGELOG.md` (seção `## [X.Y.Z]`) e `APP_VERSION` em `src/constants.py`.
-2. Faça o commit/merge em `main`.
+2. Rode `make version` (`python tools/sync_version.py`) e `make docs`: a versão é propagada para o `CITATION.cff` e para todo texto entre `<!--v-->` e `<!--/v-->` nos `.md` e no `docs/index.html`; o restante do site já deriva de `APP_VERSION`. O CI roda `sync_version.py --check` e falha se algo ficar para trás.
+3. Faça o commit/merge em `main`.
 
 O `pipeline.yml` percebe que `vX.Y.Z` ainda não existe, valida, compila todas as plataformas, gera o ZIP do código-fonte e os checksums e publica a release oficial - tudo na mesma execução. Os commits seguintes (sem mudar a versão) apenas atualizam a pré-release `nightly`.
 
@@ -259,8 +259,30 @@ Também continua válido criar a tag manualmente (`git tag vX.Y.Z && git push or
 
 O binário gerado por `package_codis.py pyinstaller` **não** embute Python para rodar
 `pip`, `venv`, servidores LSP baseados em Python (`pylsp`, `pyright`...) nem o
-code runner de Python: eles usam o Python do sistema (ver *Troubleshooting*). Ao
+code runner de Python: eles usam o Python do **ambiente virtual adotado** (ver
+abaixo) ou, sem ele, o Python do sistema (ver *Troubleshooting*). Ao
 adicionar código que lança subprocessos Python, use `src/pyexec.py`
 (`python_cmd()`, `child_env()`, `script_command()`) - **nunca `sys.executable`**,
 que no executável compilado é o próprio Codis.
+
+#### Executável rodando em cima de um venv
+
+O executável pode ser executado em um venv, inclusive um criado pelo próprio
+Gerenciador Pip (`src/venv_runtime.py`). Adotar um venv faz duas coisas:
+
+- **Ambiente (imediato):** o `python` do venv vira o Python de pip, `venv`, LSP,
+  code runner e terminal; `VIRTUAL_ENV` é definido e `bin`/`Scripts` vai à frente do `PATH`.
+- **Imports (na partida):** o `site-packages` do venv entra no `sys.path` **antes**
+  do bundle, então Pillow, markdown, psutil, `pip` etc. vêm do venv.
+
+Como escolher o venv (da maior para a menor prioridade): `--no-venv`,
+`--venv CAMINHO`, a variável `CODIS_VENV`, a escolha salva no Gerenciador Pip
+(`~/.codis/runtime_venv.json`) e, por fim, um venv ativado no shell. No
+executável, o shell ativado é detectado pelo `PATH`, porque o PyInstaller remove
+`VIRTUAL_ENV`.
+
+Limites: os módulos do venv só são carregados no processo se o venv for da
+**mesma versão menor do Python** que o executável embutiu (hoje 3.12), por causa
+das extensões compiladas; caso contrário só o ambiente dos subprocessos muda.
+Nomes da biblioteca padrão e o pacote `src` nunca são sobrescritos pelo venv.
 

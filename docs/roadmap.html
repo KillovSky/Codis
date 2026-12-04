@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -117,8 +119,8 @@
 <li><strong>Acessível</strong> - suporte a leitores de tela, navegação por teclado e modos de alto contraste são requisitos, não extras</li>
 </ul>
 <hr />
-<h2 id="estado-atual---v101">Estado Atual - v1.0.1<a class="anchor" href="#estado-atual---v101" aria-label="Link para esta seção">#</a></h2>
-<p>A versão 1.0.1 representa o editor completo como base sólida:</p>
+<h2 id="estado-atual---v110">Estado Atual - v1.1.0<a class="anchor" href="#estado-atual---v110" aria-label="Link para esta seção">#</a></h2>
+<p>A versão 1.1.0 representa o editor completo como base sólida:</p>
 <ul>
 <li>Editor com 48 linguagens reconhecidas (25 com highlight de sintaxe), LSP, Git, Vim Mode, minimap, multi-cursor</li>
 <li>Assistente de IA multi-provedor (Anthropic, OpenAI, OpenAI-compatível, Gemini, Ollama, GGUF)</li>
@@ -126,8 +128,11 @@
 <li>K-UI holográfico com nebulosas, auroras e sistema solar de arquivos</li>
 <li>Sistema de plugins com sandbox estática e API de eventos</li>
 <li>KDocs - documentação nativa para 27 linguagens</li>
-<li>21 temas built-in, 14 idiomas de interface, 29 modos standalone</li>
-<li>1.683 testes automatizados, CI/CD completo</li>
+<li>Terminal integrado com Python interno (REPL dentro do próprio processo do Codis)</li>
+<li>Importação de temas, snippets e linguagens de extensões do VS Code, Sublime, JetBrains, Emacs, Eclipse, Pulsar, Notepad++, Geany, Kate, gedit, Helix e outros (o código só roda se você liberar, com confirmação expressa e permissões por extensão: processos, arquivos, módulos nativos, ambiente ou sem isolamento)</li>
+<li>Plugins com loja integrada ao painel, Git com rebase interativo, arquivos muito grandes com buffer virtual</li>
+<li>21 temas built-in, 14 idiomas de interface, 41 modos standalone</li>
+<li>Suíte de testes automatizada (headless e com display) e CI/CD completo</li>
 </ul>
 <hr />
 <h2 id="próximas-direções">Próximas Direções<a class="anchor" href="#próximas-direções" aria-label="Link para esta seção">#</a></h2>
@@ -137,7 +142,6 @@ sendo sua inserção aqui um planejamento para adicionar ainda mais suporte a re
 <h3 id="editor-e-lsp">Editor e LSP<a class="anchor" href="#editor-e-lsp" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>Suporte a múltiplos language servers simultâneos por arquivo</li>
-<li>Code Actions via LSP (quick fixes, refactorings automáticos)</li>
 <li>Semantic tokens para highlighting baseado em semântica real</li>
 <li>Bracket pair colorização por profundidade de escopo</li>
 </ul>
@@ -151,28 +155,30 @@ sendo sua inserção aqui um planejamento para adicionar ainda mais suporte a re
 <h3 id="ia">IA<a class="anchor" href="#ia" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>Histórico de conversas persistido por projeto</li>
-<li>Modo agente com execução de comandos supervisionada</li>
+<li>Modo agente com planejamento de várias etapas (hoje as ferramentas já pedem aprovação antes de agir)</li>
 <li>Embeddings locais para contexto semântico do projeto</li>
-<li>Suporte a mais provedores (Mistral, Cohere, DeepSeek)</li>
+<li>Provedores dedicados para Mistral, Cohere e DeepSeek (hoje já funcionam pelo provedor OpenAI-compatível)</li>
 </ul>
 <h3 id="git-e-colaboração">Git e Colaboração<a class="anchor" href="#git-e-colaboração" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>Git log visual com grafo de branches</li>
-<li>Cherry-pick e rebase interativo via interface gráfica</li>
+<li>Cherry-pick via interface gráfica (o rebase interativo já existe)</li>
 <li>Suporte a submódulos Git</li>
 </ul>
 <h3 id="plugins-e-extensibilidade">Plugins e Extensibilidade<a class="anchor" href="#plugins-e-extensibilidade" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>API de language server customizado via plugin</li>
 <li>Sistema de temas com herança e variáveis CSS-style</li>
-<li>Marketplace de plugins com instalação via UI</li>
+<li>Arquivos gigantes: busca e substituição sobre o mmap (hoje só a janela exibida é pesquisada) e realce de sintaxe só na janela visível</li>
+<li>Extensões que rodam código: ampliar o subconjunto da API <code>vscode</code> e <code>sublime</code> e refinar as permissões por extensão (acesso a arquivos por pasta e permissão de rede, que hoje não é restringida)</li>
+<li>Importação de extensões: realce com gramáticas Tree-sitter, temas de ícones e esquemas Neovim montados por paleta</li>
 </ul>
 <h3 id="performance-e-estabilidade">Performance e Estabilidade<a class="anchor" href="#performance-e-estabilidade" aria-label="Link para esta seção">#</a></h3>
 <ul>
-<li>Modo de edição de arquivos binários (hex editor básico)</li>
-<li>Suporte a arquivos muito grandes (&gt;100K linhas) com virtualização de linhas</li>
+<li>Edição de arquivos binários (o visualizador hex já existe, somente leitura)</li>
 <li>Perfil de inicialização com carregamento lazy de painéis</li>
 </ul>
+<p>Já entregues e retiradas desta lista: Code Actions via LSP, loja de plugins no painel de Plugins, agente de IA com ferramentas supervisionadas por aprovação e suporte a arquivos muito grandes. O histórico está no <a href="changelog.html">CHANGELOG</a>.</p>
 <hr />
 <h2 id="como-influenciar-o-roadmap">Como Influenciar o Roadmap<a class="anchor" href="#como-influenciar-o-roadmap" aria-label="Link para esta seção">#</a></h2>
 <p>A melhor forma de influenciar o que entra no Codis é:</p>
@@ -184,7 +190,7 @@ sendo sua inserção aqui um planejamento para adicionar ainda mais suporte a re
 </ol>
 <p>Features implementadas como plugins pela comunidade podem eventualmente ser promovidas ao núcleo do editor.</p>
 <hr />
-<p><em>Última atualização: v1.0.1</em></p>
+<p><em>Última atualização: v1.1.0</em></p>
 
     </article>
     <footer class="pager">
@@ -197,10 +203,10 @@ sendo sua inserção aqui um planejamento para adicionar ainda mais suporte a re
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#filosofia">Filosofia</a></li><li class="l2"><a href="#estado-atual---v101">Estado Atual - v1.0.1</a></li><li class="l2"><a href="#próximas-direções">Próximas Direções</a></li><li class="l3"><a href="#editor-e-lsp">Editor e LSP</a></li><li class="l3"><a href="#interface-e-ux">Interface e UX</a></li><li class="l3"><a href="#ia">IA</a></li><li class="l3"><a href="#git-e-colaboração">Git e Colaboração</a></li><li class="l3"><a href="#plugins-e-extensibilidade">Plugins e Extensibilidade</a></li><li class="l3"><a href="#performance-e-estabilidade">Performance e Estabilidade</a></li><li class="l2"><a href="#como-influenciar-o-roadmap">Como Influenciar o Roadmap</a></li></ul>
+    <ul><li class="l2"><a href="#filosofia">Filosofia</a></li><li class="l2"><a href="#estado-atual---v110">Estado Atual - v1.1.0</a></li><li class="l2"><a href="#próximas-direções">Próximas Direções</a></li><li class="l3"><a href="#editor-e-lsp">Editor e LSP</a></li><li class="l3"><a href="#interface-e-ux">Interface e UX</a></li><li class="l3"><a href="#ia">IA</a></li><li class="l3"><a href="#git-e-colaboração">Git e Colaboração</a></li><li class="l3"><a href="#plugins-e-extensibilidade">Plugins e Extensibilidade</a></li><li class="l3"><a href="#performance-e-estabilidade">Performance e Estabilidade</a></li><li class="l2"><a href="#como-influenciar-o-roadmap">Como Influenciar o Roadmap</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

@@ -1,10 +1,10 @@
-# 🗄️ Backups, Lixeira & Arquivos Compactados
+# Backups, Lixeira & Arquivos Compactados
 
 Três recursos do Codis lidam com a segurança e o histórico de arquivos fora do controle de versão Git: **File Timeline** (snapshots automáticos), o **Gerenciador de Lixeira** (exclusão segura) e o **Visualizador de Arquivos Compactados** (ZIP/RAR/7z/TAR).
 
 ---
 
-## 🕒 File Timeline (`src/ui/file_timeline.py`)
+## File Timeline (`src/ui/file_timeline.py`)
 
 Acesso: menu **Exibir → Painéis → File Timeline**.
 
@@ -25,7 +25,7 @@ Exibe o histórico de snapshots automáticos de um arquivo aberto, permitindo re
 
 ---
 
-## 🗑️ Gerenciador de Lixeira (`src/ui/trash_manager.py`)
+## Gerenciador de Lixeira (`src/ui/trash_manager.py`)
 
 A exclusão de arquivos pelo Codis (no Explorer, por exemplo) usa um destes destinos, definido em `trash_backend` (Configurações → Destino da Lixeira):
 
@@ -52,7 +52,7 @@ TrashManager.delete(path, permanent=True)    # exclusão definitiva
 
 ---
 
-## 📦 Visualizador de Arquivos Compactados (`src/ui/archive_panel.py`)
+## Visualizador de Arquivos Compactados (`src/ui/archive_panel.py`)
 
 Permite explorar o conteúdo de arquivos compactados sem precisar extraí-los manualmente primeiro.
 
@@ -74,7 +74,7 @@ Permite explorar o conteúdo de arquivos compactados sem precisar extraí-los ma
 
 ---
 
-## 🎨 Visualizador de Pré-Tema (`src/ui/theme_preview_panel.py`)
+## Visualizador de Pré-Tema (`src/ui/theme_preview_panel.py`)
 
 Painel de pré-visualização de temas estilo wizard, usado antes de confirmar a troca de tema - ver detalhes completos em [Temas](temas.md#pré-visualização-antes-de-aplicar).
 

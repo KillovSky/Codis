@@ -46,6 +46,8 @@ logger = logging.getLogger("Codis")
 
 _LARGE_FILE_LINES = 1000
 _HUGE_FILE_LINES = 2000
+# Acima disso só a dica de tamanho roda: os demais detectores leem o texto inteiro (regex, AST).
+_MAX_ANALYSIS_CHARS = 2_000_000
 _LONG_LINE_CHARS = 100
 _LONG_LINE_RATIO = 0.20
 _BIG_FUNCTION_LINES = 60
@@ -182,7 +184,6 @@ class SmartTips:
         cfg: ConfigManager,
         tmgr: ThemeManager,
     ) -> None:
-        """Inicializa o sistema de smart tips para o ``EditorPane``."""
         self._widget = widget
         self._cfg = cfg
         self._tmgr = tmgr
@@ -253,16 +254,17 @@ class SmartTips:
         n_lines = len(lines)
 
         self._check_file_size(lines, n_lines, lang, candidates)
-        self._check_long_lines(lines, n_lines, lang, candidates)
-        self._check_secret_patterns(content, lang, candidates)
-        self._check_todos(content, lang, candidates)
-        if lang in _INDENT_LANGS:
-            self._check_deep_nesting(lines, n_lines, candidates)
-        if lang == "python":
-            self._check_python_specifics(content, lines, candidates)
-        self._check_generic_vars(content, lang, candidates)
-        if path:
-            self._check_filename(path, candidates)
+        if len(content) <= _MAX_ANALYSIS_CHARS:
+            self._check_long_lines(lines, n_lines, lang, candidates)
+            self._check_secret_patterns(content, lang, candidates)
+            self._check_todos(content, lang, candidates)
+            if lang in _INDENT_LANGS:
+                self._check_deep_nesting(lines, n_lines, candidates)
+            if lang == "python":
+                self._check_python_specifics(content, lines, candidates)
+            self._check_generic_vars(content, lang, candidates)
+            if path:
+                self._check_filename(path, candidates)
 
         visible = [
             t
@@ -399,7 +401,7 @@ class SmartTips:
         self, content: str, lines: list[str], out: list[Tip]
     ) -> None:
         """Análise específica para Python via AST."""
-        try:
+        with contextlib.suppress(SyntaxError):
             tree = ast.parse(content)
             big_fn_lines = self._threshold(
                 "smart_tips_big_function_lines", _BIG_FUNCTION_LINES
@@ -426,8 +428,6 @@ class SmartTips:
                         lang_filter=frozenset({"python"}),
                     )
                 )
-        except SyntaxError:
-            pass
 
         import_names: list[str] = []
         for line in lines:
@@ -480,7 +480,7 @@ class SmartTips:
         threshold = self._threshold(
             "smart_tips_generic_var_threshold", _GENERIC_VAR_THRESHOLD
         )
-        try:
+        with contextlib.suppress(SyntaxError):
             tree = ast.parse(content)
             found: set[str] = set()
             for node in ast.walk(tree):
@@ -500,8 +500,6 @@ class SmartTips:
                         lang_filter=frozenset({"python"}),
                     )
                 )
-        except SyntaxError:
-            pass
 
     def _check_filename(self, path: Path, out: list[Tip]) -> None:
         """Dicas baseadas no nome do arquivo."""
@@ -641,7 +639,7 @@ class SmartTips:
 
     def _position_tip(self, win: tk.Toplevel) -> None:
         """Posiciona o balão no canto inferior direito do widget do editor."""
-        try:
+        with contextlib.suppress(tk.TclError):
             win.update_idletasks()
             w = win.winfo_reqwidth()
             h = win.winfo_reqheight()
@@ -665,8 +663,6 @@ class SmartTips:
             y = max(8, min(y, sh - h - 8))
 
             win.geometry(f"+{x}+{y}")
-        except tk.TclError:
-            pass
 
     def _begin_fade(self) -> None:
         """Inicia animação de fade-out antes de fechar."""
@@ -711,11 +707,9 @@ class SmartTips:
 
         win = self._state.current_win
         if win:
-            try:
+            with contextlib.suppress(tk.TclError):
                 if win.winfo_exists():
                     win.destroy()
-            except tk.TclError:
-                pass
             self._state.current_win = None
 
     def _disable_all(self) -> None:

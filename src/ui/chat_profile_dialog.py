@@ -8,7 +8,13 @@ from tkinter import ttk
 from typing import Any
 
 from src.chat.models import (
-    PROTO_BADGE, PROTO_DEFAULTS, PROTO_FIELDS, PROTO_GROUPS, PROTO_LABELS, SECRET_EXTRA, ChatProfile,
+    PROTO_BADGE,
+    PROTO_DEFAULTS,
+    PROTO_FIELDS,
+    PROTO_GROUPS,
+    PROTO_LABELS,
+    SECRET_EXTRA,
+    ChatProfile,
 )
 from src.chat.probe import probe, validate
 from src.constants import FONT_MONO, FONT_UI

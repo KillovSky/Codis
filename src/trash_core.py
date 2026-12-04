@@ -180,18 +180,6 @@ def tree_size(path: Path, *, limit_s: float | None = None, cancel: threading.Eve
     return total
 
 
-def human_size(n: int | float | None) -> str:
-    """Formata bytes (``None`` → ``"…"``)."""
-    if n is None:
-        return "…"
-    size = float(n)
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if size < 1024 or unit == "TB":
-            return f"{int(size)} {unit}" if unit == "B" else f"{size:.1f} {unit}"
-        size /= 1024
-    return f"{size:.1f} TB"  # pragma: no cover
-
-
 @dataclass
 class TrashEntry:
     """Um item na lixeira."""
@@ -271,7 +259,7 @@ class TrashStore:
     def _rebuild_from_disk(self) -> list[dict[str, Any]]:
         """Reconstrói metadados mínimos quando o JSON foi perdido/corrompido."""
         out: list[dict[str, Any]] = []
-        try:
+        with contextlib.suppress(OSError):
             for child in self.dir.iterdir():
                 if child.name in (META_NAME, ".gitignore") or child.name.startswith(META_NAME):
                     continue
@@ -285,8 +273,6 @@ class TrashStore:
                         "size": None,
                     }
                 )
-        except OSError:
-            pass
         return out
 
     def _ensure_dir(self) -> None:
@@ -472,7 +458,7 @@ def _remove_tree(target: Path, cancel: threading.Event | None = None) -> bool:
         if os.path.isdir(target) and not os.path.islink(target):
             if cancel is not None and cancel.is_set():
                 return False
-            shutil.rmtree(target, onerror=_onerror)
+            shutil.rmtree(target, onexc=_onerror)
         else:
             try:
                 os.unlink(target)

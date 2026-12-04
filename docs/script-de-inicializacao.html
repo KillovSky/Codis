@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Script de inicialização (startup.py) · Codis</title>
+<meta name="description" content="O ~/.codis/startup.py é um script pessoal que o Codis executa a cada abertura, depois que os plugins carregam. Serve para ajustes pequenos demais para virar um plugin: um atalho, um comando, uma reaçã" />
+<meta name="author" content="KillovSky" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#080812" />
+<link rel="canonical" href="https://killovsky.github.io/Codis/script-de-inicializacao.html" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="Script de inicialização (startup.py) · Codis" />
+<meta property="og:description" content="O ~/.codis/startup.py é um script pessoal que o Codis executa a cada abertura, depois que os plugins carregam. Serve para ajustes pequenos demais para virar um plugin: um atalho, um comando, uma reaçã" />
+<meta property="og:url" content="https://killovsky.github.io/Codis/script-de-inicializacao.html" />
+<meta property="og:image" content="https://raw.githubusercontent.com/KillovSky/Codis/main/.github/Banner.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="stylesheet" href="shared.css" />
+<link rel="stylesheet" href="docs.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='28'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
+</head>
+<body class="docs">
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<nav class="topbar" aria-label="Principal">
+  <div class="nav-inner">
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
+    <div class="nav-links">
+      <a href="index.html#features">Recursos</a>
+      <a href="documentacao.html">Documentação</a>
+      <a href="ia.html">IA</a>
+      <a href="plugins.html">Plugins</a>
+      <a href="arquitetura.html">Arquitetura</a>
+      <a href="primeiros-passos.html">Instalar</a>
+      <a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener" class="nav-cta">GitHub ↗</a>
+    </div>
+  </div>
+</nav>
+<div class="shell">
+  <aside class="rail" id="rail">
+    <div class="search" role="search">
+      <label class="sr" for="q">Buscar na documentação</label>
+      <input id="q" type="search" placeholder="Buscar na documentação ( / )" autocomplete="off" />
+      <ul id="results" class="results" hidden></ul>
+    </div>
+    <nav class="side" aria-label="Documentação">
+<a class="side-home" href="documentacao.html">Índice da documentação</a>
+<details class="side-group"><summary>Começando</summary><ul>
+<li><a href="primeiros-passos.html">Primeiros Passos</a></li>
+<li><a href="interface.html">Interface</a></li>
+<li><a href="previews.html">Previews</a></li>
+<li><a href="atalhos.html">Atalhos</a></li>
+<li><a href="configuracoes.html">Configurações</a></li>
+<li><a href="temas.html">Temas</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="troubleshooting.html">Solução de Problemas</a></li>
+</ul></details>
+<details class="side-group"><summary>Editando</summary><ul>
+<li><a href="editor.html">Editor</a></li>
+<li><a href="inteligencia-editor.html">Inteligência do Editor</a></li>
+<li><a href="kdocs.html">KDocs</a></li>
+<li><a href="linting.html">Linting &amp; LSP</a></li>
+<li><a href="debug.html">Debug</a></li>
+<li><a href="git.html">Git</a></li>
+<li><a href="terminal.html">Terminal</a></li>
+<li><a href="workspace-projeto.html">Workspace &amp; Produtividade</a></li>
+<li><a href="utilitarios-dev.html">Utilitários de Desenvolvimento</a></li>
+</ul></details>
+<details class="side-group"><summary>Assistente e conectividade</summary><ul>
+<li><a href="ia.html">Assistente de IA</a></li>
+<li><a href="chat.html">Chat ao Vivo</a></li>
+<li><a href="remote-ssh.html">SSH Remoto</a></li>
+<li><a href="colaboracao.html">Colaboração em Tempo Real</a></li>
+</ul></details>
+<details class="side-group"><summary>Ferramentas e extras</summary><ul>
+<li><a href="recursos-avancados.html">Recursos Avançados</a></li>
+<li><a href="recursos-exclusivos.html">Recursos Exclusivos</a></li>
+<li><a href="kui.html">K-UI</a></li>
+<li><a href="sistema-performance.html">Sistema &amp; Performance</a></li>
+<li><a href="backups-lixeira-arquivos.html">Backups, Lixeira &amp; Arquivos</a></li>
+<li><a href="output.html">Painel de Saída</a></li>
+<li><a href="acessibilidade.html">Acessibilidade</a></li>
+<li><a href="paint.html">Editor de Imagens (Paint)</a></li>
+<li><a href="utilitarios-pessoais.html">Utilitários Pessoais</a></li>
+<li><a href="embed-e-preview.html">Incorporar Programas e Preview Web</a></li>
+<li><a href="doom.html">DOOM Embutido</a></li>
+</ul></details>
+<details class="side-group" open><summary>Para quem desenvolve</summary><ul>
+<li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html" class="is-current" aria-current="page">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
+<li><a href="arquitetura.html">Arquitetura</a></li>
+<li><a href="builds.html">Builds &amp; CI/CD</a></li>
+<li><a href="updater.html">Atualizador</a></li>
+<li><a href="testes.html">Testes</a></li>
+</ul></details>
+<details class="side-group"><summary>Projeto</summary><ul>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="contributing.html">Contribuindo</a></li>
+<li><a href="security.html">Segurança</a></li>
+<li><a href="authors.html">Autores</a></li>
+</ul></details></nav>
+  </aside>
+  <main id="conteudo" class="doc" tabindex="-1">
+    <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
+    <article class="prose">
+<h1 id="script-de-inicialização-startuppy">Script de inicialização (<code>startup.py</code>)<a class="anchor" href="#script-de-inicialização-startuppy" aria-label="Link para esta seção">#</a></h1>
+<p>O <code>~/.codis/startup.py</code> é um script pessoal que o Codis executa a cada abertura, depois que os plugins carregam. Serve para ajustes pequenos demais para virar um plugin: um atalho, um comando, uma reação a um evento, uma configuração.</p>
+<p>Dentro dele existe um objeto <code>api</code>, o mesmo <a href="plugins.html"><code>PluginAPI</code></a> que os plugins recebem. Tudo o que um plugin consegue registrar, o script também consegue, e é desfeito sozinho quando o script é recarregado.</p>
+<h2 id="como-abrir-e-editar">Como abrir e editar<a class="anchor" href="#como-abrir-e-editar" aria-label="Link para esta seção">#</a></h2>
+<ol>
+<li>Abra a paleta de comandos e rode <strong>Plugins: Abrir script de inicialização</strong>. Se o arquivo não existir, ele é criado com um modelo e aberto no editor.</li>
+<li>Escreva o código usando <code>api</code>.</li>
+<li>Salve. O script é recarregado na hora, sem reiniciar o Codis.</li>
+</ol>
+<p>O mesmo vale para o botão correspondente da tela inicial do Codis (launcher).</p>
+<h2 id="quando-ele-roda">Quando ele roda<a class="anchor" href="#quando-ele-roda" aria-label="Link para esta seção">#</a></h2>
+<ul>
+<li><strong>Na abertura</strong>, depois do carregamento dos plugins e antes do evento <code>app_ready</code>. Ele roda na thread da interface, então um script lento atrasa a abertura. Acima de 250 ms o Codis registra um aviso no log.</li>
+<li><strong>Ao salvar</strong> o próprio <code>startup.py</code> no Codis (desligável, veja abaixo).</li>
+<li><strong>Pelo comando</strong> <em>Plugins: Recarregar script de inicialização</em>.</li>
+</ul>
+<p>A cada recarga, tudo o que a execução anterior registrou (comandos, atalhos, menus, eventos, timers, painéis) é desfeito antes de o código rodar de novo. Não é preciso escrever limpeza.</p>
+<p>Um arquivo que só tem comentários e a docstring inicial, como o modelo recém-criado, é ignorado: nenhuma <code>PluginAPI</code> é criada.</p>
+<h2 id="erros">Erros<a class="anchor" href="#erros" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Situação</th>
+<th>O que acontece</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Erro de sintaxe</td>
+<td>O script não roda. Na abertura o erro (com a linha) vai para o log; num recarregamento manual ou ao salvar aparece uma janela.</td>
+</tr>
+<tr>
+<td>Exceção durante a execução</td>
+<td>O que o script já tinha registrado é desfeito e o erro é tratado como acima. O log guarda o traceback completo.</td>
+</tr>
+<tr>
+<td>Script lento (mais de 250 ms)</td>
+<td>Roda normalmente; o log avisa que a abertura foi atrasada.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="opções-que-podem-ser-alteradas">Opções que podem ser alteradas<a class="anchor" href="#opções-que-podem-ser-alteradas" aria-label="Link para esta seção">#</a></h2>
+<p>Todas são chamadas em <code>api</code>. As assinaturas completas estão em <code>src/plugins/api.py</code> e os exemplos de cada grupo na página de <a href="plugins.html">Plugins</a>.</p>
+<h3 id="comandos-e-atalhos">Comandos e atalhos<a class="anchor" href="#comandos-e-atalhos" aria-label="Link para esta seção">#</a></h3>
+<pre><code class="language-python">api.register_command(&quot;meu.ola&quot;, &quot;Dizer olá&quot;, lambda: api.show_message(&quot;Olá!&quot;),
+                     category=&quot;Pessoal&quot;, doc=&quot;Mostra uma saudação.&quot;)
+api.add_keybinding(&quot;&lt;Control-Alt-o&gt;&quot;, &quot;meu.ola&quot;)
+api.run_command(&quot;meu.ola&quot;)
+api.wrap_command(&quot;meu.ola&quot;, before=lambda: True, after=lambda resultado: None)
+</code></pre>
+<p><code>register_command</code> cria o item da paleta; <code>add_keybinding</code> liga uma tecla ao comando (o formato é o do Tk, como <code>&lt;Control-Alt-o&gt;</code>); <code>wrap_command</code> executa algo antes ou depois de um comando já registrado, e <code>before</code> devolvendo <code>False</code> cancela a execução. O argumento <code>when=</code> esconde o comando enquanto a condição for falsa.</p>
+<h3 id="eventos">Eventos<a class="anchor" href="#eventos" aria-label="Link para esta seção">#</a></h3>
+<pre><code class="language-python">api.on(&quot;file_save&quot;, lambda path: api.show_message(f&quot;Salvo: {path.name}&quot;))
+api.on(&quot;before_save&quot;, lambda path: path.suffix != &quot;.bak&quot;)   # False cancela
+api.on_lang(&quot;python&quot;, lambda path: api.show_message(&quot;Python aberto&quot;))
+api.once(&quot;app_ready&quot;, lambda: api.show_message(&quot;Pronto&quot;))
+</code></pre>
+<p>Eventos disponíveis: <code>app_ready</code>, <code>app_exit</code>, <code>file_open</code>, <code>file_close</code>, <code>file_save</code>, <code>after_save</code>, <code>before_save</code>, <code>before_format</code>, <code>after_format</code>, <code>text_change</code>, <code>tab_change</code>, <code>cursor_move</code>, <code>lint_complete</code>, <code>theme_change</code>, <code>lang_change</code>, <code>workspace_set</code>, <code>workspace_close</code>, <code>git_commit</code>. O argumento de cada um está na tabela de eventos de <a href="plugins.html">Plugins</a>. O handler declara só os argumentos que quer receber.</p>
+<h3 id="interface">Interface<a class="anchor" href="#interface" aria-label="Link para esta seção">#</a></h3>
+<pre><code class="language-python">api.add_menu_item(&quot;Plugins&quot;, &quot;Meu comando&quot;, lambda: api.run_command(&quot;meu.ola&quot;))
+api.add_context_menu_item(&quot;editor&quot;, &quot;Minha ação&quot;, lambda: None)
+api.add_status_item(&quot;hora&quot;, lambda: time.strftime(&quot;%H:%M&quot;), side=&quot;right&quot;)
+api.add_sidebar_panel(&quot;meu_painel&quot;, &quot;🔧&quot;, lambda parent: MeuWidget(parent), &quot;Meu painel&quot;)
+api.add_settings_section(&quot;Pessoal&quot;, [...])
+</code></pre>
+<h3 id="editor-e-arquivos">Editor e arquivos<a class="anchor" href="#editor-e-arquivos" aria-label="Link para esta seção">#</a></h3>
+<pre><code class="language-python">api.get_text(); api.set_text(&quot;...&quot;); api.get_selection(); api.replace_selection(&quot;...&quot;)
+api.insert_at_cursor(&quot;texto&quot;); api.get_cursor_position(); api.set_cursor_position(10, 0)
+api.get_active_file(); api.get_active_lang(); api.open_file(&quot;caminho&quot;); api.save_file()
+api.get_workspace_folder(); api.get_workspace_files(&quot;**/*.py&quot;)
+</code></pre>
+<h3 id="aparência-linguagens-e-formatação">Aparência, linguagens e formatação<a class="anchor" href="#aparência-linguagens-e-formatação" aria-label="Link para esta seção">#</a></h3>
+<pre><code class="language-python">api.register_theme(&quot;meu_tema&quot;, Theme(...))
+api.register_language(&quot;minha&quot;, patterns=[...], keywords=[...], extensions=[&quot;.mn&quot;], comment=&quot;#&quot;)
+api.register_formatter(&quot;minha&quot;, lambda texto: texto.strip() + &quot;\n&quot;)
+api.add_highlight(10, 0, 10, 20, bg=&quot;#ffee99&quot;)
+</code></pre>
+<h3 id="configuração-e-armazenamento">Configuração e armazenamento<a class="anchor" href="#configuração-e-armazenamento" aria-label="Link para esta seção">#</a></h3>
+<pre><code class="language-python">api.get_config(&quot;tab_size&quot;, 4)
+api.set_config(&quot;tab_size&quot;, 2)
+api.watch_config(&quot;theme&quot;, lambda novo: None)
+api.get_storage().set(&quot;contador&quot;, 1)       # ~/.codis/plugin_data/startup.json
+</code></pre>
+<p>Chaves que guardam credenciais (<code>*token*</code>, <code>*api_key*</code>...) e as que controlam a segurança de plugins (<code>plugin_*</code>, <code>updater_url</code>) não podem ser lidas nem alteradas pelo script.</p>
+<h3 id="diálogos-tempo-e-área-de-transferência">Diálogos, tempo e área de transferência<a class="anchor" href="#diálogos-tempo-e-área-de-transferência" aria-label="Link para esta seção">#</a></h3>
+<pre><code class="language-python">api.show_info(&quot;Título&quot;, &quot;Texto&quot;); api.ask_input(&quot;Título&quot;, &quot;Pergunta:&quot;)
+api.set_timeout(500, funcao); api.set_interval(1000, funcao); api.debounce(300, funcao)
+api.read_clipboard(); api.write_clipboard(&quot;texto&quot;)
+</code></pre>
+<p>Para adiar trabalho pesado sem atrasar a abertura, use <code>api.set_timeout(0, funcao)</code>: ela roda logo depois que a interface terminar de carregar.</p>
+<h2 id="comandos-de-apoio">Comandos de apoio<a class="anchor" href="#comandos-de-apoio" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Comando</th>
+<th>Para que serve</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><em>Plugins: Abrir script de inicialização</em></td>
+<td>Cria (a partir do modelo) e abre o <code>startup.py</code></td>
+</tr>
+<tr>
+<td><em>Plugins: Recarregar script de inicialização</em></td>
+<td>Executa o script de novo e mostra erros numa janela</td>
+</tr>
+<tr>
+<td><em>Plugins: Descrever comando…</em></td>
+<td>Mostra origem, atalhos e documentação de um comando</td>
+</tr>
+<tr>
+<td><em>Plugins: Avaliar expressão…</em></td>
+<td>Avalia uma expressão Python com <code>api</code> no escopo (indisponível em workspace restrito)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="configuração">Configuração<a class="anchor" href="#configuração" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Chave</th>
+<th>Padrão</th>
+<th>Efeito</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plugin_reload_on_save</code></td>
+<td><code>true</code></td>
+<td>Recarrega o <code>startup.py</code> (ou o plugin) ao salvá-lo no Codis. Com <code>false</code>, só o comando de recarga atualiza</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cuidados">Cuidados<a class="anchor" href="#cuidados" aria-label="Link para esta seção">#</a></h2>
+<ul>
+<li>O script roda dentro do processo do Codis, com as permissões dele e sem a verificação de segurança aplicada a plugins. Escreva ali apenas o que você entende.</li>
+<li>Mantenha-o curto e rápido. Trabalho demorado vai para um <a href="plugins.html">plugin</a> ou para uma thread própria.</li>
+<li>Se o script quebrar a abertura, renomeie ou apague <code>~/.codis/startup.py</code>: o Codis volta a abrir normalmente.</li>
+</ul>
+
+    </article>
+    <footer class="pager">
+      <nav class="pn" aria-label="Páginas vizinhas">
+        <a class="prev" href="plugins.html"><small>Anterior</small>Plugins</a>
+        <a class="next" href="extensoes-compat.html"><small>Próxima</small>Extensões de outros editores</a>
+      </nav>
+      <p class="edit"><a href="https://github.com/KillovSky/Codis/blob/main/wiki/script-de-inicializacao.md" target="_blank" rel="noopener">Editar esta página no GitHub</a> (<code>wiki/script-de-inicializacao.md</code>)</p>
+    </footer>
+  </main>
+  <aside class="toc" aria-label="Nesta página">
+    <p class="toc-t">Nesta página</p>
+    <ul><li class="l2"><a href="#como-abrir-e-editar">Como abrir e editar</a></li><li class="l2"><a href="#quando-ele-roda">Quando ele roda</a></li><li class="l2"><a href="#erros">Erros</a></li><li class="l2"><a href="#opções-que-podem-ser-alteradas">Opções que podem ser alteradas</a></li><li class="l3"><a href="#comandos-e-atalhos">Comandos e atalhos</a></li><li class="l3"><a href="#eventos">Eventos</a></li><li class="l3"><a href="#interface">Interface</a></li><li class="l3"><a href="#editor-e-arquivos">Editor e arquivos</a></li><li class="l3"><a href="#aparência-linguagens-e-formatação">Aparência, linguagens e formatação</a></li><li class="l3"><a href="#configuração-e-armazenamento">Configuração e armazenamento</a></li><li class="l3"><a href="#diálogos-tempo-e-área-de-transferência">Diálogos, tempo e área de transferência</a></li><li class="l2"><a href="#comandos-de-apoio">Comandos de apoio</a></li><li class="l2"><a href="#configuração">Configuração</a></li><li class="l2"><a href="#cuidados">Cuidados</a></li></ul>
+  </aside>
+</div>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<script src="docs.js" defer></script>
+</body>
+</html>

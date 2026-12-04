@@ -15,8 +15,10 @@ import tkinter.font as tkfont
 from collections.abc import Callable
 from typing import Any
 
+from src.theme.colors import mix
+
 from .keys import encode_key, encode_mouse, encode_paste
-from .palette import ANSI_16, blend, resolve_attr
+from .palette import ANSI_16, resolve_attr
 from .session import TerminalSession
 from .vt import Run, VTScreen
 
@@ -255,7 +257,7 @@ class TerminalView(tk.Text):
             self.tag_configure("cursor", background=self._cursor_color, foreground=bg)
         else:
             self.tag_configure(
-                "cursor", background=blend(self._cursor_color, bg, 0.45), foreground=self._tagger.default_fg
+                "cursor", background=mix(bg, self._cursor_color, 0.45), foreground=self._tagger.default_fg
             )
 
     def set_font_size(self, size: int) -> None:

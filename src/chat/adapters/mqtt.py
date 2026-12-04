@@ -73,13 +73,11 @@ class MQTTAdapter(Adapter):
         last_tx = time.monotonic()
         try:
             while not self._stop.is_set():
-                try:
+                with contextlib.suppress(TimeoutError):
                     chunk = raw.recv(8192)
                     if not chunk:
                         raise ConnectionError("broker fechou a conexão")
                     buf += chunk
-                except TimeoutError:
-                    pass
                 buf, acked = self._parse(buf, acked)
                 if acked and time.monotonic() - last_tx >= KEEPALIVE_S / 2:
                     self._write(b"\xc0\x00")
@@ -110,9 +108,8 @@ class MQTTAdapter(Adapter):
                     self.join(t)
             elif ptype == 3:
                 self._on_publish(first, body)
-            elif ptype == 9:
-                if body[2:] and body[2] == 0x80:
-                    self.ev.error("MQTT: assinatura recusada pelo broker.")
+            elif ptype == 9 and body[2:] and body[2] == 0x80:
+                self.ev.error("MQTT: assinatura recusada pelo broker.")
         return buf, acked
 
     def _on_publish(self, first: int, body: bytes) -> None:
@@ -129,12 +126,10 @@ class MQTTAdapter(Adapter):
         payload = body[pos:].decode(self.p.encoding or "utf-8", errors="replace")
         nick, text = "mqtt", payload
         if payload.startswith("{"):
-            try:
+            with contextlib.suppress(ValueError):
                 d = json.loads(payload)
                 if isinstance(d, dict) and "msg" in d:
                     nick, text = str(d.get("user") or "mqtt"), str(d["msg"])
-            except ValueError:
-                pass
         self.ev.message(topic, nick, text, "msg", None)
 
     def _close(self) -> None:

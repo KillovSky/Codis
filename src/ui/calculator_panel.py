@@ -1,7 +1,7 @@
 """Codis - Calculadora Integrada.
 
 Funcionalidades:
-  - Calculadora básica e científica com display elegante
+  - Calculadora básica e científica com histórico de expressão e resultado
   - Histórico persistente de cálculos
   - Anotações livres por cálculo
   - Conversão de unidades (comprimento, peso, temperatura)
@@ -11,6 +11,7 @@ Funcionalidades:
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import logging
 import math
@@ -208,7 +209,6 @@ class CalculatorPanel(tk.Frame):
     }
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel de calculadora científica."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -967,22 +967,16 @@ class CalculatorPanel(tk.Frame):
                            self._format_result(self._memory))
 
     def _mem_add(self) -> None:
-        try:
+        with contextlib.suppress(ValueError):
             self._memory += float(self._result_var.get())
             self._mem_update_label()
-        except ValueError:
-            pass
 
     def _mem_sub(self) -> None:
-        try:
+        with contextlib.suppress(ValueError):
             self._memory -= float(self._result_var.get())
             self._mem_update_label()
-        except ValueError:
-            pass
 
     def _mem_store(self) -> None:
-        try:
+        with contextlib.suppress(ValueError):
             self._memory = float(self._result_var.get())
             self._mem_update_label()
-        except ValueError:
-            pass

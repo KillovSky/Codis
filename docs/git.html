@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-git">🌿 Git<a class="anchor" href="#-git" aria-label="Link para esta seção">#</a></h1>
+<h1 id="git">Git<a class="anchor" href="#git" aria-label="Link para esta seção">#</a></h1>
 <p>O Codis possui integração Git nativa completa através do <code>GitPanel</code> (<code>src/ui/git_panel.py</code>). Nenhuma extensão adicional é necessária.</p>
 <hr />
 <h2 id="requisitos">Requisitos<a class="anchor" href="#requisitos" aria-label="Link para esta seção">#</a></h2>
@@ -113,15 +115,13 @@
 <p>O Codis detecta automaticamente se o workspace é um repositório Git. Se não for, o painel exibe um botão para inicializar (<code>git init</code>).</p>
 <hr />
 <h2 id="abrindo-o-painel-git">Abrindo o Painel Git<a class="anchor" href="#abrindo-o-painel-git" aria-label="Link para esta seção">#</a></h2>
-<p>Existem três formas:</p>
+<p>Existem quatro formas:</p>
 <ol>
+<li><strong>Atalho</strong> <code>Ctrl+Shift+G</code></li>
 <li><strong>Activity Bar</strong> → ícone 🌿 (Source Control)</li>
 <li><strong>Barra de Status</strong> → clique no nome da branch (ex: <code>🌿 main · 3↑</code>)</li>
-<li><strong>Menu Exibir → Git</strong></li>
+<li><strong>Menu Exibir → Barra Lateral → Git</strong></li>
 </ol>
-<blockquote>
-<p>O ícone 🌿 na Activity Bar exibe o rótulo &quot;Ctrl+Shift+G&quot;, mas esse atalho de teclado não tem keybind funcional vinculado no código atual (mesma situação de <a href="linting.html#nota-t%C3%A9cnica">Problemas</a> e <a href="remote-ssh.html">SSH Remoto</a> - o rótulo da Activity Bar nem sempre reflete um bind real). Use o menu ou clique no ícone diretamente.</p>
-</blockquote>
 <p>O painel Git existe em dois lugares:</p>
 <ul>
 <li><strong>Sidebar</strong> - painel principal de controle de versão.</li>
@@ -301,7 +301,7 @@
     <ul><li class="l2"><a href="#requisitos">Requisitos</a></li><li class="l2"><a href="#abrindo-o-painel-git">Abrindo o Painel Git</a></li><li class="l2"><a href="#seções-do-painel">Seções do Painel</a></li><li class="l3"><a href="#staged-changes-mudanças-em-stage">Staged Changes (Mudanças em Stage)</a></li><li class="l3"><a href="#changes-mudanças">Changes (Mudanças)</a></li><li class="l3"><a href="#untracked-novos-arquivos">Untracked (Novos Arquivos)</a></li><li class="l2"><a href="#operações-disponíveis">Operações Disponíveis</a></li><li class="l3"><a href="#commit">Commit</a></li><li class="l3"><a href="#stage--unstage-em-massa">Stage / Unstage em Massa</a></li><li class="l3"><a href="#push--pull--fetch">Push / Pull / Fetch</a></li><li class="l3"><a href="#stash">Stash</a></li><li class="l3"><a href="#branch">Branch</a></li><li class="l3"><a href="#git-log">Git Log</a></li><li class="l2"><a href="#diff-inline">Diff Inline</a></li><li class="l3"><a href="#diff-entre-dois-arquivos">Diff entre Dois Arquivos</a></li><li class="l3"><a href="#diff-arquivo-vs-salvo">Diff: Arquivo vs. Salvo</a></li><li class="l2"><a href="#indicadores-na-árvore-de-arquivos">Indicadores na Árvore de Arquivos</a></li><li class="l2"><a href="#badge-na-activity-bar">Badge na Activity Bar</a></li><li class="l2"><a href="#autenticação-git">Autenticação Git</a></li><li class="l3"><a href="#gerenciar-credenciais">Gerenciar Credenciais</a></li><li class="l2"><a href="#clone-de-repositório">Clone de Repositório</a></li><li class="l2"><a href="#fetch-automático">Fetch Automático</a></li><li class="l2"><a href="#dependência-comando-git">Dependência: Comando git</a></li><li class="l2"><a href="#segurança">Segurança</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

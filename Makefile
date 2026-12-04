@@ -1,11 +1,11 @@
 .DEFAULT_GOAL := help
-.PHONY: help install install-dev doctor run test test-cov lint format \
-        typecheck security clean build sync-locales docs docs-check pre-commit all-checks
+.PHONY: help install install-dev doctor run test test-cov lint check-calls format \
+        typecheck security clean build sync-locales version docs docs-check pre-commit all-checks
 
 PYTHON ?= python3
 
 help:  ## Mostra esta mensagem de ajuda
-	@echo "Codis — comandos disponíveis:"
+	@echo "Codis - comandos disponíveis:"
 	@echo ""
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ lint:  ## Roda ruff + pylint
 	$(PYTHON) -m ruff check src/ tests/
 	$(PYTHON) -m pylint src/ --rcfile=.pylintrc
 
+check-calls:  ## Procura chamadas self.metodo() para métodos que não existem
+	$(PYTHON) tools/check_self_calls.py
+
 format:  ## Formata o código com black + isort
 	$(PYTHON) -m black src/ tests/ run.py
 	$(PYTHON) -m isort src/ tests/ run.py
@@ -59,7 +62,11 @@ sync-locales:  ## Sincroniza chaves entre arquivos de tradução
 docs:  ## Regenera o site (docs/) a partir de wiki/ e dos .md da raiz
 	$(PYTHON) tools/build_site.py
 
+version:  ## Propaga APP_VERSION (src/constants.py) para CITATION.cff, marcadores dos .md e docs/index.html
+	$(PYTHON) tools/sync_version.py
+
 docs-check:  ## Confere se docs/ está atualizado e se os números dos .md batem com o código
+	$(PYTHON) tools/sync_version.py --check
 	$(PYTHON) tools/docs_facts.py --check
 	$(PYTHON) tools/build_site.py --check
 

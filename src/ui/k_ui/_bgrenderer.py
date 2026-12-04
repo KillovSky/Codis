@@ -7,6 +7,7 @@ planetas e efeitos de parallax.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import queue
@@ -41,7 +42,6 @@ class BgRenderer:
     """
 
     def __init__(self, dark: bool, cfg: dict) -> None:
-        """Inicializa o renderizador de fundo com o modo de cor e configuração de perfil."""
         self._dark = dark
         self._cfg = cfg
 
@@ -290,12 +290,10 @@ class BgRenderer:
 
             if sc > 1:
                 img = img.resize((out_w, out_h), Image.BILINEAR)
-            try:
+            with contextlib.suppress(queue.Full):
                 self._queue.put_nowait(img)
                 if sc == 1:
                     self._buf = img
-            except queue.Full:
-                pass
         except Exception as e:
             logger.debug("BgRenderer erro na renderização de fundo: %s", e)
         finally:
@@ -310,12 +308,10 @@ class BgRenderer:
         """
         if not _PIL:
             return None
-        try:
+        with contextlib.suppress(queue.Empty):
             img = self._queue.get_nowait()
             t0 = time.perf_counter()
             self._photo = ImageTk.PhotoImage(img)
             self._convert_cost = (0.6 * self._convert_cost
                                   + 0.4 * (time.perf_counter() - t0))
-        except queue.Empty:
-            pass
         return self._photo

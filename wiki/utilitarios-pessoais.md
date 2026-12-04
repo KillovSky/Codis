@@ -1,4 +1,4 @@
-# 📅 Utilitários Pessoais
+# Utilitários Pessoais
 
 O Codis embute três utilitários de produtividade pessoal que não dependem de projeto ou workspace aberto: **Calendário**, **Calculadora** e **Relógio**. Os três abrem como janelas independentes (`Toplevel`) e podem ficar abertos em paralelo ao editor.
 
@@ -6,9 +6,9 @@ Acesso: menu **Ferramentas → Calendário & Pessoal**.
 
 ---
 
-## 📅 Calendário (`src/ui/calendar_panel.py`)
+## Calendário (`src/ui/calendar_panel.py`)
 
-Atalho de menu: **Ferramentas → Calendário & Pessoal → 📅 Calendário**.
+Atalho de menu: **Ferramentas → Calendário & Pessoal → Calendário**.
 
 ### Funcionalidades
 
@@ -32,9 +32,9 @@ A persistência dos eventos é local (não há sincronização em nuvem).
 
 ---
 
-## 🔢 Calculadora (`src/ui/calculator_panel.py`)
+## Calculadora (`src/ui/calculator_panel.py`)
 
-Atalho: **Ferramentas → Calendário & Pessoal → 🔢 Calculadora** · `Ctrl+Alt+C`.
+Atalho: **Ferramentas → Calendário & Pessoal → Calculadora** · `Ctrl+Alt+C`.
 
 ### Modos disponíveis
 
@@ -46,7 +46,7 @@ Atalho: **Ferramentas → Calendário & Pessoal → 🔢 Calculadora** · `Ctrl+
 
 ### Funcionalidades
 
-- Display elegante com histórico de expressão e resultado lado a lado
+- Display com histórico de expressão e resultado lado a lado
 - Histórico persistente de cálculos (salvo em `calc_history.json` na pasta de configuração do usuário), navegável com `↑`/`↓` no campo de expressão
 - Anotações livres associadas a cada entrada do histórico
 - Campo de entrada aceita **expressões Python completas** (não apenas a sintaxe da calculadora), avaliadas em um sandbox restrito de builtins seguros (`abs`, `round`, funções de `math`, etc.) - nenhuma chamada arbitrária do Python é permitida
@@ -58,9 +58,9 @@ A calculadora **não** usa `eval()` aberto. Apenas um conjunto fixo de builtins 
 
 ---
 
-## 🕐 Relógio, Alarmes e Cronômetro (`src/ui/clock_panel.py`)
+## Relógio, Alarmes e Cronômetro (`src/ui/clock_panel.py`)
 
-Atalho: **Ferramentas → Calendário & Pessoal → 🕐 Relógio** · `Ctrl+Alt+K`.
+Atalho: **Ferramentas → Calendário & Pessoal → Relógio** · `Ctrl+Alt+K`.
 
 A janela do relógio tem três abas:
 

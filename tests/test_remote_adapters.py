@@ -232,7 +232,7 @@ def test_http_list_download_and_errors(http_server, tmp_path):
     assert ok and (tmp_path / "g.md").read_text(encoding="utf-8") == "# oi ✓\n"
     ok, msg = a.download("/nao-existe", tmp_path / "x")
     assert not ok and "404" in msg and not (tmp_path / "x").exists()
-    assert not a.listdir("/nao-existe/")[1] == ""
+    assert a.listdir("/nao-existe/")[1] != ""
     assert not a.upload(tmp_path / "g.md", "/x")[0]
 
 

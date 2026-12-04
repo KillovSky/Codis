@@ -54,7 +54,6 @@ class RegexPlayground(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         toolbar = tk.Frame(self, bg=t.panel_bg)

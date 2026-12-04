@@ -90,7 +90,6 @@ class LanguageProfile:
 
 
 def _build_lang_map() -> dict[str, LanguageProfile]:
-    """Constrói a seção 'lang map' do componente."""
     profiles = [
         LanguageProfile(
             "javascript",
@@ -208,6 +207,7 @@ def _build_lang_map() -> dict[str, LanguageProfile]:
             mapping[ext] = p
     return mapping
 
+
 _LANG_MAP: dict[str, LanguageProfile] = _build_lang_map()
 _GENERIC_PROFILE = LanguageProfile(
     "generic", (), ("//", "#", "--"), "/*", "*/", DocStyle.UNKNOWN
@@ -319,6 +319,7 @@ class _DocCache:
         while len(self._store) > self._maxsize:
             self._store.popitem(last=False)
 
+
 _cache = _DocCache()
 
 
@@ -416,13 +417,7 @@ class KDocsNotes:
         return "\n".join(p for p in parts if p)
 
     def to_dict(self) -> dict[str, Any]:
-        """
-        Serializa a anotação em um dicionário plano.
-
-        Útil para persistência, exportação ou envio via API.
-
-        Returns:
-        """
+        """Serializa a anotação em um dicionário plano (persistência e exportação)."""
         return {
             "line": self.line,
             "kind": self.kind,
@@ -687,12 +682,6 @@ class KDocsParser:
 
     @classmethod
     def _pop_single(cls, pattern: re.Pattern, text: str) -> tuple[str, str]:
-        """Executa 'pop single' e retorna o resultado.
-
-        Args:
-            pattern: Parâmetro da operação.
-            text: Dado textual a processar.
-        """
         m = pattern.search(text)
         if m:
             return pattern.sub("", text).strip(), m.group(1)
@@ -700,11 +689,6 @@ class KDocsParser:
 
     @classmethod
     def _pop_priority(cls, text: str) -> tuple[str, int]:
-        """Executa 'pop priority' e retorna o resultado.
-
-        Args:
-            text: Dado textual a processar.
-        """
         m = cls._PRIORITY_RE.search(text)
         if m:
             p = cls._PRIORITY_MAP.get(m.group(1).lower(), 0)
@@ -713,11 +697,6 @@ class KDocsParser:
 
     @classmethod
     def _pop_tags(cls, text: str) -> tuple[str, list[str]]:
-        """Executa 'pop tags' e retorna o resultado.
-
-        Args:
-            text: Dado textual a processar.
-        """
         m = cls._TAGS_RE.search(text)
         if m:
             tags = [t.strip() for t in m.group(1).split(",") if t.strip()]
@@ -726,12 +705,6 @@ class KDocsParser:
 
     @classmethod
     def _type_name(cls, kind: str, text: str) -> tuple[str, str]:
-        """Executa 'type name' e retorna o resultado.
-
-        Args:
-            kind: Parâmetro da operação.
-            text: Dado textual a processar.
-        """
         if kind != "type":
             return "", text
         m = cls._TYPE_NAME_RE.match(text)
@@ -746,12 +719,6 @@ class KDocsParser:
 
     @classmethod
     def _link_ref(cls, kind: str, text: str) -> tuple[str, int]:
-        """Executa 'link ref' e retorna o resultado.
-
-        Args:
-            kind: Parâmetro da operação.
-            text: Dado textual a processar.
-        """
         if kind not in ("link", "see") or not text:
             return "", 0
         parts = text.split("#", 1)
@@ -846,13 +813,7 @@ class KDocsParser:
 
     @classmethod
     def icon(cls, kind: str) -> str:
-        """Retorna o emoji/ícone associado ao tipo de anotação.
-
-        Args:
-
-        Returns:
-            str: Emoji correspondente, ou ``"📌"`` se o tipo for desconhecido.
-        """
+        """Retorna o ícone do tipo de anotação (``"📌"`` se o tipo for desconhecido)."""
         return cls.KIND_ICONS.get(kind, "📌")
 
     @classmethod
@@ -1104,12 +1065,6 @@ class JSDocParser:
 
     @classmethod
     def _parse_jsdoc_file(cls, _: str, lines: list[str]) -> dict[str, dict]:
-        """Executa 'parse jsdoc file' e retorna o resultado.
-
-        Args:
-            _: Parâmetro da operação.
-            lines: Parâmetro da operação.
-        """
         docs: dict[str, dict] = {}
         i = 0
         while i < len(lines):
@@ -1377,11 +1332,6 @@ class JSDocParser:
 
     @classmethod
     def _split_google_sections(cls, raw: str) -> dict[str, str]:
-        """Executa 'split google sections' e retorna o resultado.
-
-        Args:
-            raw: Parâmetro da operação.
-        """
         result: dict[str, str] = {"__desc__": ""}
         current, buf = "__desc__", []
         for line in raw.splitlines():
@@ -1455,11 +1405,6 @@ class JSDocParser:
 
     @classmethod
     def _split_numpy_sections(cls, raw: str) -> dict[str, str]:
-        """Executa 'split numpy sections' e retorna o resultado.
-
-        Args:
-            raw: Parâmetro da operação.
-        """
         result: dict[str, str] = {"__desc__": ""}
         current, buf = "__desc__", []
         lines = raw.splitlines()
@@ -1528,12 +1473,6 @@ class JSDocParser:
 
     @classmethod
     def _parse_rust_file(cls, _: str, lines: list[str]) -> dict[str, dict]:
-        """Executa 'parse rust file' e retorna o resultado.
-
-        Args:
-            _: Parâmetro da operação.
-            lines: Parâmetro da operação.
-        """
         docs: dict[str, dict] = {}
         i = 0
         while i < len(lines):
@@ -1603,12 +1542,6 @@ class JSDocParser:
 
     @classmethod
     def _parse_go_file(cls, _: str, lines: list[str]) -> dict[str, dict]:
-        """Executa 'parse go file' e retorna o resultado.
-
-        Args:
-            _: Parâmetro da operação.
-            lines: Parâmetro da operação.
-        """
         docs: dict[str, dict] = {}
         i = 0
         while i < len(lines):
@@ -1661,12 +1594,6 @@ class JSDocParser:
 
     @classmethod
     def _parse_doxygen_file(cls, _: str, lines: list[str]) -> dict[str, dict]:
-        """Executa 'parse doxygen file' e retorna o resultado.
-
-        Args:
-            _: Parâmetro da operação.
-            lines: Parâmetro da operação.
-        """
         docs: dict[str, dict] = {}
         i = 0
         while i < len(lines):
@@ -1705,11 +1632,6 @@ class JSDocParser:
 
     @classmethod
     def _parse_doxygen_block(cls, block: str) -> dict:
-        """Executa 'parse doxygen block' e retorna o resultado.
-
-        Args:
-            block: Parâmetro da operação.
-        """
         lines = block.strip().splitlines()
         cleaned: list[str] = []
         for ln in lines:
@@ -1830,12 +1752,6 @@ class JSDocParser:
 
     @classmethod
     def _parse_ruby_file(cls, _: str, lines: list[str]) -> dict[str, dict]:
-        """Executa 'parse ruby file' e retorna o resultado.
-
-        Args:
-            _: Parâmetro da operação.
-            lines: Parâmetro da operação.
-        """
         docs: dict[str, dict] = {}
         i = 0
         while i < len(lines):
@@ -1907,12 +1823,6 @@ class JSDocParser:
 
     @classmethod
     def _parse_lua_file(cls, _: str, lines: list[str]) -> dict[str, dict]:
-        """Executa 'parse lua file' e retorna o resultado.
-
-        Args:
-            _: Parâmetro da operação.
-            lines: Parâmetro da operação.
-        """
         docs: dict[str, dict] = {}
         i = 0
         while i < len(lines):
@@ -2110,13 +2020,6 @@ class JSDocParser:
     def _check_param_match(
         cls, word: str, doc: dict, func_name: str
     ) -> tuple[str, dict, str] | None:
-        """Executa 'check param match' e retorna o resultado.
-
-        Args:
-            word: Parâmetro da operação.
-            doc: Parâmetro da operação.
-            func_name: Parâmetro da operação.
-        """
         tags = doc.get("tags", {})
         for key in ("param", "arg", "argument"):
             for entry in tags.get(key, []):
@@ -2333,12 +2236,6 @@ class JSDocParser:
 
     @classmethod
     def _build_param_sections(cls, display: str, doc: dict) -> list[dict]:
-        """Constrói a seção 'param sections' do componente.
-
-        Args:
-            display: Parâmetro da operação.
-            doc: Parâmetro da operação.
-        """
         tags = doc.get("tags", {})
         entry = None
         parent = doc.get("_param_of", "")
@@ -2376,11 +2273,6 @@ class JSDocParser:
 
     @classmethod
     def _ret_type(cls, tags: dict) -> str:
-        """Executa 'ret type' e retorna o resultado.
-
-        Args:
-            tags: Parâmetro da operação.
-        """
         for key in ("returns", "return", "yields", "yield"):
             if tags.get(key):
                 return (tags[key][0].get("type") or "").strip()
@@ -2392,7 +2284,6 @@ class JSDocParser:
 
         Args:
             text: Dado textual a processar.
-            width: Parâmetro da operação.
         """
         result: list[str] = []
         for para in text.split("\n\n"):
@@ -2629,7 +2520,7 @@ class KDocsBalloon:
         """Verifica a cada 120 ms se o mouse ainda está sobre o balloon ou âncora."""
         if self._pinned or not self._win or not self._anchor:
             return
-        try:
+        with contextlib.suppress(tk.TclError, AttributeError):
             if not self._win.winfo_exists():
                 return
             mx = self._win.winfo_pointerx()
@@ -2642,8 +2533,6 @@ class KDocsBalloon:
             else:
                 self._stop_mouse_poll()
                 self._job = self._anchor.after(350, self.hide)
-        except (tk.TclError, AttributeError):
-            pass
 
     @staticmethod
     def _pointer_inside(widget: tk.Widget, mx: int, my: int) -> bool:
@@ -2702,13 +2591,6 @@ class KDocsBalloon:
     def _render_all_sections(
         self, parent: tk.Widget, sections: list[dict], colors: dict
     ) -> None:
-        """Executa a operação 'render all sections'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            sections: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         renderers = {
             "title": self._render_title,
             "type_definition": self._render_type_definition,
@@ -2733,13 +2615,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_title(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render title'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         row = tk.Frame(parent, bg=colors["bg"])
         row.pack(fill="x", pady=(0, 4))
 
@@ -2841,13 +2716,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_type_definition(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render type definition'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         frame = tk.Frame(parent, bg=colors["bg"])
         frame.pack(fill="x", pady=(0, 4))
         badge = tk.Frame(frame, bg=colors["typ"], padx=4, pady=1)
@@ -2881,13 +2749,6 @@ class KDocsBalloon:
     def _render_kdocs_title(
         self, parent: tk.Widget, section: dict, colors: dict
     ) -> None:
-        """Executa a operação 'render kdocs title'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         row = tk.Frame(parent, bg=colors["bg"])
         row.pack(fill="x", pady=(0, 6))
 
@@ -2955,14 +2816,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _priority_badge(parent: tk.Frame, text: str, color: str, colors: dict) -> None:
-        """Executa a operação 'priority badge'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            text: Dado textual a processar.
-            color: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         pb = tk.Frame(parent, bg=color, padx=4, pady=1)
         pb.pack(side="left", padx=(0, 4))
         tk.Label(
@@ -2971,13 +2824,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_badge(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render badge'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         for line in section.get("lines", []):
             f = tk.Frame(parent, bg="#3d2228", pady=2, padx=4)
             f.pack(fill="x", pady=2)
@@ -2992,13 +2838,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_desc(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render desc'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         text = "\n".join(section.get("lines", []))
         tk.Label(
             parent,
@@ -3013,13 +2852,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_remarks(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render remarks'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         text = "\n".join(section.get("lines", []))
         tk.Label(
             parent,
@@ -3036,13 +2868,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_params(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render params'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         hdr = tk.Frame(parent, bg=colors["bg"])
         hdr.pack(fill="x", pady=(0, 2))
         tk.Label(
@@ -3099,13 +2924,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_template(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render template'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         hdr = tk.Frame(parent, bg=colors["bg"])
         hdr.pack(fill="x", pady=(0, 2))
         tk.Label(
@@ -3139,13 +2957,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_returns(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render returns'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         label = _t("hc.kdocs.produz") if section.get("yields") else "Retorna"
         typ = section.get("type", "")
         desc = section.get("desc", "")
@@ -3184,13 +2995,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_throws(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render throws'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         hdr = tk.Frame(parent, bg=colors["bg"])
         hdr.pack(fill="x", pady=(0, 2))
         tk.Label(
@@ -3227,13 +3031,6 @@ class KDocsBalloon:
             ).pack(side="left")
 
     def _render_example(self, parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render example'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         hdr = tk.Frame(parent, bg=colors["bg"])
         hdr.pack(fill="x", pady=(0, 2))
         tk.Label(
@@ -3260,13 +3057,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_type(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render type'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         r = tk.Frame(parent, bg=colors["bg"])
         r.pack(fill="x", pady=(0, 2))
         tk.Label(
@@ -3288,13 +3078,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_meta(parent: tk.Widget, section: dict, colors: dict) -> None:
-        """Executa a operação 'render meta'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            section: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         for line in section.get("lines", []):
             tk.Label(
                 parent,
@@ -3349,13 +3132,6 @@ class KDocsBalloon:
 
     @staticmethod
     def _render_separator(parent: tk.Widget, _: dict, colors: dict) -> None:
-        """Executa a operação 'render separator'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            _: Parâmetro da operação.
-            colors: Dicionário de cores do tema.
-        """
         tk.Frame(parent, bg=colors["dim"], height=1).pack(fill="x", pady=4)
 
     def hide(self) -> None:
@@ -3438,12 +3214,6 @@ def kdocs_annotation_to_sections(ann: KDocsNotes) -> list[dict]:
 
 
 def _parse_kdocs_param(ann: KDocsNotes, body: str) -> list[dict] | None:
-    """Executa 'parse kdocs param' e retorna o resultado.
-
-    Args:
-        ann: Parâmetro da operação.
-        body: Parâmetro da operação.
-    """
     m = re.match(r"^\{([^}]+)\}\s*(\S+)?\s*[-–]?\s*(.*)", body)
     if m:
         return [
@@ -3475,12 +3245,6 @@ def _parse_kdocs_param(ann: KDocsNotes, body: str) -> list[dict] | None:
 
 
 def _parse_kdocs_return(ann: KDocsNotes, body: str) -> list[dict] | None:
-    """Executa 'parse kdocs return' e retorna o resultado.
-
-    Args:
-        ann: Parâmetro da operação.
-        body: Parâmetro da operação.
-    """
     m = re.match(r"^\{([^}]+)\}\s*(.*)", body)
     if m:
         return [
@@ -3506,11 +3270,6 @@ def _parse_kdocs_return(ann: KDocsNotes, body: str) -> list[dict] | None:
 
 
 def _build_kdocs_meta(ann: KDocsNotes) -> list[str]:
-    """Constrói a seção 'kdocs meta' do componente.
-
-    Args:
-        ann: Parâmetro da operação.
-    """
     meta: list[str] = []
     if ann.assignee:
         meta.append(f"Responsável: @{ann.assignee}")

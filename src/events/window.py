@@ -104,7 +104,6 @@ class SlidingWindow:
         *,
         min_events: int = 1,
     ) -> None:
-        """Inicializa a janela deslizante de eventos."""
         self._size_s = size_ms / 1000.0
         self._step_s = step_ms / 1000.0
         self._on_close = on_close
@@ -152,7 +151,6 @@ class WindowManager:
     """Gerenciador centralizado de janelas temporais nomeadas."""
 
     def __init__(self) -> None:
-        """Inicializa o gerenciador de janelas deslizantes de eventos."""
         self._windows: dict[str, TumblingWindow | SlidingWindow] = {}
         self._lock = threading.Lock()
 

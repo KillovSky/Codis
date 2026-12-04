@@ -106,7 +106,7 @@ class Adapter:
                 self._connected = False
                 self.ev.error(str(exc))
                 break
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if not self._stop.is_set():
                     logger.debug("%s caiu", type(self).__name__, exc_info=True)
                     reason = str(exc) or type(exc).__name__
@@ -141,7 +141,7 @@ class Adapter:
         self._outq.put(None)
         try:
             self._close()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("falha ao fechar", exc_info=True)
 
     def send(self, target: str, text: str) -> None:
@@ -175,7 +175,7 @@ class Adapter:
                     self._deliver_action(target, text)
                 else:
                     self._deliver(target, text)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 self.ev.error(f"Falha ao enviar para {target}: {exc}")
 
     def _deliver(self, target: str, text: str) -> None:

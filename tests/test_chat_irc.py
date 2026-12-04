@@ -140,7 +140,6 @@ def test_commands(srv):
         assert s.channels["#t"].messages[-1].kind == "err"
         s.disconnect()
         assert wait_for(lambda: not s.connected)
-        n = len(s.channels["#t"].messages)
         assert s.send("oi") is False
     finally:
         s.disconnect()

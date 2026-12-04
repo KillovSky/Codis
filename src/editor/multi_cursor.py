@@ -45,7 +45,6 @@ class MultiCursorManager:
     """
 
     def __init__(self, text: tk.Text) -> None:
-        """Inicializa o gerenciador de multi-cursor sobre o widget ``txt``."""
         self._text = text
         self._cursors: list[str] = []
         self._active = False

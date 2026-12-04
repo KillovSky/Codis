@@ -67,7 +67,7 @@ class TabBar(tk.Frame):
         parent: tk.Widget,
         tmgr: ThemeManager,
         on_select: Callable[[int], None],
-        on_close: Callable[[int], None],
+        on_close: Callable[[int], bool | None],
         on_split_right: Callable[[int], None] | None = None,
     ) -> None:
         """Cria a barra de abas nativa do editor.
@@ -296,14 +296,6 @@ class TabBar(tk.Frame):
             self._build_tab(i, tab, active, t)
 
     def _build_tab(self, i: int, tab: dict, active: bool, t: Theme) -> None:
-        """Constrói a seção 'tab' do componente.
-
-        Args:
-            i: Índice do item.
-            tab: Parâmetro da operação.
-            active: True para habilitar, False para desabilitar.
-            t: Parâmetro da operação.
-        """
         bg = t.tab_active_bg if active else t.tab_bg
         fg = t.tab_active_fg if active else t.tab_fg
         try:
@@ -485,19 +477,15 @@ class TabBar(tk.Frame):
             menu.grab_release()
 
     def _close_others(self, keep_idx: int) -> None:
-        """Executa a operação 'close others'.
-
-        Args:
-            keep_idx: Parâmetro da operação.
-        """
         for i in range(len(self._tabs) - 1, -1, -1):
-            if i != keep_idx:
-                self._on_close(i)
+            if i != keep_idx and self._on_close(i) is False:
+                break
 
     def _close_all(self) -> None:
         """Fecha todas as abas após confirmação do usuário."""
         for i in range(len(self._tabs) - 1, -1, -1):
-            self._on_close(i)
+            if self._on_close(i) is False:
+                break
 
     def _toggle_pin(self, idx: int) -> None:
         """Alterna o estado 'pinned' de uma aba."""
@@ -518,12 +506,10 @@ class TabBar(tk.Frame):
             return
         text = str(path)
         if relative:
-            try:
+            with contextlib.suppress(ValueError):
                 from pathlib import Path as _P
 
                 text = str(_P(path).relative_to(_P.cwd()))
-            except ValueError:
-                pass
         self.clipboard_clear()
         self.clipboard_append(text)
 
@@ -534,7 +520,7 @@ class TabBar(tk.Frame):
         """Abre o explorador de arquivos do SO na pasta do arquivo da aba."""
         path = self._tabs[idx].get("path")
         if path:
-            try:
+            with contextlib.suppress(OSError):
                 p = Path(path)
                 if sys.platform == "win32":
                     with subprocess.Popen(["explorer", "/select,", str(p)]):
@@ -545,28 +531,14 @@ class TabBar(tk.Frame):
                 else:
                     with subprocess.Popen(["xdg-open", str(p.parent)]):
                         pass
-            except OSError:
-                pass
 
     def _hover_preview(self, e: tk.Event, idx: int) -> None:
-        """Executa a operação 'hover preview'.
-
-        Args:
-            e: Evento Tkinter.
-            idx: Índice do item.
-        """
         if self._preview_job:
             with contextlib.suppress(tk.TclError):
                 self.after_cancel(self._preview_job)
         self._preview_job = self.after(700, lambda: self._show_preview(e, idx))
 
     def _show_preview(self, e: tk.Event, idx: int) -> None:
-        """Executa a operação 'show preview'.
-
-        Args:
-            e: Evento Tkinter.
-            idx: Índice do item.
-        """
         if idx >= len(self._tabs):
             return
         tab = self._tabs[idx]
@@ -665,11 +637,6 @@ class TabBar(tk.Frame):
         self._preview_win.geometry(f"+{wx}+{wy}")
 
     def _hide_preview(self, _e: Any = None) -> None:
-        """Executa a operação 'hide preview'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if self._preview_job:
             with contextlib.suppress(tk.TclError):
                 self.after_cancel(self._preview_job)

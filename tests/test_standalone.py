@@ -241,3 +241,19 @@ class TestDispatch:
 
         result = dispatch(["help"])
         assert result is True
+
+
+def test_split_path_line_understands_file_line_and_keeps_real_paths(tmp_path):
+    from pathlib import Path
+
+    from src.main import split_path_line
+
+    f = tmp_path / "a.py"
+    f.write_text("")
+    assert split_path_line(f"{f}:42") == (f, 42)
+    assert split_path_line(str(f)) == (f, 0)
+    assert split_path_line("sem_linha") == (Path("sem_linha"), 0)
+    assert split_path_line("x.py:abc") == (Path("x.py:abc"), 0)
+    weird = tmp_path / "a:7"
+    weird.write_text("")
+    assert split_path_line(str(weird)) == (weird, 0)

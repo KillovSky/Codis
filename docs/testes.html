@@ -4,14 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Testes · Codis</title>
-<meta name="description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 1.68" />
+<meta name="description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 1.95" />
 <meta name="author" content="KillovSky" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#080812" />
 <link rel="canonical" href="https://killovsky.github.io/Codis/testes.html" />
 <meta property="og:type" content="article" />
 <meta property="og:title" content="Testes · Codis" />
-<meta property="og:description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 1.68" />
+<meta property="og:description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 1.95" />
 <meta property="og:url" content="https://killovsky.github.io/Codis/testes.html" />
 <meta property="og:image" content="https://raw.githubusercontent.com/KillovSky/Codis/main/.github/Banner.png" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group" open><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,8 +104,8 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-testes">🧪 Testes<a class="anchor" href="#-testes" aria-label="Link para esta seção">#</a></h1>
-<p>O Codis possui uma suíte de testes automatizados projetada para rodar completamente <strong>headless</strong> (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. <strong>1.683 casos</strong> em 70 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.</p>
+<h1 id="testes">Testes<a class="anchor" href="#testes" aria-label="Link para esta seção">#</a></h1>
+<p>O Codis possui uma suíte de testes automatizados projetada para rodar completamente <strong>headless</strong> (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. <strong>1.954 casos</strong> em 81 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.</p>
 <hr />
 <h2 id="executar-os-testes">Executar os Testes<a class="anchor" href="#executar-os-testes" aria-label="Link para esta seção">#</a></h2>
 <h3 id="instalação">Instalação<a class="anchor" href="#instalação" aria-label="Link para esta seção">#</a></h3>
@@ -149,14 +151,19 @@ pytest tests/ -q
 </thead>
 <tbody>
 <tr>
-<td><code>test_syntax_patterns.py</code></td>
-<td><code>src.syntax.patterns</code></td>
-<td style="text-align:right">92</td>
+<td><code>test_launcher.py</code></td>
+<td><code>src.ui.launcher</code>, <code>src.standalone</code>, <code>src.pyexec</code></td>
+<td style="text-align:right">94</td>
 </tr>
 <tr>
 <td><code>test_updater.py</code></td>
 <td><code>src.updater</code>, <code>src.updater.backup</code>, <code>src.updater.result</code></td>
-<td style="text-align:right">87</td>
+<td style="text-align:right">94</td>
+</tr>
+<tr>
+<td><code>test_syntax_patterns.py</code></td>
+<td><code>src.syntax.patterns</code></td>
+<td style="text-align:right">92</td>
 </tr>
 <tr>
 <td><code>test_text_transforms.py</code></td>
@@ -172,6 +179,11 @@ pytest tests/ -q
 <td><code>test_events_bus.py</code></td>
 <td><code>src.events</code>, <code>src.events.bus</code>, <code>src.events.kinds</code></td>
 <td style="text-align:right">54</td>
+</tr>
+<tr>
+<td><code>test_updater_integrity.py</code></td>
+<td><code>src.updater.integrity</code>, <code>src.updater.assets</code>, <code>src.updater.manager</code></td>
+<td style="text-align:right">52</td>
 </tr>
 <tr>
 <td><code>test_snippets.py</code></td>
@@ -194,14 +206,14 @@ pytest tests/ -q
 <td style="text-align:right">46</td>
 </tr>
 <tr>
-<td><code>test_suggest.py</code></td>
-<td><code>src.editor</code></td>
+<td><code>test_plugins.py</code></td>
+<td><code>src.constants</code>, <code>src.plugins.api</code></td>
 <td style="text-align:right">46</td>
 </tr>
 <tr>
-<td><code>test_plugins.py</code></td>
-<td><code>src.constants</code>, <code>src.plugins.api</code></td>
-<td style="text-align:right">45</td>
+<td><code>test_suggest.py</code></td>
+<td><code>src.editor</code></td>
+<td style="text-align:right">46</td>
 </tr>
 <tr>
 <td><code>test_theme_utils.py</code></td>
@@ -217,6 +229,16 @@ pytest tests/ -q
 <td><code>test_remote_adapters.py</code></td>
 <td><code>src.ui</code></td>
 <td style="text-align:right">40</td>
+</tr>
+<tr>
+<td><code>test_venv_runtime.py</code></td>
+<td><code>src.pyexec</code>, <code>src.venv_runtime</code>, <code>src.lsp</code>, <code>src.ui</code></td>
+<td style="text-align:right">40</td>
+</tr>
+<tr>
+<td><code>test_fs_ops.py</code></td>
+<td><code>src</code></td>
+<td style="text-align:right">39</td>
 </tr>
 <tr>
 <td><code>test_ia_providers.py</code></td>
@@ -241,7 +263,42 @@ pytest tests/ -q
 <tr>
 <td><code>test_standalone.py</code></td>
 <td><code>src.standalone</code></td>
-<td style="text-align:right">35</td>
+<td style="text-align:right">36</td>
+</tr>
+<tr>
+<td><code>test_system_profile.py</code></td>
+<td><code>src</code>, <code>src.ui</code></td>
+<td style="text-align:right">36</td>
+</tr>
+<tr>
+<td><code>test_large_file.py</code></td>
+<td><code>src.editor.large_file</code> (índice esparso, edições, salvamento por cópia do mmap; com e sem NumPy)</td>
+<td style="text-align:right">67</td>
+</tr>
+<tr>
+<td><code>test_extcompat_market.py</code></td>
+<td><code>src.extcompat.market</code>, <code>src.extcompat.net</code> (servidor HTTP local)</td>
+<td style="text-align:right">19</td>
+</tr>
+<tr>
+<td><code>test_extcompat_more_formats.py</code></td>
+<td><code>src.extcompat</code> (Notepad++, Geany, Kate, GtkSourceView, Helix, Base16, micro, nano, heurístico)</td>
+<td style="text-align:right">19</td>
+</tr>
+<tr>
+<td><code>test_extcompat_code.py</code></td>
+<td><code>src.extcompat.code</code> (hosts Node e Python, consentimento, limites, permissões por extensão)</td>
+<td style="text-align:right">50</td>
+</tr>
+<tr>
+<td><code>test_extcompat_formats.py</code></td>
+<td><code>src.extcompat</code> (Sublime, JetBrains, Eclipse, Emacs, Pulsar, Brackets, IDLE, Thonny)</td>
+<td style="text-align:right">40</td>
+</tr>
+<tr>
+<td><code>test_extcompat.py</code></td>
+<td><code>src.constants</code>, <code>src.editor.snippets</code>, <code>src.extcompat</code></td>
+<td style="text-align:right">31</td>
 </tr>
 <tr>
 <td><code>test_kui_world.py</code></td>
@@ -256,6 +313,11 @@ pytest tests/ -q
 <tr>
 <td><code>test_kui_engine.py</code></td>
 <td><code>src.ui.k_ui._colors</code>, <code>src.ui.k_ui._perf</code>, <code>src.ui.k_ui._engine</code></td>
+<td style="text-align:right">28</td>
+</tr>
+<tr>
+<td><code>test_plugin_runtime.py</code></td>
+<td><code>src.plugins</code>, <code>src.plugins.api</code>, <code>src.plugins.loader</code></td>
 <td style="text-align:right">28</td>
 </tr>
 <tr>
@@ -274,6 +336,11 @@ pytest tests/ -q
 <td style="text-align:right">26</td>
 </tr>
 <tr>
+<td><code>test_terminal_internal.py</code></td>
+<td><code>src.terminal</code>, <code>src.terminal.internal</code>, <code>src.terminal.session</code></td>
+<td style="text-align:right">26</td>
+</tr>
+<tr>
 <td><code>test_theme_preview_panel.py</code></td>
 <td><code>src.theme.base</code></td>
 <td style="text-align:right">25</td>
@@ -289,13 +356,33 @@ pytest tests/ -q
 <td style="text-align:right">23</td>
 </tr>
 <tr>
+<td><code>test_launcher_actions.py</code></td>
+<td><code>src</code>, <code>src.plugins</code></td>
+<td style="text-align:right">23</td>
+</tr>
+<tr>
 <td><code>test_calculator_safe_eval.py</code></td>
 <td><code>src.ui.calculator_panel</code></td>
 <td style="text-align:right">22</td>
 </tr>
 <tr>
+<td><code>test_dep_catalog.py</code></td>
+<td><code>src</code></td>
+<td style="text-align:right">22</td>
+</tr>
+<tr>
 <td><code>test_diff_engine.py</code></td>
 <td><code>src.diff.engine</code></td>
+<td style="text-align:right">22</td>
+</tr>
+<tr>
+<td><code>test_lsp_position_requests.py</code></td>
+<td><code>src.lsp.client</code></td>
+<td style="text-align:right">22</td>
+</tr>
+<tr>
+<td><code>test_plugin_store_fixes.py</code></td>
+<td><code>src.plugins.loader</code>, <code>src.plugins.store</code>, <code>src.plugins.api</code></td>
 <td style="text-align:right">22</td>
 </tr>
 <tr>
@@ -314,6 +401,16 @@ pytest tests/ -q
 <td style="text-align:right">19</td>
 </tr>
 <tr>
+<td><code>test_recovery.py</code></td>
+<td><code>src</code></td>
+<td style="text-align:right">19</td>
+</tr>
+<tr>
+<td><code>test_colors.py</code></td>
+<td><code>src.theme.colors</code>, <code>src.textfmt</code></td>
+<td style="text-align:right">18</td>
+</tr>
+<tr>
 <td><code>test_ia_pair.py</code></td>
 <td><code>src.ia</code>, <code>src.ia.toolbox</code></td>
 <td style="text-align:right">18</td>
@@ -324,9 +421,19 @@ pytest tests/ -q
 <td style="text-align:right">18</td>
 </tr>
 <tr>
+<td><code>test_provider_streaming.py</code></td>
+<td><code>src.ia.providers</code></td>
+<td style="text-align:right">18</td>
+</tr>
+<tr>
 <td><code>test_wizard_options.py</code></td>
 <td><code>src.theme.base</code>, <code>src.constants</code></td>
 <td style="text-align:right">18</td>
+</tr>
+<tr>
+<td><code>test_toolbox.py</code></td>
+<td><code>src</code></td>
+<td style="text-align:right">17</td>
 </tr>
 <tr>
 <td><code>test_toolbox_security.py</code></td>
@@ -339,8 +446,18 @@ pytest tests/ -q
 <td style="text-align:right">16</td>
 </tr>
 <tr>
+<td><code>test_tab_close.py</code></td>
+<td><code>src</code></td>
+<td style="text-align:right">16</td>
+</tr>
+<tr>
 <td><code>test_collab_net.py</code></td>
 <td><code>src.collab.net</code>, <code>src.collab.ot</code>, <code>src.collab.session</code></td>
+<td style="text-align:right">15</td>
+</tr>
+<tr>
+<td><code>test_fileio.py</code></td>
+<td><code>src</code></td>
 <td style="text-align:right">15</td>
 </tr>
 <tr>
@@ -399,6 +516,16 @@ pytest tests/ -q
 <td style="text-align:right">11</td>
 </tr>
 <tr>
+<td><code>test_lsp_edits.py</code></td>
+<td><code>src.lsp</code>, <code>src.lsp.protocol</code></td>
+<td style="text-align:right">11</td>
+</tr>
+<tr>
+<td><code>test_lsp_initialize.py</code></td>
+<td><code>src.lsp</code>, <code>src.lsp.client</code></td>
+<td style="text-align:right">11</td>
+</tr>
+<tr>
 <td><code>test_terminal_panel_logic.py</code></td>
 <td><code>src.ui.terminal</code></td>
 <td style="text-align:right">11</td>
@@ -424,9 +551,19 @@ pytest tests/ -q
 <td style="text-align:right">10</td>
 </tr>
 <tr>
+<td><code>test_lsp_framing.py</code></td>
+<td><code>src.lsp.framing</code></td>
+<td style="text-align:right">10</td>
+</tr>
+<tr>
 <td><code>test_persistence_utils.py</code></td>
 <td><code>src.ui._persistence_utils</code></td>
 <td style="text-align:right">10</td>
+</tr>
+<tr>
+<td><code>test_version_sync.py</code></td>
+<td><code>tools.appversion</code>, <code>tools.sync_version</code></td>
+<td style="text-align:right">8</td>
 </tr>
 <tr>
 <td><code>test_app_embed.py</code></td>
@@ -456,6 +593,11 @@ pytest tests/ -q
 <tr>
 <td><code>test_chat_mqtt_ws.py</code></td>
 <td><code>src.chat.adapters</code>, <code>src.chat.models</code>, <code>src.chat.session</code></td>
+<td style="text-align:right">5</td>
+</tr>
+<tr>
+<td><code>test_check_self_calls.py</code></td>
+<td><code>tools.check_self_calls</code></td>
 <td style="text-align:right">5</td>
 </tr>
 <tr>
@@ -489,6 +631,11 @@ pytest tests/ -q
 <td style="text-align:right">4</td>
 </tr>
 <tr>
+<td><code>test_lint_output.py</code></td>
+<td><code>src.lint.manager</code></td>
+<td style="text-align:right">4</td>
+</tr>
+<tr>
 <td><code>test_lsp_shutdown.py</code></td>
 <td><code>src.lsp</code>, <code>src.lsp.client</code></td>
 <td style="text-align:right">4</td>
@@ -499,14 +646,19 @@ pytest tests/ -q
 <td style="text-align:right">4</td>
 </tr>
 <tr>
-<td><strong>Total (70 arquivos)</strong></td>
+<td><code>test_doctor.py</code></td>
+<td>-</td>
+<td style="text-align:right">3</td>
+</tr>
+<tr>
+<td><strong>Total (100 arquivos)</strong></td>
 <td></td>
-<td style="text-align:right"><strong>1.683</strong></td>
+<td style="text-align:right"><strong>2.466</strong></td>
 </tr>
 </tbody>
 </table></div>
 <blockquote>
-<p>Os 191 testes de <code>tests_gui/</code> (18 arquivos) exigem display real e <strong>não</strong> entram no total acima. <code>test_chat_mqtt_ws.py</code> e <code>test_chat_ws_adapters.py</code> (11 casos) só rodam com <code>websockets</code> instalado; sem ele, o pytest coleta 1.672 casos.</p>
+<p>Os 328 testes de <code>tests_gui/</code> (33 arquivos) exigem display real e <strong>não</strong> entram no total acima. <code>test_chat_mqtt_ws.py</code> e <code>test_chat_ws_adapters.py</code> (11 casos) só rodam com <code>websockets</code> instalado; sem ele, o pytest coleta 2.355 casos.</p>
 </blockquote>
 <hr />
 <h2 id="cobertura-por-subsistema">Cobertura por Subsistema<a class="anchor" href="#cobertura-por-subsistema" aria-label="Link para esta seção">#</a></h2>
@@ -693,6 +845,11 @@ pytest tests/ -q
 <li><code>tests/test_remote_adapters.py</code> - parsers puros (ls, LIST Unix/IIS, índices Apache/nginx, URLs) e protocolos contra <strong>servidores reais</strong> levantados em threads: <code>http.server</code>, <code>pyftpdlib</code> (FTP) e <code>wsgidav</code>+<code>cheroot</code> (WebDAV). São pulados se as bibliotecas não estiverem instaladas (<code>pip install pyftpdlib wsgidav cheroot</code>).</li>
 <li>SSH real é opcional: com um <code>sshd</code> local de teste, exporte <code>CODIS_TEST_SSH=&quot;127.0.0.1:2222:usuario:senha&quot;</code> (a pasta <code>~/proj</code> do usuário precisa ter <code>a.txt</code>, <code>2024</code> e <code>dir with space/</code>) antes de rodar o pytest.</li>
 <li><code>tests_gui/test_remote_browser_panel.py</code> - painel com servidor em memória (respostas fora de ordem, conflito, falha de upload, sync ao salvar) e um teste ponta a ponta com FTP real.</li>
+<li><code>tests_gui/test_update_dialog.py</code> - diálogo de atualização: botões sempre visíveis (inclusive no tamanho mínimo), tema ttk intacto, modos por tipo de instalação e fluxo de reinício.</li>
+<li><code>tests_gui/test_editor_giant.py</code> - modo arquivo gigante no editor real: ir para linha, barra de rolagem sobre o arquivo todo, inserir e apagar linhas sem corromper o arquivo e linha enorme que só é truncada na tela.</li>
+<li><code>tests_gui/test_launcher_panel.py</code> - tela inicial: grade, busca, clique, menu de contexto, rolagem, relayout e temas claro/escuro.</li>
+<li><code>tests_gui/test_plugin_panel.py</code> - painel de plugins com plugins instalados (regressão do <code>AttributeError</code> ao abrir) e <code>after_alive</code>.</li>
+<li><code>tests_gui/test_git_panel_status.py</code> - stash no painel Git com repositório real.</li>
 <li><code>tests_gui/test_ui_scale.py</code> - escala da interface (sem acúmulo, widgets novos, barras fixas, Treeview).</li>
 </ul>
 
@@ -710,7 +867,7 @@ pytest tests/ -q
     <ul><li class="l2"><a href="#executar-os-testes">Executar os Testes</a></li><li class="l3"><a href="#instalação">Instalação</a></li><li class="l3"><a href="#comandos">Comandos</a></li><li class="l2"><a href="#inventário-por-arquivo">Inventário por Arquivo</a></li><li class="l2"><a href="#cobertura-por-subsistema">Cobertura por Subsistema</a></li><li class="l2"><a href="#como-a-suíte-funciona">Como a Suíte Funciona</a></li><li class="l3"><a href="#headless-sem-display-gráfico">Headless sem display gráfico</a></li><li class="l3"><a href="#isolamento-de-configuração">Isolamento de configuração</a></li><li class="l3"><a href="#sem-dependências-de-rede">Sem dependências de rede</a></li><li class="l2"><a href="#fixtures-disponíveis">Fixtures Disponíveis</a></li><li class="l2"><a href="#convenções-de-código-de-teste">Convenções de Código de Teste</a></li><li class="l2"><a href="#adicionar-novos-testes">Adicionar Novos Testes</a></li><li class="l2"><a href="#áreas-sem-cobertura-atual">Áreas Sem Cobertura Atual</a></li><li class="l2"><a href="#cicd">CI/CD</a></li><li class="l2"><a href="#testes-do-navegador-remoto-e-da-escala-da-interface">Testes do Navegador Remoto e da escala da interface</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

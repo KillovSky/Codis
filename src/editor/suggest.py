@@ -311,7 +311,7 @@ def _loaded_stdlib_names(module: str, lang: str) -> list[str]:
         return []
     try:
         return [n for n in dir(mod) if not n.startswith("_")]
-    except Exception:  # noqa: BLE001
+    except Exception:
         return []
 
 

@@ -1,4 +1,4 @@
-# 🖥️ Desenvolvimento Remoto via SSH
+# Desenvolvimento Remoto via SSH
 
 O Codis suporta edição de arquivos em servidores remotos diretamente pela interface do editor, sem precisar instalar nada no servidor além do SSH padrão.
 
@@ -16,7 +16,7 @@ Nenhuma instalação no servidor é necessária.
 
 ## Configurando um Perfil SSH
 
-Acesse **Ferramentas → Remoto & Colaboração → SSH Remoto…**, pelo atalho `Ctrl+Shift+H`, ou pelo ícone 🖧 na barra de atividades (visível quando a chave de configuração **`ssh_enabled`** estiver definida como `true` - não existe por padrão em `config.json`, sendo necessário adicioná-la manualmente ou usar o menu/atalho).
+Acesse **Ferramentas → Remoto & Colaboração → SSH Remoto…**, pelo atalho `Ctrl+Shift+H`, ou pelo ícone na barra de atividades (visível quando a chave de configuração **`ssh_enabled`** estiver definida como `true` - não existe por padrão em `config.json`, sendo necessário adicioná-la manualmente ou usar o menu/atalho).
 
 Clique em **+ Novo Perfil** e preencha:
 
@@ -154,7 +154,7 @@ Acesse em **Configurações → SSH Remoto** (ou `Ctrl+,` → categoria SSH Remo
 | `ssh_open_in_editor` | `True` | Baixa e abre arquivo remoto no editor |
 | `ssh_enabled` | `False` | Exibe ícone SSH na barra de atividades |
 
-> As configurações `debug_dap_enabled`/`debug_dap_port` pertencem à categoria **Avançado** (depuração local, sem SSH) - veja [Debug](debug.md) e [Configurações → Avançado](configuracoes.md#-avançado). O túnel de debug SSH descrito acima usa portas informadas diretamente no diálogo, não essas chaves.
+> As configurações `debug_dap_enabled`/`debug_dap_port` pertencem à categoria **Avançado** (depuração local, sem SSH) - veja [Debug](debug.md) e [Configurações → Avançado](configuracoes.md#avançado). O túnel de debug SSH descrito acima usa portas informadas diretamente no diálogo, não essas chaves.
 
 ---
 

@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Extensões de outros editores · Codis</title>
+<meta name="description" content="O Codis importa o que extensões de outros editores declaram: temas de cores, snippets, linguagens e gramáticas. Cada editor tem seu formato, e todos são traduzidos para o mesmo modelo interno (Extensi" />
+<meta name="author" content="KillovSky" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#080812" />
+<link rel="canonical" href="https://killovsky.github.io/Codis/extensoes-compat.html" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="Extensões de outros editores · Codis" />
+<meta property="og:description" content="O Codis importa o que extensões de outros editores declaram: temas de cores, snippets, linguagens e gramáticas. Cada editor tem seu formato, e todos são traduzidos para o mesmo modelo interno (Extensi" />
+<meta property="og:url" content="https://killovsky.github.io/Codis/extensoes-compat.html" />
+<meta property="og:image" content="https://raw.githubusercontent.com/KillovSky/Codis/main/.github/Banner.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="stylesheet" href="shared.css" />
+<link rel="stylesheet" href="docs.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='28'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
+</head>
+<body class="docs">
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<nav class="topbar" aria-label="Principal">
+  <div class="nav-inner">
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
+    <div class="nav-links">
+      <a href="index.html#features">Recursos</a>
+      <a href="documentacao.html">Documentação</a>
+      <a href="ia.html">IA</a>
+      <a href="plugins.html">Plugins</a>
+      <a href="arquitetura.html">Arquitetura</a>
+      <a href="primeiros-passos.html">Instalar</a>
+      <a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener" class="nav-cta">GitHub ↗</a>
+    </div>
+  </div>
+</nav>
+<div class="shell">
+  <aside class="rail" id="rail">
+    <div class="search" role="search">
+      <label class="sr" for="q">Buscar na documentação</label>
+      <input id="q" type="search" placeholder="Buscar na documentação ( / )" autocomplete="off" />
+      <ul id="results" class="results" hidden></ul>
+    </div>
+    <nav class="side" aria-label="Documentação">
+<a class="side-home" href="documentacao.html">Índice da documentação</a>
+<details class="side-group"><summary>Começando</summary><ul>
+<li><a href="primeiros-passos.html">Primeiros Passos</a></li>
+<li><a href="interface.html">Interface</a></li>
+<li><a href="previews.html">Previews</a></li>
+<li><a href="atalhos.html">Atalhos</a></li>
+<li><a href="configuracoes.html">Configurações</a></li>
+<li><a href="temas.html">Temas</a></li>
+<li><a href="faq.html">FAQ</a></li>
+<li><a href="troubleshooting.html">Solução de Problemas</a></li>
+</ul></details>
+<details class="side-group"><summary>Editando</summary><ul>
+<li><a href="editor.html">Editor</a></li>
+<li><a href="inteligencia-editor.html">Inteligência do Editor</a></li>
+<li><a href="kdocs.html">KDocs</a></li>
+<li><a href="linting.html">Linting &amp; LSP</a></li>
+<li><a href="debug.html">Debug</a></li>
+<li><a href="git.html">Git</a></li>
+<li><a href="terminal.html">Terminal</a></li>
+<li><a href="workspace-projeto.html">Workspace &amp; Produtividade</a></li>
+<li><a href="utilitarios-dev.html">Utilitários de Desenvolvimento</a></li>
+</ul></details>
+<details class="side-group"><summary>Assistente e conectividade</summary><ul>
+<li><a href="ia.html">Assistente de IA</a></li>
+<li><a href="chat.html">Chat ao Vivo</a></li>
+<li><a href="remote-ssh.html">SSH Remoto</a></li>
+<li><a href="colaboracao.html">Colaboração em Tempo Real</a></li>
+</ul></details>
+<details class="side-group"><summary>Ferramentas e extras</summary><ul>
+<li><a href="recursos-avancados.html">Recursos Avançados</a></li>
+<li><a href="recursos-exclusivos.html">Recursos Exclusivos</a></li>
+<li><a href="kui.html">K-UI</a></li>
+<li><a href="sistema-performance.html">Sistema &amp; Performance</a></li>
+<li><a href="backups-lixeira-arquivos.html">Backups, Lixeira &amp; Arquivos</a></li>
+<li><a href="output.html">Painel de Saída</a></li>
+<li><a href="acessibilidade.html">Acessibilidade</a></li>
+<li><a href="paint.html">Editor de Imagens (Paint)</a></li>
+<li><a href="utilitarios-pessoais.html">Utilitários Pessoais</a></li>
+<li><a href="embed-e-preview.html">Incorporar Programas e Preview Web</a></li>
+<li><a href="doom.html">DOOM Embutido</a></li>
+</ul></details>
+<details class="side-group" open><summary>Para quem desenvolve</summary><ul>
+<li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html" class="is-current" aria-current="page">Extensões de outros editores</a></li>
+<li><a href="arquitetura.html">Arquitetura</a></li>
+<li><a href="builds.html">Builds &amp; CI/CD</a></li>
+<li><a href="updater.html">Atualizador</a></li>
+<li><a href="testes.html">Testes</a></li>
+</ul></details>
+<details class="side-group"><summary>Projeto</summary><ul>
+<li><a href="changelog.html">Changelog</a></li>
+<li><a href="roadmap.html">Roadmap</a></li>
+<li><a href="contributing.html">Contribuindo</a></li>
+<li><a href="security.html">Segurança</a></li>
+<li><a href="authors.html">Autores</a></li>
+</ul></details></nav>
+  </aside>
+  <main id="conteudo" class="doc" tabindex="-1">
+    <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
+    <article class="prose">
+<h1 id="extensões-de-outros-editores">Extensões de outros editores<a class="anchor" href="#extensões-de-outros-editores" aria-label="Link para esta seção">#</a></h1>
+<p>O Codis importa o que extensões de outros editores <em>declaram</em>: temas de cores, snippets, linguagens e gramáticas. Cada editor tem seu formato, e todos são traduzidos para o mesmo modelo interno (<code>Extension</code>), então um tema do Sublime, do JetBrains ou do Emacs aparece no seletor de temas como qualquer outro.</p>
+<blockquote>
+<p><strong>Por padrão, o código das extensões não é executado.</strong> A importação só lê dados. Extensões do VS Code (JavaScript) e plugins do Sublime Text (Python) podem ter o código executado em um runtime externo, mas só depois de duas confirmações expressas: veja <a href="#executar-o-c%C3%B3digo-de-extens%C3%B5es-opcional">Executar o código de extensões</a>. O código dos demais formatos (Java, Elisp, WASM, Lua, Vimscript) nunca roda e aparece na lista <strong>Não suportado</strong>. Plugins do Codis, que são Python, continuam sendo o caminho para comportamento novo: veja <a href="plugins.html">Plugins</a>.</p>
+</blockquote>
+<h2 id="o-que-funciona">O que funciona<a class="anchor" href="#o-que-funciona" aria-label="Link para esta seção">#</a></h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Origem</th>
+<th>Instala de</th>
+<th>Temas</th>
+<th>Snippets</th>
+<th>Linguagens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>VS Code</strong></td>
+<td>pasta, <code>.vsix</code></td>
+<td><code>colors</code> e <code>tokenColors</code>, com <code>include</code></td>
+<td>arquivos de snippets, <code>prefix</code> em lista, variáveis</td>
+<td>extensões de arquivo, comentários, colchetes, <strong>gramática TextMate</strong></td>
+</tr>
+<tr>
+<td><strong>Zed</strong></td>
+<td>pasta (<code>extension.toml</code>)</td>
+<td>famílias de temas</td>
+<td><code>snippets/*.json</code></td>
+<td><code>languages/*/config.toml</code> e palavras de <code>highlights.scm</code></td>
+</tr>
+<tr>
+<td><strong>Vim/Neovim</strong></td>
+<td><code>.vim</code>, <code>.lua</code>, pasta com <code>colors/</code></td>
+<td>esquemas com cores literais</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><strong>Sublime Text / TextMate</strong></td>
+<td>pasta, <code>.sublime-package</code>, <code>.zip</code>, arquivos avulsos</td>
+<td><code>.sublime-color-scheme</code> (variáveis, <code>color()</code>) e <code>.tmTheme</code></td>
+<td><code>.sublime-snippet</code>, <code>.tmSnippet</code>, <code>.sublime-completions</code></td>
+<td><code>.sublime-syntax</code>, <code>.tmLanguage</code>, comentários de <code>.tmPreferences</code></td>
+</tr>
+<tr>
+<td><strong>JetBrains</strong> (IntelliJ IDEA, PyCharm, WebStorm, CLion, Rider...)</td>
+<td><code>.jar</code>, <code>.zip</code>, pasta, <code>.icls</code>, <code>.theme.json</code></td>
+<td>esquemas <code>.icls</code> e temas <code>.theme.json</code></td>
+<td>live templates (<code>templates/*.xml</code>)</td>
+<td>tipos de arquivo do <code>plugin.xml</code>, gramáticas TextMate embutidas</td>
+</tr>
+<tr>
+<td><strong>Eclipse</strong></td>
+<td><code>.jar</code>, <code>.zip</code>, pasta, <code>.xml</code></td>
+<td>Eclipse Color Theme (<code>&lt;colorTheme&gt;</code>)</td>
+<td>templates de código (<code>&lt;templates&gt;</code>)</td>
+<td>gramáticas e tipos de conteúdo do TM4E</td>
+</tr>
+<tr>
+<td><strong>Emacs</strong></td>
+<td>pasta, <code>.tar</code>, <code>.el</code></td>
+<td>temas <code>deftheme</code> (<code>custom-theme-set-faces</code>)</td>
+<td>yasnippet (arquivos e <code>yas-define-snippets</code>)</td>
+<td>modos com <code>auto-mode-alist</code> e listas de palavras-chave</td>
+</tr>
+<tr>
+<td><strong>Pulsar / Atom</strong></td>
+<td>pasta</td>
+<td>temas de sintaxe e de interface em LESS</td>
+<td><code>snippets/*.cson</code> e <code>.json</code></td>
+<td><code>grammars/*.cson</code> e <code>.json</code>, comentários de <code>settings/</code></td>
+</tr>
+<tr>
+<td><strong>Brackets / CodeMirror</strong></td>
+<td>pasta, <code>.css</code>, <code>.less</code></td>
+<td>temas <code>.cm-s-*</code></td>
+<td>-</td>
+<td><code>defineLanguage(...)</code> lido como texto</td>
+</tr>
+<tr>
+<td><strong>IDLE</strong></td>
+<td><code>config-highlight.cfg</code></td>
+<td>temas de realce</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><strong>Thonny</strong></td>
+<td>pasta de plugin</td>
+<td><code>add_syntax_theme(...)</code> com dicionários literais</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><strong>Notepad++</strong></td>
+<td>pasta, <code>.xml</code></td>
+<td>temas (<code>&lt;WidgetStyle&gt;</code> e <code>&lt;WordsStyle&gt;</code>)</td>
+<td>-</td>
+<td>linguagens definidas pelo usuário (<code>&lt;UserLang&gt;</code>)</td>
+</tr>
+<tr>
+<td><strong>Geany</strong></td>
+<td>pasta, <code>.conf</code></td>
+<td><code>colorschemes/*.conf</code> (com cores e estilos nomeados)</td>
+<td>-</td>
+<td><code>filetypes.*</code> (extensões, comentários, palavras-chave)</td>
+</tr>
+<tr>
+<td><strong>Kate / KDE</strong></td>
+<td>pasta, <code>.theme</code>, <code>.json</code>, <code>.xml</code></td>
+<td>temas <code>.theme</code> (JSON)</td>
+<td>-</td>
+<td>sintaxes (listas de palavras e comentários)</td>
+</tr>
+<tr>
+<td><strong>GtkSourceView</strong> (gedit, Mousepad)</td>
+<td>pasta, <code>.xml</code>, <code>.lang</code></td>
+<td>esquemas de estilo</td>
+<td>-</td>
+<td><code>.lang</code> (palavras-chave e comentários)</td>
+</tr>
+<tr>
+<td><strong>Helix</strong></td>
+<td>pasta, <code>.toml</code></td>
+<td>temas com <code>[palette]</code></td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><strong>Base16 / Tinted Theming</strong></td>
+<td>pasta, <code>.yaml</code>, <code>.json</code>, <code>.toml</code></td>
+<td>os 16 <code>baseNN</code></td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><strong>micro</strong></td>
+<td>pasta, <code>.micro</code>, <code>.yaml</code></td>
+<td><code>colorschemes/*.micro</code></td>
+<td>-</td>
+<td><code>syntax/*.yaml</code></td>
+</tr>
+<tr>
+<td><strong>GNU nano</strong></td>
+<td>pasta, <code>.nanorc</code></td>
+<td>-</td>
+<td>-</td>
+<td><code>syntax</code> e <code>color</code> (o papel é deduzido do regex)</td>
+</tr>
+<tr>
+<td><strong>Qualquer outro</strong></td>
+<td>pasta, arquivo avulso</td>
+<td>leitura heurística de cores (veja abaixo)</td>
+<td>-</td>
+<td>-</td>
+</tr>
+</tbody>
+</table></div>
+<p>Pacotes de snippets como o <code>friendly-snippets</code> do Neovim funcionam, porque usam o mesmo formato do VS Code. Plugins do PyCharm e dos demais IDEs da JetBrains seguem o formato do JetBrains.</p>
+<h2 id="como-usar">Como usar<a class="anchor" href="#como-usar" aria-label="Link para esta seção">#</a></h2>
+<p>Menu <strong>Plugins → Extensões de outros editores...</strong></p>
+<ul>
+<li><strong>Instalar de arquivo...</strong>: pacotes (<code>.vsix</code>, <code>.zip</code>, <code>.jar</code>, <code>.sublime-package</code>, <code>.tar</code>) ou arquivos avulsos de tema, esquema de cores e snippets (<code>.tmTheme</code>, <code>.sublime-color-scheme</code>, <code>.icls</code>, <code>.theme.json</code>, <code>.el</code>, <code>.css</code>, <code>.vim</code>, <code>.lua</code> e outros).</li>
+<li><strong>Instalar de pasta...</strong>: a pasta de uma extensão de qualquer um dos formatos acima. O Codis reconhece o formato pelo conteúdo.</li>
+<li><strong>Buscar na internet...</strong>: pesquisa em vários catálogos de uma vez (veja a seção abaixo) e instala com duplo clique. A rede só é usada quando você pede, e o download é limitado em tamanho e restrito a esse domínio.</li>
+</ul>
+<p>Ativar, desativar e remover são feitos no mesmo diálogo. Desativar desfaz tudo o que a extensão registrou, sem reiniciar. Os temas importados aparecem em <strong>Exibir → Temas</strong> e no seletor de temas; para trocar de tema, use o seletor (botão <strong>Abrir seletor de temas</strong> no diálogo).</p>
+<p>As extensões ficam em <code>~/.codis/extensions/</code>, uma pasta por extensão. O estado ligado/desligado fica em <code>state.json</code> nessa pasta.</p>
+<h2 id="formatos-que-o-codis-não-conhece">Formatos que o Codis não conhece<a class="anchor" href="#formatos-que-o-codis-não-conhece" aria-label="Link para esta seção">#</a></h2>
+<p>Quando nenhum leitor reconhece a pasta, ou quando um leitor reconhece o formato mas não acha nada (um tema do Vim montado só por funções, por exemplo), entra a <strong>leitura heurística</strong>. Ela procura cores escritas por extenso (<code>#rrggbb</code>, <code>0xrrggbb</code>, <code>rgb()</code>, <code>&quot;rrggbb&quot;</code> entre aspas) e deduz o papel de cada uma pelo nome que está ao lado: o atributo XML, a chave, a variável ou o grupo de realce (<code>keyword</code>, <code>comment</code>, <code>background</code>, <code>fgColor</code>...). Só vira tema se achar fundo, texto e pelo menos três cores de sintaxe e se o texto tiver contraste suficiente com o fundo. É uma aproximação, e o resultado sempre vem com o aviso &quot;confira as cores&quot;. Ela não lê gramáticas nem snippets de formatos desconhecidos.</p>
+<p>Temas cujas cores só existem depois de executar código (funções do Vim script, Lua que calcula a paleta, macros do Elisp) continuam fora do alcance: o Codis não executa esse código para ler um tema.</p>
+<h2 id="como-cada-formato-é-lido">Como cada formato é lido<a class="anchor" href="#como-cada-formato-é-lido" aria-label="Link para esta seção">#</a></h2>
+<ul>
+<li><strong>Sublime:</strong> <code>var(nome)</code>, <code>color(... alpha(0.5))</code> e <code>l(+10%)</code> são resolvidos. <code>.sublime-syntax</code> passa por um leitor de YAML próprio, e regras com <code>push</code> e <code>pop</code> viram trechos delimitados. Sintaxes que estendem outras só valem pelas regras próprias.</li>
+<li><strong>JetBrains:</strong> o <code>.theme.json</code> pega as cores de interface e, se aponta um <code>editorScheme</code>, as de realce vêm do <code>.icls</code>. Variáveis de live template (<code>$VAR$</code>) viram campos numerados, e <code>$END$</code> vira o cursor final. O código Java/Kotlin do plugin não roda.</li>
+<li><strong>Emacs:</strong> o Elisp é <em>lido</em>, não avaliado. Variáveis literais de <code>let</code>, <code>defvar</code> e <code>setq</code> são resolvidas, e as condições de exibição (<code>(background dark)</code>, <code>(class color)</code>) escolhem a variante certa. Temas montados por macros ou por funções de cor (como os do <code>doom-themes</code>) não têm cor literal e são recusados com o motivo. Snippets do yasnippet com expressões Elisp perdem a expressão (ou são ignorados, quando dependem dela).</li>
+<li><strong>Pulsar/Atom:</strong> CSON e LESS são lidos por analisadores mínimos. Variáveis <code>@syntax-*</code> com <code>hsl()</code>, <code>rgb()</code>, <code>lighten()</code> e <code>darken()</code> funcionam; mixins e operações do LESS não.</li>
+<li><strong>Notepad++:</strong> as cores são <code>RRGGBB</code>. O Codis usa o léxico <code>python</code> do tema (ou <code>cpp</code>, <code>javascript</code>, <code>java</code>) para os papéis de sintaxe, e as linguagens definidas pelo usuário viram palavras-chave com os comentários da própria definição.</li>
+<li><strong>Geany:</strong> nomes de estilo apontam para outros estilos (<code>comment_line=comment</code>) e para cores nomeadas; ambos são resolvidos.</li>
+<li><strong>Kate e GtkSourceView:</strong> as sintaxes só entram como listas de palavras e comentários, não como máquinas de estado. O Kate declara entidades simples no <code>DOCTYPE</code>; o Codis as expande ele mesmo, com limite, e recusa entidades que referenciam outras.</li>
+<li><strong>Brackets:</strong> <code>LanguageManager.defineLanguage</code> é extraído como texto; o JavaScript da extensão nunca roda.</li>
+<li><strong>Thonny:</strong> o tema é lido da árvore sintática do plugin (<code>ast</code>), sem importar o arquivo.</li>
+</ul>
+<h2 id="o-que-o-codis-faz-com-cada-coisa">O que o Codis faz com cada coisa<a class="anchor" href="#o-que-o-codis-faz-com-cada-coisa" aria-label="Link para esta seção">#</a></h2>
+<ul>
+<li><strong>Temas:</strong> as cores de interface e de sintaxe são mapeadas para o <code>Theme</code> do Codis. Escopos TextMate mais específicos vencem (<code>keyword.control</code> sobre <code>keyword</code>). Cores com transparência são misturadas sobre o fundo, porque o Tk não tem alfa. Slots que o tema de origem não define são derivados do fundo e do texto, para não herdar cores de outro tema.</li>
+<li><strong>Snippets:</strong> entram no mesmo motor dos snippets do Codis, para a linguagem declarada. Um <code>prefix</code> em lista vira um snippet por prefixo.</li>
+<li><strong>Linguagens:</strong> só são registradas as que <strong>não existem</strong> no Codis; o realce nativo de Python, JavaScript e das demais é mantido. Extensões de arquivo já mapeadas não são redirecionadas.</li>
+<li><strong>Gramáticas:</strong> a gramática TextMate vira uma lista de padrões de realce. Regras <code>match</code> viram tokens; regras <code>begin</code>/<code>end</code> viram um token que cobre do início ao fim (com tamanho máximo). A conversão é de melhor esforço e o resultado é mais simples que no VS Code, que mantém estado entre linhas.</li>
+</ul>
+<h2 id="limites">Limites<a class="anchor" href="#limites" aria-label="Link para esta seção">#</a></h2>
+<ul>
+<li>Sem execução de código: extensões que só têm código são recusadas na instalação, com o motivo.</li>
+<li>Formatos novos entram registrando um leitor em <code>src/extcompat/formats/</code>; o instalador, o diálogo e a busca não precisam mudar.</li>
+<li>Realce simplificado: gramáticas que dependem de <code>end</code> com referência ao <code>begin</code>, de recursos de regex que o Python não tem, ou de padrões com risco de backtracking explosivo, têm essas regras descartadas.</li>
+<li>Temas de ícones, language servers embutidos, atalhos, menus e configurações do VS Code são ignorados e listados.</li>
+<li>Esquemas Neovim em Lua só são lidos quando as cores estão escritas por extenso (<code>nvim_set_hl(0, &quot;Normal&quot;, { fg = &quot;#...&quot; })</code>); paletas montadas por variáveis não são avaliadas.</li>
+<li>Gramáticas Tree-sitter do Zed (WASM) não são usadas; o Codis aproveita só as palavras literais de <code>highlights.scm</code>.</li>
+<li>Linguagens por nome de arquivo sem extensão (por exemplo <code>Dockerfile</code>) não são associadas.</li>
+</ul>
+<h2 id="segurança">Segurança<a class="anchor" href="#segurança" aria-label="Link para esta seção">#</a></h2>
+<p>A importação só <strong>lê dados</strong>. Ainda assim, uma extensão vem de terceiros: o Codis lê pacotes com proteção contra caminhos que escapam da pasta, links simbólicos e arquivos descompactados grandes demais, e recusa padrões de realce com risco de travar a interface. Veja <a href="security.html#modelo-de-seguran%C3%A7a-das-extens%C3%B5es-de-outros-editores">SECURITY.md</a>. XML com declaração de entidades é recusado, <code>.tar</code> aceita só arquivos e pastas comuns (links e dispositivos são descartados), e <code>.jar</code> é lido como zip, sem carregar nenhuma classe.</p>
+<h2 id="catálogos-online">Catálogos online<a class="anchor" href="#catálogos-online" aria-label="Link para esta seção">#</a></h2>
+<p>A busca consulta, em paralelo e só quando você pede, os catálogos marcados na janela. Cada um falha sozinho: o resultado mostra quantos itens vieram de cada fonte ou o motivo do erro, e nada fica preso em &quot;Buscando&quot; (há prazo total para cada busca e para cada download).</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Catálogo</th>
+<th>O que traz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Open VSX</strong></td>
+<td>extensões do VS Code</td>
+</tr>
+<tr>
+<td><strong>JetBrains Marketplace</strong></td>
+<td>plugins e temas do IntelliJ IDEA, PyCharm e demais</td>
+</tr>
+<tr>
+<td><strong>Pulsar Package Registry</strong></td>
+<td>pacotes do Pulsar e do Atom</td>
+</tr>
+<tr>
+<td><strong>MELPA</strong></td>
+<td>pacotes do Emacs (temas, modos)</td>
+</tr>
+<tr>
+<td><strong>GitHub</strong></td>
+<td>qualquer repositório: busque por texto ou cole <code>dono/repositorio</code> ou a URL do repositório; serve a Sublime, Zed, Vim, Geany, Notepad++, Kate e o resto</td>
+</tr>
+</tbody>
+</table></div>
+<p>O Marketplace da Microsoft (VS Code) não está na lista de propósito: os termos de uso dele não permitem acesso por outros produtos, e o Open VSX é o catálogo aberto equivalente.</p>
+<p>Como o Codis fala com a rede: só HTTPS (ou <code>127.0.0.1</code> em testes), só os hosts de cada catálogo (também nos redirecionamentos), limite de tamanho, prazo total, e tentativa de IPv4 antes de IPv6, para que uma rota IPv6 quebrada não trave a busca. Se o Python não consegue verificar o certificado do servidor (comum no Windows com certificados raiz desatualizados, em antivírus que inspecionam HTTPS ou atrás de proxy corporativo), o Codis tenta o pacote <code>certifi</code> (se instalado) e depois o <code>curl</code> do sistema, que usa o repositório de certificados do próprio sistema. A verificação <strong>nunca</strong> é desativada; se nada funcionar, a mensagem explica as causas prováveis.</p>
+<blockquote>
+<p>Os catálogos JetBrains, Pulsar e MELPA foram escritos a partir da documentação pública das APIs e testados contra um servidor simulado, não contra os servidores reais. Se algum deles mudar o formato de resposta, o erro aparece na janela de busca, indicando o catálogo.</p>
+</blockquote>
+<h2 id="executar-o-código-de-extensões-opcional">Executar o código de extensões (opcional)<a class="anchor" href="#executar-o-código-de-extensões-opcional" aria-label="Link para esta seção">#</a></h2>
+<p>Desligado por padrão. O Codis não embute interpretador nenhum: ele <strong>delega a execução a um runtime externo</strong> (o <code>node</code> ou o <code>python</code> do seu computador) e fala com ele por JSON em linhas. Assim dá para rodar extensões leves e simples, com limites claros. Muitas extensões não vão funcionar.</p>
+<p><strong>Se o código não inicia:</strong> o diálogo mostra o motivo real (a saída do <code>node</code> ou do <code>python</code>). Antes da primeira confirmação, o Codis testa o runtime com uma extensão vazia; se o Node falhar só com o modelo de permissões ligado (acontece em algumas versões e sistemas), o teste é refeito sem ele e a confirmação mostra, em destaque, que aquela execução será <strong>sem isolamento de arquivos</strong>.</p>
+<p><strong>Risco.</strong> Uma extensão é um programa de terceiros. Os limites abaixo reduzem acidentes, mas não são uma barreira segura contra código malicioso. Audite o código <strong>antes de baixar</strong>.</p>
+<h3 id="como-liberar">Como liberar<a class="anchor" href="#como-liberar" aria-label="Link para esta seção">#</a></h3>
+<ol>
+<li>No diálogo de extensões, <strong>Execução de código...</strong> abre o aviso geral. Para liberar é preciso marcar as três caixas (risco imenso, auditoria prévia, assunção dos riscos) e digitar <code>ASSUMO O RISCO</code>.</li>
+<li>Selecione a extensão e use <strong>Executar código...</strong>. O diálogo mostra autor, versão, runtime, arquivo de entrada, número de arquivos, o <strong>SHA-256</strong> do conteúdo e os comandos que irão para a paleta; há um botão para abrir a pasta e auditar. Marque as caixas e digite a frase pedida (<code>EXECUTAR</code> no isolamento básico; veja <em>Permissões por extensão</em>).</li>
+<li>Os comandos aparecem na paleta (<code>Ctrl+Shift+P</code>). O processo só é iniciado quando você usa um deles, e o Codis confere o SHA-256 outra vez nesse momento. Se qualquer arquivo mudou, a confirmação deixa de valer e é preciso confirmar de novo.</li>
+<li><strong>Parar código</strong> encerra o processo e tira os comandos da paleta. <strong>Ver saída</strong> mostra o que a extensão escreveu. <strong>Escolher executável...</strong> define qual <code>node</code> ou <code>python</code> usar. <strong>Permissões...</strong> reabre a confirmação para mudar o que a extensão pode fazer; mudar as permissões reinicia o processo.</li>
+</ol>
+<p>No Open VSX, com a execução ligada, o Codis lembra de auditar a extensão antes de baixá-la e mostra o link da página dela.</p>
+<h3 id="o-que-roda">O que roda<a class="anchor" href="#o-que-roda" aria-label="Link para esta seção">#</a></h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Origem</th>
+<th>Runtime</th>
+<th>O que a extensão consegue fazer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VS Code</td>
+<td>Node.js 18+ (20+ recomendado)</td>
+<td><code>commands.registerCommand</code>, <code>window.activeTextEditor</code> com <code>document</code> e <code>edit()</code>, <code>showInformationMessage</code>/<code>showInputBox</code>/<code>showQuickPick</code>, canais de saída, barra de status, <code>workspace.getConfiguration</code> (valores padrão do <code>package.json</code>), <code>Uri</code>, <code>Range</code>, <code>Position</code>, <code>Selection</code>, <code>EventEmitter</code>, <code>ExtensionContext</code> com <code>globalState</code></td>
+</tr>
+<tr>
+<td>Sublime Text</td>
+<td>Python 3.8+</td>
+<td><code>TextCommand</code>, <code>WindowCommand</code> e <code>ApplicationCommand</code>, <code>view.sel()</code>, <code>substr</code>, <code>replace</code>, <code>insert</code>, <code>erase</code>, <code>show_input_panel</code>, <code>show_quick_panel</code>, <code>status_message</code>, diálogos, <code>load_settings</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Chamadas a APIs que o Codis não reproduz (<code>languages.*</code>, <code>debug.*</code>, webviews, terminais, <code>EventListener</code> do Sublime, e assim por diante) não derrubam a extensão: o Codis registra o aviso e a chamada vira um <em>no-op</em>. Extensões que dependem delas (servidores de linguagem, depuradores, painéis) não funcionam. Zed (WASM com a API do Zed), JetBrains (JVM), Eclipse (OSGi), Emacs (Elisp), Pulsar/Atom e Brackets (APIs próprias) não têm como rodar aqui.</p>
+<h3 id="permissões-por-extensão">Permissões por extensão<a class="anchor" href="#permissões-por-extensão" aria-label="Link para esta seção">#</a></h3>
+<p>Por padrão a extensão roda no isolamento básico (limites abaixo). Quem quiser rodar uma extensão que precisa de mais, por exemplo uma que chama <code>git</code> ou um formatador instalado, concede as permissões só a ela, na confirmação:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Permissão</th>
+<th>O que libera</th>
+<th>Risco</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Processos</strong></td>
+<td>Abrir outros programas e threads (<code>child_process</code>, <code>worker_threads</code> e <code>cluster</code> no Node; <code>subprocess</code>, <code>os.system</code> e <code>multiprocessing</code> no Python)</td>
+<td>alto</td>
+</tr>
+<tr>
+<td><strong>Arquivos</strong></td>
+<td>Ler e gravar em qualquer pasta que o seu usuário alcança</td>
+<td>alto</td>
+</tr>
+<tr>
+<td><strong>Módulos nativos</strong></td>
+<td>Carregar <code>.node</code>, DLL e <code>.so</code>; <code>ctypes</code> e registro do Windows no Python</td>
+<td>alto</td>
+</tr>
+<tr>
+<td><strong>Variáveis de ambiente</strong></td>
+<td>Receber todas as variáveis do Codis, tokens inclusos (o padrão é um conjunto mínimo)</td>
+<td>médio</td>
+</tr>
+<tr>
+<td><strong>Sem isolamento</strong></td>
+<td>Tudo acima, sem o modelo de permissões do Node nem o gancho do Python</td>
+<td>crítico</td>
+</tr>
+</tbody>
+</table></div>
+<p>O diálogo explica cada uma, indica os arquivos em que o código parece usar a API correspondente (uma busca textual, que é só uma pista) e exige uma frase proporcional ao risco: <code>EXECUTAR</code> (nenhuma ou só ambiente), <code>ASSUMO O RISCO</code> (processos, arquivos ou módulos nativos) ou <code>SEM ISOLAMENTO</code>. As permissões valem para aquele conteúdo exato da extensão, como a própria confirmação. Quando uma operação é recusada, a mensagem de erro diz qual permissão a liberaria.</p>
+<p>No Node, as permissões viram flags do modelo de permissões (<code>--allow-child-process</code>, <code>--allow-worker</code>, <code>--allow-addons</code>, <code>--allow-fs-read=*</code> e <code>--allow-fs-write=*</code>). Se a versão instalada não aceita a flag, o diálogo avisa que a permissão fará o Node rodar sem esse modelo.</p>
+<h3 id="limites-aplicados-ao-processo">Limites aplicados ao processo<a class="anchor" href="#limites-aplicados-ao-processo" aria-label="Link para esta seção">#</a></h3>
+<p>Valem no isolamento básico; cada permissão acima remove o limite correspondente.</p>
+<ul>
+<li><strong>Ambiente reduzido:</strong> sem variáveis de credencial (<code>*TOKEN*</code>, <code>*KEY*</code>, <code>*SECRET*</code>...), <code>HOME</code> apontando para a pasta de dados da extensão.</li>
+<li><strong>Node:</strong> quando o Node tem o modelo de permissões (20+), leitura só na pasta da extensão e gravação só na pasta de dados; <code>child_process</code> e <code>worker_threads</code> ficam bloqueados. Sem ele, o diálogo avisa que não há isolamento de arquivos.</li>
+<li><strong>Python:</strong> modo isolado (<code>-I</code>), com um gancho de auditoria que bloqueia criação de processos, <code>ctypes</code> e leitura ou gravação fora das pastas permitidas.</li>
+<li><strong>Rede não é restringida</strong> em nenhum dos dois.</li>
+<li><strong>Tempo e volume:</strong> um comando sem sinal do processo por 120 s é encerrado (esperar uma resposta sua não conta), mensagens grandes demais ou em enxurrada derrubam o processo, e o Node roda com heap limitado.</li>
+<li><strong>Pelo Codis:</strong> só o editor ativo é visto e editado, uma edição por vez, e a extensão não toca nos outros arquivos do projeto.</li>
+</ul>
+<p>O estado (liga geral, confirmações e permissões por extensão) fica em <code>extension_code.json</code>, ao lado da pasta das extensões. Confirmações antigas, sem permissões, continuam valendo como isolamento básico.</p>
+
+    </article>
+    <footer class="pager">
+      <nav class="pn" aria-label="Páginas vizinhas">
+        <a class="prev" href="script-de-inicializacao.html"><small>Anterior</small>Script de inicialização (startup.py)</a>
+        <a class="next" href="arquitetura.html"><small>Próxima</small>Arquitetura</a>
+      </nav>
+      <p class="edit"><a href="https://github.com/KillovSky/Codis/blob/main/wiki/extensoes-compat.md" target="_blank" rel="noopener">Editar esta página no GitHub</a> (<code>wiki/extensoes-compat.md</code>)</p>
+    </footer>
+  </main>
+  <aside class="toc" aria-label="Nesta página">
+    <p class="toc-t">Nesta página</p>
+    <ul><li class="l2"><a href="#o-que-funciona">O que funciona</a></li><li class="l2"><a href="#como-usar">Como usar</a></li><li class="l2"><a href="#formatos-que-o-codis-não-conhece">Formatos que o Codis não conhece</a></li><li class="l2"><a href="#como-cada-formato-é-lido">Como cada formato é lido</a></li><li class="l2"><a href="#o-que-o-codis-faz-com-cada-coisa">O que o Codis faz com cada coisa</a></li><li class="l2"><a href="#limites">Limites</a></li><li class="l2"><a href="#segurança">Segurança</a></li><li class="l2"><a href="#catálogos-online">Catálogos online</a></li><li class="l2"><a href="#executar-o-código-de-extensões-opcional">Executar o código de extensões (opcional)</a></li><li class="l3"><a href="#como-liberar">Como liberar</a></li><li class="l3"><a href="#o-que-roda">O que roda</a></li><li class="l3"><a href="#permissões-por-extensão">Permissões por extensão</a></li><li class="l3"><a href="#limites-aplicados-ao-processo">Limites aplicados ao processo</a></li></ul>
+  </aside>
+</div>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<script src="docs.js" defer></script>
+</body>
+</html>

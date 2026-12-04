@@ -3,7 +3,8 @@
 Funcionalidades:
   - Aba Instalados: cards visuais com versão, licença, links, badge de status
   - Aba PyPI: busca com cards ricos (descrição, autor, downloads, botão instalar)
-  - Aba Ambientes: lista/cria/ativa virtual envs
+  - Aba Ambientes: lista/cria/ativa virtual envs; o ambiente ativo passa a ser
+    o ambiente em que o próprio Codis roda (ver :mod:`src.venv_runtime`)
   - Aba Outdated: lista pacotes com update disponível, atualização em massa
   - Log em tempo real com cores (ok/warn/err)
   - Instalar, atualizar, desinstalar com progresso
@@ -13,6 +14,7 @@ Funcionalidades:
 from __future__ import annotations
 
 import contextlib
+import importlib
 import json
 import logging
 import queue
@@ -22,11 +24,14 @@ import threading
 import tkinter as tk
 import urllib.error
 import urllib.request
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
-from src.constants import FONT_MONO, FONT_UI
+from src import dep_catalog as dc
+from src import proc_registry, venv_runtime
+from src.constants import APP_VERSION, FONT_MONO, FONT_UI
 from src.i18n import _t
 from src.pyexec import NoPythonError, child_env, python_cmd, python_executable
 from src.theme.utils import make_toolbar_button
@@ -86,9 +91,11 @@ def _run_pip(
             bufsize=1,
             **_make_popen_kwargs(),
         )
+        proc_registry.track(proc, "pip", "pip")
         for line in proc.stdout or []:
             out_q.put(line)
         proc.wait()
+        importlib.invalidate_caches()
         out_q.put(None)
         return proc.returncode
     except Exception as exc:
@@ -188,21 +195,55 @@ def _find_venvs(base: Path | None = None) -> list[Path]:
     return candidates[:30]
 
 
+def _resolved(path: Path) -> Path:
+    """``Path.resolve()`` tolerante a erros (raiz de venv: diretório real)."""
+    try:
+        return Path(path).resolve()
+    except (OSError, RuntimeError):
+        return Path(path)
+
+
+def _env_root_of(python: str | None) -> Path | None:
+    """Raiz do venv de um ``python`` (``bin/python`` ou ``Scripts/python.exe``).
+
+    Não segue o link simbólico do interpretador: todo venv aponta para o mesmo
+    Python base, então comparar caminhos resolvidos faria todos parecerem ativos.
+    """
+    if not python:
+        return None
+    return _resolved(Path(python).parent.parent)
+
+
 class PipManagerPanel(tk.Frame):
     """Gerenciador pip redesenhado para o Codis."""
 
-    def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel principal do gerenciador de pacotes pip."""
+    def __init__(
+        self,
+        parent: tk.Widget,
+        tmgr: Any,
+        cfg: Any,
+        on_restart: Any = None,
+    ) -> None:
+        """Inicializa o painel principal do gerenciador de pacotes pip.
+
+        Args:
+            parent: Widget pai.
+            tmgr: Gerenciador de temas.
+            cfg: Configuração do Codis.
+            on_restart: Callback que reinicia o Codis (oferecido quando o venv
+                escolhido só vale por inteiro depois de reiniciar).
+        """
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
         self._cfg = cfg
+        self._on_restart = on_restart
 
         self._packages: list[dict] = []
         self._filtered: list[dict] = []
         self._outdated: list[dict] = []
         self._busy = False
-        self._active_env: str | None = None
+        self._active_env: str | None = venv_runtime.env_python()
         self._install_var = tk.StringVar()
 
         self._build(t)
@@ -291,6 +332,8 @@ class PipManagerPanel(tk.Frame):
         tk.Frame(self, bg=t.border, height=1).pack(fill="x")
 
         nb = ttk.Notebook(self)
+        self._nb = nb
+        self._build_env_banner(t)
         nb.pack(fill="both", expand=True)
 
         self._tab_installed = tk.Frame(nb, bg=t.panel_bg)
@@ -315,6 +358,7 @@ class PipManagerPanel(tk.Frame):
         self._build_venv_tab(t)
         self._build_codis_deps_tab(t)
         self._build_log_tab(t)
+        self._update_env_banner()
 
     def _build_installed_tab(self, t: Any) -> None:
         p = self._tab_installed
@@ -577,6 +621,17 @@ class PipManagerPanel(tk.Frame):
         _tb(_t("pip.venv_browse", "📂 Procurar"), self._browse_venv)
         _tb(_t("pip.venv_scan", "↻ Escanear"), self._scan_venvs)
 
+        self._env_status_lbl = tk.Label(
+            p,
+            text="",
+            bg=t.panel_bg,
+            fg=t.fg_muted,
+            font=(FONT_MONO, 8),
+            anchor="w",
+            justify="left",
+        )
+        self._env_status_lbl.pack(fill="x", padx=10, pady=(0, 4))
+
         wrap = tk.Frame(p, bg=t.panel_bg)
         wrap.pack(fill="both", expand=True, padx=8)
 
@@ -597,379 +652,208 @@ class PipManagerPanel(tk.Frame):
         self._venvs: list[Path] = []
         self.after(300, self._scan_venvs)
 
-    _CODIS_DEPS: list[dict] = [
-        {
-            "pkg": "send2trash",
-            "min": "1.8.0",
-            "group": "🗑  Lixeira",
-            "desc": "Lixeira nativa do SO - sem ele, usa a lixeira do projeto (.codis_trash/)",
-            "check": "send2trash",
-        },
-        {
-            "pkg": "Pillow",
-            "min": "10.0.0",
-            "group": "🖼  Imagens",
-            "desc": "Renderização de imagens: paint panel, K-UI background, file tree thumbnails",
-            "check": "PIL",
-        },
-        {
-            "pkg": "markdown",
-            "min": "3.4.0",
-            "group": "📄  Preview",
-            "desc": "Preview de Markdown no painel de renderização",
-            "check": "markdown",
-        },
-        {
-            "pkg": "Pygments",
-            "min": "2.17.0",
-            "group": "📄  Preview",
-            "desc": "Highlight de sintaxe para exportação HTML",
-            "check": "pygments",
-        },
-        {
-            "pkg": "py7zr",
-            "min": "0.20.0",
-            "group": "📦  Arquivos",
-            "desc": "Suporte a arquivos .7z no visualizador de arquivos compactados",
-            "check": "py7zr",
-        },
-        {
-            "pkg": "rarfile",
-            "min": "4.0",
-            "group": "📦  Arquivos",
-            "desc": "Suporte a arquivos .rar no visualizador de arquivos compactados",
-            "check": "rarfile",
-        },
-        {
-            "pkg": "websockets",
-            "min": "12.0",
-            "group": "🌐  Rede",
-            "desc": "WebSocket para painel de colaboração em tempo real e chat",
-            "check": "websockets",
-        },
-        {
-            "pkg": "pywinpty",
-            "min": "3.0.5",
-            "group": "💻  Terminal",
-            "desc": "Terminal com PTY real no Windows (ConPTY wrapper)",
-            "check": "winpty",
-            "platform": "win32",
-        },
-        {
-            "pkg": "psutil",
-            "min": "5.9.0",
-            "group": "📊  Sistema",
-            "desc": "CPU/RAM em tempo real no Process Manager e monitor de performance",
-            "check": "psutil",
-        },
-        {
-            "pkg": "charset-normalizer",
-            "min": "3.0.0",
-            "group": "🔤  Encoding",
-            "desc": "Detecção automática de encoding de arquivos (preferência sobre chardet)",
-            "check": "charset_normalizer",
-        },
-        {
-            "pkg": "chardet",
-            "min": "5.0.0",
-            "group": "🔤  Encoding",
-            "desc": "Fallback de detecção de encoding quando charset-normalizer não está instalado",
-            "check": "chardet",
-        },
-        {
-            "pkg": "tomli",
-            "min": "2.0.0",
-            "group": "⚙  Config",
-            "desc": "Parser TOML para Python 3.10 e anterior (nativo na 3.11+)",
-            "check": "tomli",
-            "python_lt": (3, 11),
-        },
-        {
-            "pkg": "python-mpv",
-            "min": "1.0.5",
-            "group": "🎵  Mídia",
-            "desc": "Player via libmpv - requer libmpv instalado no sistema",
-            "check": "mpv",
-        },
-        {
-            "pkg": "python-vlc",
-            "min": "3.0.20123",
-            "group": "🎵  Mídia",
-            "desc": "Player via libVLC - requer VLC instalado no sistema",
-            "check": "vlc",
-        },
-    ]
+    # Aba "Codis Deps": o que o Codis, o build e o desenvolvimento pedem
+
+    def _dep_python(self) -> str | None:
+        """Interpretador onde o pip instala; ``None`` para olhar o próprio processo."""
+        if self._active_env:
+            return self._active_env
+        if getattr(sys, "frozen", False):
+            try:
+                return python_executable(None)
+            except NoPythonError:
+                return None
+        return None
 
     def _build_codis_deps_tab(self, t: Any) -> None:
-        """Constrói a aba de Dependências Opcionais do Codis."""
-        import importlib
-        import sys as _sys
-
+        """Constrói a aba de dependências do Codis (opcionais, de build e de desenvolvimento)."""
         p = self._tab_codis
+        self._dep_t = t
+        self._dep_statuses: list[dc.DepStatus] = []
+        self._dep_generation = 0
 
         hdr = tk.Frame(p, bg=t.panel_bg)
         hdr.pack(fill="x", padx=12, pady=(10, 4))
-
         tk.Label(
-            hdr,
-            text="🧩  Dependências Opcionais do Codis",
-            bg=t.panel_bg,
-            fg=t.fg,
-            font=(FONT_UI, 11, "bold"),
-            anchor="w",
+            hdr, text="Dependências do Codis", bg=t.panel_bg, fg=t.fg,
+            font=(FONT_UI, 11, "bold"), anchor="w",
         ).pack(side="left")
 
-        btn_frame = tk.Frame(hdr, bg=t.panel_bg)
-        btn_frame.pack(side="right")
+        def _button(parent: tk.Misc, text: str, command: Any, accent: bool = False) -> tk.Button:
+            return tk.Button(
+                parent, text=text, command=command, relief="flat", cursor="hand2", padx=10,
+                bg=getattr(t, "accent", t.sel_bg) if accent else t.sidebar_bg,
+                fg=getattr(t, "sel_fg", "#fff") if accent else t.fg, font=(FONT_UI, 9),
+            )
 
-        def _install_all_missing() -> None:
-            missing = [
-                d["pkg"]
-                for d in self._CODIS_DEPS
-                if not self._dep_installed(d, importlib)
-                and d.get("platform", _sys.platform) == _sys.platform
-            ]
-            if not missing:
-                self._log("\u2714  Todas as dependencias ja estao instaladas!\n")
-                return
-            self._install_packages(missing)
+        right = tk.Frame(hdr, bg=t.panel_bg)
+        right.pack(side="right")
+        _button(right, "Copiar diagnóstico", self._copy_dep_report).pack(side="left", padx=(0, 6))
+        _button(right, "Verificar de novo", self._refresh_codis_deps).pack(side="left")
 
-        tk.Button(
-            btn_frame,
-            text="⬇  Instalar todas ausentes",
-            bg=getattr(t, "accent", t.sel_bg),
-            fg=getattr(t, "sel_fg", "#fff"),
-            font=(FONT_UI, 9),
-            relief="flat",
-            cursor="hand2",
-            command=_install_all_missing,
-            padx=10,
+        sets = tk.Frame(p, bg=t.panel_bg)
+        sets.pack(fill="x", padx=12, pady=(2, 4))
+        tk.Label(
+            sets, text="Instalar conjunto:", bg=t.panel_bg, fg=t.fg_muted, font=(FONT_UI, 8)
         ).pack(side="left", padx=(0, 6))
+        _button(sets, "Recursos comuns", self._install_common_missing, accent=True).pack(side="left", padx=(0, 4))
+        for key, (title, _pkgs) in dc.PROFILES.items():
+            _button(sets, title, lambda k=key: self._install_profile(k)).pack(side="left", padx=(0, 4))
 
-        tk.Button(
-            btn_frame,
-            text="↻  Atualizar lista",
-            bg=t.sidebar_bg,
-            fg=t.fg,
-            font=(FONT_UI, 9),
-            relief="flat",
-            cursor="hand2",
-            command=lambda: self._refresh_codis_deps(p, t),
-            padx=8,
-        ).pack(side="left")
-
-        tk.Frame(p, bg=t.border, height=1).pack(fill="x", padx=12, pady=(6, 0))
-
-        tk.Label(
-            p,
-            text=(
-                "  O Codis funciona sem todas estas dependencias.\n"
-                "  Instale apenas as que precisar - cada uma habilita funcionalidades especificas."
-            ),
-            bg=t.panel_bg,
-            fg=t.fg_muted,
-            font=(FONT_UI, 8),
-            anchor="w",
-            justify="left",
-        ).pack(fill="x", padx=12, pady=(6, 4))
-
-        tk.Frame(p, bg=t.border, height=1).pack(fill="x", padx=12, pady=(0, 4))
-
-        from tkinter import ttk as _ttk
+        self._dep_summary = tk.Label(
+            p, text="Verificando...", bg=t.panel_bg, fg=t.fg_muted, font=(FONT_UI, 8),
+            anchor="w", justify="left",
+        )
+        self._dep_summary.pack(fill="x", padx=12, pady=(4, 2))
+        tk.Frame(p, bg=t.border, height=1).pack(fill="x", padx=12, pady=(2, 4))
 
         outer = tk.Frame(p, bg=t.panel_bg)
         outer.pack(fill="both", expand=True)
-
         canvas = tk.Canvas(outer, bg=t.panel_bg, highlightthickness=0)
-        vsb = _ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        vsb = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
         canvas.config(yscrollcommand=vsb.set)
         vsb.pack(side="right", fill="y")
         canvas.pack(side="left", fill="both", expand=True)
-
         inner = tk.Frame(canvas, bg=t.panel_bg)
         canvas_win = canvas.create_window((0, 0), window=inner, anchor="nw")
-
         debounce_canvas(canvas, canvas_win, ms=40, extra_widget=inner)
-        canvas.bind(
-            "<MouseWheel>",
-            lambda e: canvas.yview_scroll(-1 * (e.delta // 120), "units"),
-        )
+        canvas.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-1 * (e.delta // 120), "units"))
         canvas.bind("<Button-4>", lambda _: canvas.yview_scroll(-3, "units"))
         canvas.bind("<Button-5>", lambda _: canvas.yview_scroll(3, "units"))
-
         self._dep_inner = inner
         self._dep_canvas = canvas
-        self._dep_t = t
-        self._dep_importlib = importlib
 
-        self._refresh_codis_deps(p, t)
+        self.after(150, self._refresh_codis_deps)
 
-    def _dep_installed(self, dep: dict, importlib) -> bool:
-        """Verifica se uma dependência está disponível no Python atual."""
-        import sys as _sys
+    def _refresh_codis_deps(self, *_: Any) -> None:
+        """Verifica as dependências em segundo plano e redesenha a lista quando terminar."""
+        self._dep_generation += 1
+        generation = self._dep_generation
+        self._dep_summary.config(text="Verificando...")
+        results: queue.Queue[list[dc.DepStatus]] = queue.Queue()
+        python = self._dep_python()
 
-        plat = dep.get("platform")
-        if plat and _sys.platform != plat:
-            return True
-        python_lt = dep.get("python_lt")
-        if python_lt and _sys.version_info >= python_lt:
-            return True
-        try:
-            importlib.import_module(dep["check"])
-            return True
-        except ImportError:
-            return False
+        def _work() -> None:
+            try:
+                results.put(dc.check_all(python=python))
+            except Exception:
+                results.put([])  # a lista aparece mesmo que o registro do erro demore
+                logger.exception("Falha ao verificar as dependências")
 
-    def _refresh_codis_deps(self, _p, t) -> None:
-        """Reconstrói os cards de dependências com status atual."""
-        import sys as _sys
+        def _poll() -> None:
+            if generation != self._dep_generation or not self.winfo_exists():
+                return
+            try:
+                statuses = results.get_nowait()
+            except queue.Empty:
+                self.after(80, _poll)
+                return
+            self._dep_statuses = statuses
+            self._render_codis_deps()
 
-        importlib = self._dep_importlib
+        threading.Thread(target=_work, daemon=True, name="codis-dep-check").start()
+        self.after(80, _poll)
+
+    def _render_codis_deps(self) -> None:
+        t = self._dep_t
         inner = self._dep_inner
-
         for w in inner.winfo_children():
             w.destroy()
 
-        installed_count = sum(
-            1 for d in self._CODIS_DEPS if self._dep_installed(d, importlib)
-        )
-        total = len(self._CODIS_DEPS)
+        ready, total = dc.summary(self._dep_statuses)
+        python = self._dep_python() or sys.executable
+        self._dep_summary.config(text=f"{ready} de {total} prontas  |  Ambiente: {python}")
+        ok_fg = getattr(t, "diff_add_fg", "#4caf50")
+        warn_fg = getattr(t, "warn_fg", "#f9e2af")
+        labels = {
+            dc.OK: ("Instalado", ok_fg),
+            dc.OUTDATED: ("Desatualizado", warn_fg),
+            dc.MISSING: ("Ausente", warn_fg),
+            dc.NO_LIB: ("Falta a biblioteca do sistema", warn_fg),
+            dc.BLOCKED: ("Falta a biblioteca do sistema", warn_fg),
+        }
 
-        bar_pct = installed_count / total if total else 0
-        bar_filled = int(bar_pct * 30)
-        bar_txt = "█" * bar_filled + "░" * (30 - bar_filled)
-        tk.Label(
-            inner,
-            text=f"  {bar_txt}  {installed_count}/{total} instaladas",
-            bg=t.panel_bg,
-            fg=getattr(t, "diff_add_fg",
-                       "#4caf50") if bar_pct == 1.0 else t.fg_muted,
-            font=(FONT_UI, 8),
-            anchor="w",
-        ).pack(fill="x", padx=8, pady=(4, 8))
-
-        current_group = None
-        for dep in self._CODIS_DEPS:
-            plat = dep.get("platform")
-            if plat and _sys.platform != plat:
-                continue
-
-            if dep["group"] != current_group:
-                current_group = dep["group"]
-                tk.Label(
-                    inner,
-                    text=f"  {current_group}",
-                    bg=t.panel_bg,
-                    fg=t.fg_muted,
-                    font=(FONT_UI, 8, "bold"),
-                    anchor="w",
-                ).pack(fill="x", padx=8, pady=(8, 2))
-                tk.Frame(inner, bg=t.border, height=1).pack(
-                    fill="x", padx=8, pady=(0, 4)
-                )
-
-            ok = self._dep_installed(dep, importlib)
-            card_bg = t.panel_bg
-            status_fg = (
-                getattr(t, "diff_add_fg", "#4caf50")
-                if ok
-                else getattr(t, "warn_fg", "#f9e2af")
-            )
-            status_txt = "✔  Instalado" if ok else "✖  Ausente"
-
-            card = tk.Frame(
-                inner,
-                bg=card_bg,
-                highlightthickness=1,
-                highlightbackground=t.border,
-            )
-            card.pack(fill="x", padx=8, pady=3)
-
-            top = tk.Frame(card, bg=card_bg)
-            top.pack(fill="x", padx=10, pady=(6, 2))
-
+        for title, items in dc.by_group(self._dep_statuses):
             tk.Label(
-                top,
-                text=dep["pkg"],
-                bg=card_bg,
-                fg=t.fg,
-                font=(FONT_UI, 9, "bold"),
-                anchor="w",
-            ).pack(side="left")
-
-            tk.Label(
-                top,
-                text=f"≥ {dep['min']}",
-                bg=card_bg,
-                fg=t.fg_muted,
-                font=(FONT_UI, 8),
-                anchor="w",
-            ).pack(side="left", padx=(8, 0))
-
-            tk.Label(
-                top,
-                text=status_txt,
-                bg=card_bg,
-                fg=status_fg,
-                font=(FONT_UI, 8),
-                anchor="e",
-            ).pack(side="right", padx=(8, 0))
-
-            if not ok:
-                pkg_name = dep["pkg"]
-                btn = tk.Label(
-                    top,
-                    text=" ⬇ Instalar ",
-                    bg=getattr(t, "accent", t.sel_bg),
-                    fg=getattr(t, "sel_fg", "#fff"),
-                    font=(FONT_UI, 8),
-                    cursor="hand2",
-                    padx=4,
-                    pady=1,
-                )
-                btn.pack(side="right", padx=4)
-                btn.bind(
-                    "<Button-1>",
-                    lambda _e, pkg=pkg_name: self._install_packages([pkg]),
-                )
-
-            tk.Label(
-                card,
-                text=dep["desc"],
-                bg=card_bg,
-                fg=t.fg_muted,
-                font=(FONT_UI, 8),
-                anchor="w",
-                justify="left",
-                wraplength=540,
-            ).pack(fill="x", padx=10, pady=(0, 6))
+                inner, text=f"  {title}", bg=t.panel_bg, fg=t.fg_muted,
+                font=(FONT_UI, 8, "bold"), anchor="w",
+            ).pack(fill="x", padx=8, pady=(8, 2))
+            tk.Frame(inner, bg=t.border, height=1).pack(fill="x", padx=8, pady=(0, 4))
+            for status in items:
+                self._build_dep_card(inner, t, status, labels)
 
         self._dep_canvas.update_idletasks()
-        self._dep_canvas.config(scrollregion=self._dep_canvas.bbox("all"))
+        bounds = self._dep_canvas.bbox("all")
+        if bounds:
+            self._dep_canvas.config(scrollregion=bounds)
+
+    def _build_dep_card(self, parent: tk.Misc, t: Any, status: dc.DepStatus, labels: dict) -> None:
+        dep = status.dep
+        text, color = labels[status.state]
+        card = tk.Frame(parent, bg=t.panel_bg, highlightthickness=1, highlightbackground=t.border)
+        card.pack(fill="x", padx=8, pady=3)
+        top = tk.Frame(card, bg=t.panel_bg)
+        top.pack(fill="x", padx=10, pady=(6, 2))
+        tk.Label(top, text=dep.pkg, bg=t.panel_bg, fg=t.fg, font=(FONT_UI, 9, "bold")).pack(side="left")
+        shown = f"{status.version}  (mínimo {dep.min})" if status.version else f"mínimo {dep.min}"
+        tk.Label(top, text=shown, bg=t.panel_bg, fg=t.fg_muted, font=(FONT_UI, 8)).pack(side="left", padx=(8, 0))
+        tk.Label(top, text=text, bg=t.panel_bg, fg=color, font=(FONT_UI, 8)).pack(side="right", padx=(8, 0))
+        if dc.needs_install(status):
+            verb = "Atualizar" if status.state == dc.OUTDATED else "Instalar"
+            tk.Button(
+                top, text=verb, relief="flat", cursor="hand2", padx=8, font=(FONT_UI, 8),
+                bg=getattr(t, "accent", t.sel_bg), fg=getattr(t, "sel_fg", "#fff"),
+                command=lambda spec=dep.spec: self._install_packages([spec]),
+            ).pack(side="right", padx=4)
+        tk.Label(
+            card, text=dep.desc, bg=t.panel_bg, fg=t.fg_muted, font=(FONT_UI, 8),
+            anchor="w", justify="left", wraplength=540,
+        ).pack(fill="x", padx=10, pady=(0, 4 if dep.lib else 6))
+        if dep.lib and status.state in (dc.NO_LIB, dc.BLOCKED):
+            tk.Label(
+                card, text=f"{dep.lib.label} não encontrada. {dc.lib_help(dep)}", bg=t.panel_bg, fg=color,
+                font=(FONT_UI, 8), anchor="w", justify="left", wraplength=540,
+            ).pack(fill="x", padx=10, pady=(0, 6))
+
+    def _confirm_install(self, title: str, specs: list[str]) -> None:
+        if not specs:
+            self._log(f"{title}: nada a instalar, tudo já está em dia.\n")
+            self._set_status("")
+            return
+        listing = "\n".join(f"  {spec}" for spec in specs)
+        if messagebox.askyesno(title, f"Instalar no ambiente selecionado?\n\n{listing}", parent=self):
+            self._install_packages(specs)
+
+    def _install_common_missing(self) -> None:
+        """Instala os recursos comuns que faltam; mídia (mpv/VLC), build e testes ficam de fora."""
+        self._confirm_install("Recursos comuns", dc.batch_specs(self._dep_statuses))
+
+    def _install_profile(self, key: str) -> None:
+        title = dc.PROFILES[key][0]
+        self._confirm_install(title, dc.profile_specs(key, self._dep_statuses))
+
+    def _copy_dep_report(self) -> None:
+        report = dc.build_report(self._dep_statuses, APP_VERSION)
+        self.clipboard_clear()
+        self.clipboard_append(report)
+        self._set_status("Diagnóstico copiado para a área de transferência.")
 
     def _install_packages(self, pkgs: list[str]) -> None:
-        """Instala uma lista de pacotes e exibe log em tempo real."""
+        """Instala uma lista de pacotes e exibe o log em tempo real."""
         if self._busy:
             return
         self._busy = True
         q: queue.Queue[str | None] = queue.Queue()
-        args = ["install"] + pkgs
+        args = ["install", "--disable-pip-version-check", "--progress-bar", "off", *pkgs]
 
-        self._log(f"▶  Instalando: {', '.join(pkgs)}\n")
+        self._log(f"Instalando: {', '.join(pkgs)}\n")
         self._set_status(f"Instalando {len(pkgs)} pacote(s)...")
 
         def _work() -> None:
             _run_pip(args, q, self._active_env)
 
-        def _done() -> None:
-            self._refresh_codis_deps(None, self._dep_t)
-            if hasattr(self, "_dep_importlib"):
-                import importlib
-
-                self._dep_importlib = importlib
-
         threading.Thread(target=_work, daemon=True).start()
-        self._drain_queue(q, on_done=_done)
+        self._drain_queue(q, on_done=self._refresh_codis_deps)
 
     def _build_log_tab(self, t: Any) -> None:
         p = self._tab_log
@@ -1040,7 +924,7 @@ class PipManagerPanel(tk.Frame):
         self._log_text.config(state="disabled")
 
     def _drain_queue(self, q: queue.Queue[str | None], on_done: Any = None) -> None:
-        try:
+        with contextlib.suppress(queue.Empty):
             while True:
                 item = q.get_nowait()
                 if item is None:
@@ -1050,8 +934,6 @@ class PipManagerPanel(tk.Frame):
                         on_done()
                     return
                 self._log(item)
-        except queue.Empty:
-            pass
         self.after(80, lambda: self._drain_queue(q, on_done))
 
     def _refresh_installed(self) -> None:
@@ -1164,8 +1046,6 @@ class PipManagerPanel(tk.Frame):
         pkg = self._selected_package()
         if not pkg:
             return
-        import webbrowser
-
         webbrowser.open(f"https://pypi.org/project/{pkg}/")
 
     def _export_requirements(self) -> None:
@@ -1420,7 +1300,7 @@ class PipManagerPanel(tk.Frame):
         pypi_lnk.pack(side="right")
         pypi_lnk.bind(
             "<Button-1>",
-            lambda _, n=name: __import__("webbrowser").open(
+            lambda _, n=name: webbrowser.open(
                 f"https://pypi.org/project/{n}/"
             ),
         )
@@ -1460,10 +1340,7 @@ class PipManagerPanel(tk.Frame):
         if not py_bin.exists():
             py_bin = venv_path / "Scripts" / "python.exe"
 
-        is_active = (
-            self._active_env is not None
-            and Path(self._active_env).resolve() == py_bin.resolve()
-        )
+        is_active = _env_root_of(self._active_env) == _resolved(venv_path)
 
         card_bg = t.editor_bg if is_active else t.sidebar_bg
         border = t.accent if is_active else t.border
@@ -1530,37 +1407,167 @@ class PipManagerPanel(tk.Frame):
         ).pack(fill="x", padx=10, pady=(0, 8))
 
     def _toggle_venv(self, py_bin: Path, currently_active: bool) -> None:
-        if currently_active:
-            self._active_env = None
-            self._env_var.set("system")
-        else:
-            self._active_env = str(py_bin)
-            self._env_var.set(py_bin.parent.parent.name)
-        self._refresh_env_list()
-        self._scan_venvs()
-        self._refresh_installed()
+        self._adopt(None if currently_active else py_bin.parent.parent)
+
+    def _env_choices(self) -> list[tuple[str, Path]]:
+        """Ambientes selecionáveis como ``(rótulo, raiz)``, sem repetições.
+
+        Inclui o venv adotado mesmo quando ele está fora das pastas varridas. O
+        rótulo é o nome da pasta, ou ``projeto/nome`` quando há nomes iguais.
+        """
+        roots: list[Path] = []
+        current = venv_runtime.current()
+        extra = [current.root] if current is not None else []
+        for candidate in [*_find_venvs(), *getattr(self, "_venvs", []), *extra]:
+            resolved = _resolved(candidate)
+            if resolved not in roots:
+                roots.append(resolved)
+        names = [r.name for r in roots]
+        return [
+            (r.name if names.count(r.name) == 1 else f"{r.parent.name}/{r.name}", r)
+            for r in roots
+        ]
 
     def _refresh_env_list(self) -> None:
-        venvs = _find_venvs()
-        values = ["system"] + [v.name for v in venvs]
-        self._env_combo["values"] = values
-        if not self._active_env:
-            self._env_var.set("system")
+        choices = self._env_choices()
+        self._env_combo["values"] = ["system"] + [label for label, _ in choices]
+        active = _env_root_of(self._active_env)
+        label = next((lb for lb, root in choices if root == active), None)
+        self._env_var.set(label if self._active_env and label else "system")
 
     def _on_env_changed(self, _e: Any = None) -> None:
         sel = self._env_var.get()
         if sel == "system":
-            self._active_env = None
-        else:
-            venvs = _find_venvs()
-            for v in venvs:
-                if v.name == sel:
-                    py = v / "bin" / "python"
-                    if not py.exists():
-                        py = v / "Scripts" / "python.exe"
-                    self._active_env = str(py) if py.exists() else None
-                    break
+            self._adopt(None)
+            return
+        for label, root in self._env_choices():
+            if label == sel:
+                self._adopt(root)
+                return
+
+    def _adopt(self, root: Path | None) -> None:
+        """Faz de ``root`` o ambiente do Codis (``None`` volta ao Python do sistema).
+
+        O pip, o LSP, o executor de código e o terminal passam a usar o Python
+        do venv na hora; os módulos do próprio Codis só trocam ao reiniciar.
+        """
+        try:
+            if root is None:
+                venv_runtime.clear_choice()
+                self._active_env = None
+            else:
+                info = venv_runtime.set_choice(root)
+                self._active_env = str(info.python)
+        except ValueError:
+            messagebox.showerror(
+                _t("pip.env_adopt_title", "Usar como ambiente do Codis"),
+                _t("pip.env_invalid", "Ambiente virtual inválido: {path}", path=root),
+                parent=self,
+            )
+            self._refresh_env_list()
+            return
+        self._refresh_env_list()
+        self._update_env_banner()
+        self._scan_venvs()
         self._refresh_installed()
+        self._refresh_codis_deps()
+
+    def _offer_adopt(self, dest: Path) -> None:
+        """Depois de criar um venv, oferece torná-lo o ambiente do Codis."""
+        if venv_runtime.inspect_venv(dest) is None:
+            return
+        if messagebox.askyesno(
+            _t("pip.env_adopt_title", "Usar como ambiente do Codis"),
+            _t(
+                "pip.env_adopt_ask",
+                'Usar "{name}" como ambiente do Codis?\n\nO pip, o LSP, o executor de '
+                "código e o terminal passam a usar o Python dele, e o Codis carrega os "
+                "módulos instalados nele no lugar dos embutidos no executável (após "
+                "reiniciar).",
+                name=dest.name,
+            ),
+            parent=self,
+        ):
+            self._adopt(dest)
+
+    def _build_env_banner(self, t: Any) -> None:
+        """Faixa (oculta por padrão) avisando que o ambiente pede reinício ou é incompatível."""
+        self._banner = tk.Frame(
+            self, bg=t.sidebar_bg, highlightthickness=1, highlightbackground=t.accent
+        )
+        self._banner_lbl = tk.Label(
+            self._banner,
+            text="",
+            bg=t.sidebar_bg,
+            fg=t.fg,
+            font=(FONT_UI, 8),
+            anchor="w",
+            justify="left",
+            wraplength=720,
+        )
+        self._banner_lbl.pack(side="left", fill="x", expand=True, padx=10, pady=5)
+        self._banner_btn = tk.Label(
+            self._banner,
+            text=_t("pip.env_restart_btn", "↻ Reiniciar agora"),
+            bg=t.accent,
+            fg="#FFF",
+            font=(FONT_UI, 8, "bold"),
+            padx=10,
+            pady=3,
+            cursor="hand2",
+        )
+        self._banner_btn.bind("<Button-1>", lambda _: self._request_restart())
+
+    def _update_env_banner(self) -> None:
+        """Atualiza a linha de status da aba Envs e a faixa de aviso."""
+        st = venv_runtime.status()
+        root = st["root"]
+        if root:
+            text = _t("pip.env_runtime", "Ambiente do Codis: {path}", path=root)
+            if st["imports_from_venv"]:
+                text += "  ·  " + _t("pip.env_imports_venv", "módulos do venv")
+        else:
+            text = _t("pip.env_runtime_system", "Ambiente do Codis: Python do sistema")
+        self._env_status_lbl.config(text=text)
+
+        message = ""
+        info = venv_runtime.current()
+        if st["needs_restart"]:
+            message = _t(
+                "pip.env_restart_needed",
+                "Reinicie o Codis para carregar os módulos do ambiente escolhido.",
+            )
+        elif info is not None and not st["imports_from_venv"] and not info.abi_compatible:
+            message = _t(
+                "pip.env_incompatible",
+                "O Python do venv ({venv}) difere do embutido no Codis ({bundled}): "
+                "pip, LSP e terminal usam o venv, mas os módulos do próprio Codis "
+                "continuam sendo os embutidos.",
+                venv="{}.{}".format(*info.version) if info.version else "?",
+                bundled=f"{sys.version_info[0]}.{sys.version_info[1]}",
+            )
+        self._banner_btn.pack_forget()
+        if not message:
+            self._banner.pack_forget()
+            return
+        self._banner_lbl.config(text=message)
+        if st["needs_restart"]:
+            self._banner_btn.pack(side="right", padx=8, pady=4)
+        self._banner.pack(fill="x", before=self._nb)
+
+    def _request_restart(self) -> None:
+        """Pede o reinício do Codis (pelo app) ou orienta a reabrir manualmente."""
+        if self._on_restart is not None:
+            self._on_restart()
+            return
+        messagebox.showinfo(
+            _t("pip.env_adopt_title", "Usar como ambiente do Codis"),
+            _t(
+                "pip.env_restart_manual",
+                "Feche e abra o Codis novamente para aplicar o ambiente escolhido.",
+            ),
+            parent=self,
+        )
 
     def _create_venv(self) -> None:
         path = filedialog.askdirectory(
@@ -1580,7 +1587,7 @@ class PipManagerPanel(tk.Frame):
         self._pip_op_raw(
             cmd,
             msg=f"Criando {dest}...",
-            on_done=self._scan_venvs,
+            on_done=lambda: (self._scan_venvs(), self._offer_adopt(dest)),
         )
 
     def _browse_venv(self) -> None:
@@ -1612,6 +1619,7 @@ class PipManagerPanel(tk.Frame):
                     bufsize=1,
                     **_make_popen_kwargs(),
                 )
+                proc_registry.track(proc, "pip", "pip")
                 for line in proc.stdout or []:
                     q.put(line)
                 proc.wait()
@@ -1625,7 +1633,6 @@ class PipManagerPanel(tk.Frame):
 
 class _InfoWindow(tk.Toplevel):
     def __init__(self, parent: tk.Widget, tmgr: Any, name: str, info: str) -> None:
-        """Inicializa a janela de informações detalhadas de um pacote pip."""
         super().__init__(parent)
         t = tmgr.theme
         self.title(f"📦 {name}")
@@ -1674,7 +1681,7 @@ class _InfoWindow(tk.Toplevel):
         pypi_b.pack(side="left")
         pypi_b.bind(
             "<Button-1>",
-            lambda _: __import__("webbrowser").open(
+            lambda _: webbrowser.open(
                 f"https://pypi.org/project/{name}/"
             ),
         )
@@ -1682,7 +1689,6 @@ class _InfoWindow(tk.Toplevel):
 
 class _VenvNameDialog(tk.Toplevel):
     def __init__(self, parent: tk.Widget, tmgr: Any) -> None:
-        """Inicializa o diálogo de nome para novo ambiente virtual."""
         super().__init__(parent)
         t = tmgr.theme
         self.title("Nome do ambiente virtual")

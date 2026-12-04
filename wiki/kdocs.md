@@ -1,4 +1,4 @@
-# 📚 KDocs - Documentação Nativa Universal
+# KDocs - Documentação Nativa Universal
 
 O **KDocs** (`src/editor/kdocs.py`) é o sistema de documentação integrado ao Codis. Ele analisa comentários e docstrings nativamente em 27 linguagens (mais um perfil genérico de fallback) e exibe um balloon de documentação rico ao passar o mouse sobre qualquer símbolo documentado - sem depender de LSP.
 

@@ -62,6 +62,20 @@ def _get_bus():
 logger = logging.getLogger("Codis")
 
 
+def _json_array_from_output(raw: str) -> Any:
+    """Interpreta a saída JSON de uma ferramenta de lint, ignorando ruído antes do ``[``.
+
+    Saída vazia vale por lista vazia (nenhum problema encontrado).
+    """
+    raw = raw.strip()
+    if not raw:
+        return []
+    start = raw.find("[")
+    if start > 0:
+        raw = raw[start:]
+    return json.loads(raw)
+
+
 @dataclass
 class Diag:
     """Um diagnóstico de lint (erro, aviso, info ou hint)."""
@@ -336,15 +350,6 @@ class LintManager:
                         m, "ESLint", l_)
                 )
 
-        def _extract_json(raw: str) -> Any:
-            raw = raw.strip()
-            if not raw:
-                return []
-            idx = raw.find("[")
-            if idx > 0:
-                raw = raw[idx:]
-            return json.loads(raw)
-
         filename = str(path) if path else "untitled.js"
         cmd = [eslint, "--format", "json",
                "--stdin-filename", filename, "--stdin"]
@@ -361,7 +366,7 @@ class LintManager:
                 raise RuntimeError(f"ESLint fatal (rc=2): {stderr[:200]}")
             if stderr.strip():
                 _log(f"  stderr: {stderr.strip()[:300]}", "warn")
-            result = self._parse_eslint(_extract_json(stdout))
+            result = self._parse_eslint(_json_array_from_output(stdout))
             _log(f"✔ ESLint concluído - {len(result)} diagnóstico(s)", "info")
             return result
         except (json.JSONDecodeError, ValueError):
@@ -380,7 +385,7 @@ class LintManager:
                 return []
             if rc == 2:
                 return []
-            result = self._parse_eslint(_extract_json(stdout))
+            result = self._parse_eslint(_json_array_from_output(stdout))
             _log(f"✔ ESLint concluído - {len(result)} diagnóstico(s)", "info")
             return result
         except (OSError, json.JSONDecodeError, ValueError) as exc:
@@ -1003,15 +1008,6 @@ class LintManager:
         cwd = path.parent if path else None
         filename = str(path) if path else "untitled.js"
 
-        def _extract_json(raw: str):
-            raw = raw.strip()
-            if not raw:
-                return []
-            idx = raw.find("[")
-            if idx > 0:
-                raw = raw[idx:]
-            return json.loads(raw)
-
         cmd_dry = [
             eslint,
             "--fix-dry-run",
@@ -1021,20 +1017,18 @@ class LintManager:
             filename,
             "--stdin",
         ]
-        try:
+        with contextlib.suppress(OSError, json.JSONDecodeError, ValueError, IndexError):
             rc, stdout, _stderr = self._run_proc(
                 cmd_dry, cwd=cwd, input_text=content, timeout=30
             )
             if rc in (0, 1):
-                data = _extract_json(stdout)
+                data = _json_array_from_output(stdout)
                 if isinstance(data, list) and data:
                     output = data[0].get("output")
                     if output and isinstance(output, str):
                         return output
                 if rc in (0, 1):
                     return content
-        except (OSError, json.JSONDecodeError, ValueError, IndexError):
-            pass
 
         suffix = path.suffix if path else ".js"
         tmp_path: Path | None = None

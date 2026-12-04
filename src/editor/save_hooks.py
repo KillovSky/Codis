@@ -39,5 +39,5 @@ def notify_saved(path: Path) -> None:
     for observer in snapshot:
         try:
             observer(path)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Observador de save falhou: %r", observer)

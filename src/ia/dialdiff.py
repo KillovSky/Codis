@@ -65,7 +65,6 @@ class DiffDialog(tk.Toplevel):
         get_editor: Callable[[], Any] | None = None,
         on_open_new_tab: Callable[[str], None] | None = None,
     ) -> None:
-        """Inicializa o diálogo de diff com sugestões de IA."""
         super().__init__(parent)
         t = tmgr.theme
         self._tmgr = tmgr

@@ -366,7 +366,8 @@ def test_disconnect_clears_and_closes(env):
     adapter = connect(panel, holder)
     panel._disconnect()
     assert pump(panel, lambda: adapter.closed)
-    assert not panel._tree.get_children() and "Desconectado" in panel._badge.cget("text") or True
+    assert not panel._tree.get_children()
+    assert "Desconectado" in panel._badge.cget("text")
     assert panel._adapter is None
 
 

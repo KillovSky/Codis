@@ -1,21 +1,21 @@
-## 🔍 Tipo de Mudança
+## Tipo de Mudança
 
 <!-- Marque o que se aplica. PRs que misturam múltiplos tipos sem justificativa podem ser recusados. -->
 
-- [ ] 🐛 Correção de bug (não quebra funcionalidade existente)
-- [ ] ✨ Nova feature (não quebra funcionalidade existente)
-- [ ] 💥 Breaking change (muda comportamento existente de forma incompatível)
+- [ ] Correção de bug (não quebra funcionalidade existente)
+- [ ] Nova feature (não quebra funcionalidade existente)
+- [ ] Breaking change (muda comportamento existente de forma incompatível)
 - [ ] ♻️ Refatoração (sem mudança de comportamento)
-- [ ] ⚡ Performance (melhoria de desempenho sem mudança de comportamento)
-- [ ] 🎨 Novo tema
-- [ ] 🌍 Tradução / i18n
-- [ ] 📝 Documentação (wiki, comentários, docstrings)
-- [ ] 🔧 CI/CD / Configuração
-- [ ] 🧪 Testes
+- [ ] Performance (melhoria de desempenho sem mudança de comportamento)
+- [ ] Novo tema
+- [ ] Tradução / i18n
+- [ ] Documentação (wiki, comentários, docstrings)
+- [ ] CI/CD / Configuração
+- [ ] Testes
 
 ---
 
-## 📋 Descrição
+## Descrição
 
 <!-- O que esta PR faz e **por quê**? Contexto importa. -->
 
@@ -30,7 +30,7 @@ Closes # <!-- número da issue, se aplicável -->
 
 ---
 
-## 🧪 Como Testar
+## Como Testar
 
 <!-- Passos claros para verificar que a mudança funciona e não quebrou nada. -->
 
@@ -48,7 +48,7 @@ Closes # <!-- número da issue, se aplicável -->
 
 ---
 
-## 📸 Screenshots / Demos
+## Screenshots / Demos
 
 <!-- Para mudanças visuais, inclua antes/depois. Para features novas, um GIF curto é muito bem-vindo. -->
 
@@ -58,7 +58,7 @@ Closes # <!-- número da issue, se aplicável -->
 
 ---
 
-## ✅ Checklist
+## Checklist
 
 <!-- Marque o que for aplicável. Itens com * são obrigatórios. -->
 
@@ -86,7 +86,7 @@ Closes # <!-- número da issue, se aplicável -->
 
 ---
 
-## 📎 Contexto Adicional
+## Contexto Adicional
 
 <!-- Qualquer informação que o revisor deva saber: decisões de design, alternativas
 consideradas, trade-offs, dependências com outras PRs, etc. -->

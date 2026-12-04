@@ -1,4 +1,4 @@
-# 🗂️ Workspace & Produtividade de Projeto
+# Workspace & Produtividade de Projeto
 
 Esta página cobre o conjunto de ferramentas voltadas à organização do **workspace** (pasta de projeto) e à produtividade ao alternar entre projetos: troca rápida de workspace, templates de novo projeto, execução de código multi-linguagem, gravação de macros, remapeamento de atalhos e o modelo de confiança de pastas (Workspace Trust).
 
@@ -6,7 +6,7 @@ Acesso à maioria delas: menu **Ferramentas → Workspace & Editor**.
 
 ---
 
-## 🔁 Workspace Switcher (`src/ui/workspace_switcher.py`)
+## Workspace Switcher (`src/ui/workspace_switcher.py`)
 
 Atalho: `Ctrl+Shift+W` ou **Ferramentas → Workspace & Editor → Alternar Workspace**.
 
@@ -19,7 +19,7 @@ Painel flutuante (700×480) para trocar rapidamente entre workspaces recentement
 
 ---
 
-## 📋 Project Templates (`src/ui/project_templates.py`)
+## Project Templates (`src/ui/project_templates.py`)
 
 Atalho: **Ferramentas → Workspace & Editor → Novo Projeto a partir de Template**.
 
@@ -68,9 +68,9 @@ Python, JavaScript, TypeScript, Ruby, PHP, Go, Rust, Java, Kotlin, Swift, Lua, P
 
 ---
 
-## 🎬 Macro Recorder (`src/ui/macro_recorder.py`)
+## Macro Recorder (`src/ui/macro_recorder.py`)
 
-Atalhos: `Ctrl+Shift+M` (iniciar/parar gravação) · `Ctrl+Alt+M` (reproduzir).
+Atalho: `Ctrl+Alt+R` abre a Macro Toolbar, de onde se grava e reproduz.
 
 Grava e reproduz sequências de teclas e ações do editor.
 
@@ -84,7 +84,7 @@ Grava e reproduz sequências de teclas e ações do editor.
 
 ---
 
-## ⌨️ Key Remapper (`src/ui/key_remapper.py`)
+## Key Remapper (`src/ui/key_remapper.py`)
 
 Acesso: **Configurações → Atalhos de Teclado...**
 
@@ -102,7 +102,7 @@ Para redefinir um atalho: localize a ação na lista pesquisável, clique em **C
 
 ---
 
-## 🔒 Workspace Trust (`src/ui/workspace_trust.py`)
+## Workspace Trust (`src/ui/workspace_trust.py`)
 
 Sistema de segurança acionado automaticamente ao abrir uma pasta **nunca aberta antes** nesta máquina.
 
@@ -125,7 +125,7 @@ A lista de pastas confiáveis fica em `~/.codis/trusted_workspaces.json`. Uma ve
 
 ---
 
-## 🪟 Panel Detach (`src/ui/panel_detach.py`)
+## Panel Detach (`src/ui/panel_detach.py`)
 
 Gerencia o **destacamento** de painéis (Terminal, Output, Git, Debug, Regex, Problems) para janelas flutuantes independentes, arrastáveis e redimensionáveis.
 

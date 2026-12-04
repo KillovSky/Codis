@@ -19,12 +19,11 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 from typing import Any
 
+from src import fs_ops
 from src.config import ConfigManager
-from src.constants import (
-    FONT_MONO,
-    FONT_UI,
-)
+from src.constants import FONT_MONO, FONT_UI, SKIP_DIRS
 from src.editor.autocomplete import IgnoreRules
+from src.fileio import write_atomic
 from src.i18n import _t
 from src.theme.base import Theme
 from src.theme.manager import ThemeManager
@@ -63,30 +62,7 @@ class FindInFilesPanel(tk.Frame):
 
     _BATCH_SIZE = 50
     _HIST_MAX = 50
-    SKIP_DIRS = frozenset(
-        {
-            "__pycache__",
-            ".codis_trash",
-            ".git",
-            ".hg",
-            ".svn",
-            "node_modules",
-            ".venv",
-            "venv",
-            "env",
-            "dist",
-            "build",
-            ".mypy_cache",
-            ".pytest_cache",
-            ".tox",
-            ".eggs",
-            ".next",
-            "out",
-            "target",
-            ".idea",
-            ".vscode",
-        }
-    )
+    SKIP_DIRS = SKIP_DIRS
 
     def __init__(
         self,
@@ -97,7 +73,6 @@ class FindInFilesPanel(tk.Frame):
         get_editor: Callable,
         on_open: Callable[[Path, int], None],
     ) -> None:
-        """Inicializa o painel de pesquisa global em arquivos."""
         t = tmgr.theme
         super().__init__(parent, bg=t.sidebar_bg)
         self._tmgr = tmgr
@@ -133,11 +108,7 @@ class FindInFilesPanel(tk.Frame):
         self._build()
 
     def set_root(self, path: Path | None) -> None:
-        """Define 'root'.
-
-        Args:
-            path: Caminho do arquivo ou diretório.
-        """
+        """Carrega as regras de ignore (.gitignore) da pasta usada nas buscas."""
         if path and path.is_dir():
             with contextlib.suppress(tk.TclError):
                 self._ignore_rules = IgnoreRules(path)
@@ -145,7 +116,6 @@ class FindInFilesPanel(tk.Frame):
             self._ignore_rules = None
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         ekw = {
@@ -437,9 +407,6 @@ class FindInFilesPanel(tk.Frame):
         Args:
             parent: Widget pai Tkinter.
             text: Dado textual a processar.
-            cmd: Parâmetro da operação.
-            color: Parâmetro da operação.
-            tooltip: Parâmetro da operação.
         """
         t = self._tmgr.theme
         b = tk.Button(
@@ -466,7 +433,6 @@ class FindInFilesPanel(tk.Frame):
         """Exibe tooltip para o widget indicado.
 
         Args:
-            widget: Parâmetro da operação.
             text: Dado textual a processar.
         """
         _state: dict = {"win": None, "after_id": None}
@@ -512,7 +478,6 @@ class FindInFilesPanel(tk.Frame):
         widget.bind("<Leave>", _destroy, add="+")
 
     def _update_scope_btns(self) -> None:
-        """Atualiza 'scope btns'."""
         t = self._tmgr.theme
         scope = self._scope_var.get()
         label_map = {
@@ -524,14 +489,6 @@ class FindInFilesPanel(tk.Frame):
             self._update_scope_recursive(child, scope, label_map, t)
 
     def _update_scope_recursive(self, w, scope, label_map, t) -> None:
-        """Atualiza 'scope recursive'.
-
-        Args:
-            w: Parâmetro da operação.
-            scope: Parâmetro da operação.
-            label_map: Parâmetro da operação.
-            t: Parâmetro da operação.
-        """
         with contextlib.suppress(tk.TclError):
             txt = w.cget("text")
             if txt in label_map.values():
@@ -631,13 +588,6 @@ class FindInFilesPanel(tk.Frame):
 
     @staticmethod
     def _matches_globs(name: str, include: list[str], exclude: list[str]) -> bool:
-        """Executa 'matches globs' e retorna o resultado.
-
-        Args:
-            name: Texto de identificação legível.
-            include: Parâmetro da operação.
-            exclude: Parâmetro da operação.
-        """
         for pat in exclude:
             if fnmatch.fnmatch(name, pat):
                 return False
@@ -677,15 +627,6 @@ class FindInFilesPanel(tk.Frame):
         exclude: list[str],
         cancel: threading.Event,
     ) -> None:
-        """Executa a operação 'search worker'.
-
-        Args:
-            root: Widget pai Tkinter.
-            pat: Parâmetro da operação.
-            include: Parâmetro da operação.
-            exclude: Parâmetro da operação.
-            cancel: Parâmetro da operação.
-        """
         total_hits = 0
         total_files = 0
         buffer: list[tuple[str, int, str, Path]] = []
@@ -704,79 +645,75 @@ class FindInFilesPanel(tk.Frame):
         def scan(dir_path: Path) -> None:
             """Varre ``dir_path`` recursivamente em busca de correspondências."""
             nonlocal total_hits, total_files
-            try:
-                with os.scandir(dir_path) as it:
-                    for entry in it:
-                        if cancel.is_set():
-                            return
-                        if entry.name.startswith(".") and entry.name not in {
-                            ".htaccess",
-                            ".env",
-                        }:
-                            if entry.is_dir():
-                                continue
-                        if entry.is_dir(follow_symlinks=False):
-                            if entry.name in self.SKIP_DIRS:
-                                continue
-                            scan(Path(entry.path))
-                        elif entry.is_file(follow_symlinks=False):
-                            if not self._matches_globs(entry.name, include, exclude):
-                                continue
-                            fpath = Path(entry.path)
-                            if (
-                                self._ignore_rules
-                                and self._respect_ignore.get()
-                                and self._ignore_rules.is_ignored(fpath)
-                            ):
-                                continue
-                            try:
-                                content = fpath.read_text(
-                                    encoding="utf-8", errors="replace"
-                                )
-                            except (OSError, PermissionError):
-                                continue
-                            try:
-                                rel = str(fpath.relative_to(root))
-                            except ValueError:
-                                rel = fpath.name
-                            file_hits = []
-                            for lno, line in enumerate(content.split("\n"), 1):
-                                if cancel.is_set():
-                                    return
-                                m = pat.search(line)
-                                if m:
-                                    key = (rel, lno)
-                                    if key in self._seen:
-                                        continue
-                                    self._seen.add(key)
-                                    preview = self._make_preview(
-                                        line, m.start(), m.end()
-                                    )
-                                    file_hits.append((lno, preview))
-                                    buffer.append((rel, lno, preview, fpath))
-                                    total_hits += 1
-                            if file_hits:
-                                total_files += 1
-                                self.after(
-                                    0,
-                                    lambda n=total_hits, f=total_files: self._set_status(
-                                        f"{n} ocorrência(s) em {f} arquivo(s)..."
-                                    ),
-                                )
-                            if len(buffer) >= self._BATCH_SIZE:
-                                flush()
-                            if total_hits >= _SearchEngine.MAX_MATCHES:
-                                flush()
-                                self.after(
-                                    0,
-                                    lambda: self._set_status(
-                                        f"Limite de {_SearchEngine.MAX_MATCHES:,} atingido. "
-                                        "Busca truncada."
-                                    ),
-                                )
+            with contextlib.suppress(PermissionError), os.scandir(dir_path) as it:
+                for entry in it:
+                    if cancel.is_set():
+                        return
+                    if entry.name.startswith(".") and entry.name not in {
+                        ".htaccess",
+                        ".env",
+                    } and entry.is_dir():
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if entry.name in self.SKIP_DIRS:
+                            continue
+                        scan(Path(entry.path))
+                    elif entry.is_file(follow_symlinks=False):
+                        if not self._matches_globs(entry.name, include, exclude):
+                            continue
+                        fpath = Path(entry.path)
+                        if (
+                            self._ignore_rules
+                            and self._respect_ignore.get()
+                            and self._ignore_rules.is_ignored(fpath)
+                        ):
+                            continue
+                        try:
+                            content = fpath.read_text(
+                                encoding="utf-8", errors="replace"
+                            )
+                        except (OSError, PermissionError):
+                            continue
+                        try:
+                            rel = str(fpath.relative_to(root))
+                        except ValueError:
+                            rel = fpath.name
+                        file_hits = []
+                        for lno, line in enumerate(content.split("\n"), 1):
+                            if cancel.is_set():
                                 return
-            except PermissionError:
-                pass
+                            m = pat.search(line)
+                            if m:
+                                key = (rel, lno)
+                                if key in self._seen:
+                                    continue
+                                self._seen.add(key)
+                                preview = self._make_preview(
+                                    line, m.start(), m.end()
+                                )
+                                file_hits.append((lno, preview))
+                                buffer.append((rel, lno, preview, fpath))
+                                total_hits += 1
+                        if file_hits:
+                            total_files += 1
+                            self.after(
+                                0,
+                                lambda n=total_hits, f=total_files: self._set_status(
+                                    f"{n} ocorrência(s) em {f} arquivo(s)..."
+                                ),
+                            )
+                        if len(buffer) >= self._BATCH_SIZE:
+                            flush()
+                        if total_hits >= _SearchEngine.MAX_MATCHES:
+                            flush()
+                            self.after(
+                                0,
+                                lambda: self._set_status(
+                                    f"Limite de {_SearchEngine.MAX_MATCHES:,} atingido. "
+                                    "Busca truncada."
+                                ),
+                            )
+                            return
 
         scan(root)
         flush()
@@ -822,13 +759,6 @@ class FindInFilesPanel(tk.Frame):
     def _add_file_hits(
         self, rel: str, hits: list[tuple[int, str]], fpath: Path
     ) -> None:
-        """Executa a operação 'add file hits'.
-
-        Args:
-            rel: Parâmetro da operação.
-            hits: Parâmetro da operação.
-            fpath: Parâmetro da operação.
-        """
         node = self._get_or_create_file_node(rel)
         for lno, preview in hits:
             iid = self._tree.insert(
@@ -839,11 +769,6 @@ class FindInFilesPanel(tk.Frame):
         self._tree.item(node, values=(f"{count} resultado(s)",))
 
     def _add_batch(self, by_file: dict[str, list]) -> None:
-        """Executa a operação 'add batch'.
-
-        Args:
-            by_file: Parâmetro da operação.
-        """
         for rel, hit_list in by_file.items():
             node = self._get_or_create_file_node(rel)
             for lno, preview, fpath in hit_list:
@@ -855,11 +780,7 @@ class FindInFilesPanel(tk.Frame):
             self._tree.item(node, values=(f"{count} resultado(s)",))
 
     def _get_or_create_file_node(self, rel: str) -> str:
-        """Obtém e retorna 'or create file node'.
-
-        Args:
-            rel: Parâmetro da operação.
-        """
+        """Obtém e retorna 'or create file node'."""
         if rel in self._file_nodes:
             return self._file_nodes[rel]
 
@@ -892,32 +813,17 @@ class FindInFilesPanel(tk.Frame):
         return node
 
     def _on_activate(self, _e: Any = None) -> None:
-        """Trata o evento 'activate'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         sel = self._tree.selection()
         if sel and sel[0] in self._result_map:
             path, lno = self._result_map[sel[0]]
             self._on_open(path, lno)
 
     def _on_single_click(self, e: Any) -> None:
-        """Trata o evento 'single click'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         iid = self._tree.identify_row(e.y)
         if iid and iid in self._result_map:
             self._tree.selection_set(iid)
 
     def _toggle_all_nodes(self, expand: bool) -> None:
-        """Executa a operação 'toggle all nodes'.
-
-        Args:
-            expand: Parâmetro da operação.
-        """
         for iid in self._tree.get_children():
             self._tree.item(iid, open=expand)
 
@@ -937,27 +843,59 @@ class FindInFilesPanel(tk.Frame):
         if not paths:
             self._set_status(_t("fif.replace_preview_none"))
             return
+        # No modo texto simples a substituição é literal; só em regex vale o template (\1, \n...).
+        template = repl if self._re_var.get() else (lambda _m: repl)
         previews: list[dict] = []
+        skipped = 0
         for fpath in sorted(paths):
             try:
-                original = fpath.read_text(encoding="utf-8", errors="replace")
-                modified, n = pat.subn(repl, original)
-                if n:
-                    previews.append(
-                        {
-                            "path": fpath,
-                            "original": original,
-                            "modified": modified,
-                            "count": n,
-                        }
-                    )
-            except (OSError, PermissionError):
+                raw = fpath.read_bytes()
+            except OSError:
                 continue
+            decoded = fs_ops.decode_for_edit(raw)
+            if decoded is None:
+                skipped += 1  # não é UTF-8 válido (ou é binário): regravar corromperia o arquivo
+                continue
+            original, eol = decoded
+            try:
+                modified, n = pat.subn(template, original)
+            except re.error as exc:
+                self._set_status(f"Substituição inválida: {exc}")
+                return
+            if n and modified != original:
+                previews.append(
+                    {"path": fpath, "original": original, "modified": modified, "count": n,
+                     "eol": eol, "raw": raw}
+                )
+        if skipped:
+            self._set_status(_t("fif.replace_skipped", n=skipped))
         if not previews:
-            self._set_status(_t("fif.replace_preview_none"))
+            if not skipped:
+                self._set_status(_t("fif.replace_preview_none"))
             return
 
         self._show_replace_preview(previews, pat, repl)
+
+    @staticmethod
+    def _apply_replacements(selected: list[dict]) -> tuple[list[tuple], int, list[str]]:
+        """Grava as substituições aprovadas; devolve ``(desfazer, total, erros)``.
+
+        Cada arquivo é gravado de forma atômica, com o final de linha original, e o desfazer
+        guarda os bytes de antes para restaurá-lo exatamente.
+        """
+        undo_batch: list[tuple] = []
+        replaced_total = 0
+        errors: list[str] = []
+        for item in selected:
+            fpath = item["path"]
+            try:
+                write_atomic(fpath, fs_ops.encode_text(item["modified"], item["eol"]))
+            except OSError as exc:
+                errors.append(f"{fpath.name}: {exc}")
+                continue
+            undo_batch.append((fpath, item["raw"]))
+            replaced_total += item["count"]
+        return undo_batch, replaced_total, errors
 
     def _show_replace_preview(
         self, previews: list[dict], _pat: re.Pattern, _repl: str
@@ -971,8 +909,8 @@ class FindInFilesPanel(tk.Frame):
 
         Args:
             previews: Lista de dicts com path, original, modified e count.
-            pat: Pattern regex compilado (usado só para exibição de info).
-            repl: String de substituição.
+            _pat: Pattern regex compilado (usado só para exibição de info).
+            _repl: String de substituição.
         """
         import difflib as _difflib
 
@@ -1210,26 +1148,7 @@ class FindInFilesPanel(tk.Frame):
                 dlg.destroy()
                 return
 
-            undo_batch: list[tuple] = []
-            replaced_total = 0
-            errors_list: list[str] = []
-
-            for p in selected:
-                fpath = p["path"]
-                original = p["original"]
-                modified = p["modified"]
-                count = p["count"]
-                try:
-                    tmp = fpath.with_suffix(fpath.suffix + ".codis_rpl_tmp")
-                    tmp.write_text(modified, encoding="utf-8")
-                    tmp.replace(fpath)
-                    undo_batch.append((fpath, original))
-                    replaced_total += count
-                except (OSError, PermissionError) as exc:
-                    errors_list.append(f"{fpath.name}: {exc}")
-
-                    with contextlib.suppress(OSError):
-                        Path(str(fpath) + ".codis_rpl_tmp").unlink()
+            undo_batch, replaced_total, errors_list = self._apply_replacements(selected)
 
             if undo_batch:
                 self._replace_undo_stack.append(undo_batch)
@@ -1336,16 +1255,12 @@ class FindInFilesPanel(tk.Frame):
         batch = self._replace_undo_stack.pop()
         errors: list[str] = []
         restored = 0
-        for fpath, original_content in batch:
+        for fpath, original_bytes in batch:
             try:
-                tmp = fpath.with_suffix(fpath.suffix + ".codis_undo_tmp")
-                tmp.write_text(original_content, encoding="utf-8")
-                tmp.replace(fpath)
+                write_atomic(fpath, original_bytes)  # os bytes de antes, sem reinterpretar nada
                 restored += 1
-            except (OSError, PermissionError) as exc:
+            except OSError as exc:
                 errors.append(f"{fpath.name}: {exc}")
-                with contextlib.suppress(OSError):
-                    Path(str(fpath) + ".codis_undo_tmp").unlink()
         if errors:
             messagebox.showerror(
                 "Undo Replace",
@@ -1371,11 +1286,6 @@ class FindInFilesPanel(tk.Frame):
             f"{len(lines)} resultado(s) copiado(s) para o clipboard")
 
     def _hist_q_up(self, _e: Any = None) -> str:
-        """Executa 'hist q up' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if not self._q_history:
             return "break"
         self._q_hist_pos = min(len(self._q_history) - 1, self._q_hist_pos + 1)
@@ -1384,11 +1294,6 @@ class FindInFilesPanel(tk.Frame):
         return "break"
 
     def _hist_q_down(self, _e: Any = None) -> str:
-        """Executa 'hist q down' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if self._q_hist_pos <= 0:
             self._q_hist_pos = -1
             return "break"
@@ -1398,11 +1303,6 @@ class FindInFilesPanel(tk.Frame):
         return "break"
 
     def _hist_r_up(self, _e: Any = None) -> str:
-        """Executa 'hist r up' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if not self._r_history:
             return "break"
         self._r_hist_pos = min(len(self._r_history) - 1, self._r_hist_pos + 1)
@@ -1411,11 +1311,6 @@ class FindInFilesPanel(tk.Frame):
         return "break"
 
     def _hist_r_down(self, _e: Any = None) -> str:
-        """Executa 'hist r down' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if self._r_hist_pos <= 0:
             self._r_hist_pos = -1
             return "break"
@@ -1425,20 +1320,10 @@ class FindInFilesPanel(tk.Frame):
         return "break"
 
     def _set_status(self, msg: str) -> None:
-        """Define o valor de 'status'.
-
-        Args:
-            msg: Parâmetro da operação.
-        """
         with contextlib.suppress(tk.TclError):
             self._status.config(text=f"  {msg}")
 
     def _update_progress_bar(self, ratio: float) -> None:
-        """Atualiza 'progress bar'.
-
-        Args:
-            ratio: Parâmetro da operação.
-        """
         with contextlib.suppress(tk.TclError):
             t = self._tmgr.theme
             w = self._prog.winfo_width() or 200
@@ -1464,11 +1349,6 @@ class FindInFilesPanel(tk.Frame):
         self._start()
 
     def apply_theme(self, t: Theme) -> None:
-        """Executa a operação 'apply theme'.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         self.config(bg=t.sidebar_bg)
         for w in self.winfo_children():
             with contextlib.suppress(tk.TclError):

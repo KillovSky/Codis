@@ -103,16 +103,16 @@ def main() -> None:
         print(f"Diretório não encontrado: {locales_dir}", file=sys.stderr)
         raise SystemExit(1)
 
-    print(f"📂 Diretório: {locales_dir.resolve()}")
+    print(f"Diretório: {locales_dir.resolve()}")
     all_data = load_all(locales_dir)
-    print(f"📄 Arquivos encontrados: {', '.join(all_data)}")
+    print(f"Arquivos encontrados: {', '.join(all_data)}")
 
     print("\n─── Contagem de keys antes da sincronização ───")
     for filename, locale_data in all_data.items():
         print(f"  {filename:<16} {len(locale_data):>5} keys")
 
     all_keys = collect_all_keys(all_data)
-    print(f"\n🔑 Total de keys únicas (superconjunto): {len(all_keys)}")
+    print(f"\nTotal de keys únicas (superconjunto): {len(all_keys)}")
 
     results = sync(all_data, all_keys)
 
@@ -129,14 +129,14 @@ def main() -> None:
             print(f"    Adicionadas: {preview}{suffix}")
 
     if total_added == 0:
-        print("\n✅ Todos os arquivos já estão sincronizados. Nada a fazer.")
+        print("\nTodos os arquivos já estão sincronizados. Nada a fazer.")
         return
 
     if args.dry_run:
         print(f"\n[dry-run] {total_added} keys seriam adicionadas. Nenhum arquivo foi modificado.")
         return
 
-    print("\n💾 Salvando arquivos...")
+    print("\nSalvando arquivos...")
     for filename, (new_data, added) in results.items():
         if not added:
             continue
@@ -148,7 +148,7 @@ def main() -> None:
         )
         print(f"  ✓ {filename} salvo ({len(new_data)} keys)")
 
-    print(f"\n✅ Sincronização concluída. {total_added} keys adicionadas no total.")
+    print(f"\nSincronização concluída. {total_added} keys adicionadas no total.")
     print("   Procure por '[TODO]' nos arquivos para saber o que precisa de tradução.")
 
 

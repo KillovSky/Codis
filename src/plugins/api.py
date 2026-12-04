@@ -7,8 +7,6 @@ Fornece os tipos e classes usados por plugins para interagir com o editor:
 
 from __future__ import annotations
 
-import ast
-import collections
 import contextlib
 import json
 import logging
@@ -28,13 +26,20 @@ from src.constants import (
     LANG_COMMENT,
     LANG_KEYWORDS,
     LANG_LABEL,
+    LANG_META,
 )
 from src.i18n import I18n, _t
+from src.plugins.registry import CommandInfo, Extension, call_flexible
+from src.plugins.safety import (
+    plugin_sources,
+    scan_source,
+)
 from src.syntax.patterns import LANG_RE, _pat
 from src.theme.base import THEME_ORDER, THEMES
 from src.theme.manager import _patch_theme
 
 logger = logging.getLogger("Codis")
+_MISSING = object()
 
 
 @dataclass
@@ -65,15 +70,64 @@ class PluginManifest:
     isolated: bool = False
 
 
+_PRIVATE_KEY = re.compile(r"(token|secret|password|passwd|api[_-]?key|credential|private[_-]?key)", re.I)
+_PROTECTED_KEYS = frozenset({"updater_url"})
+
+
+def _is_private_key(key: str) -> bool:
+    """Chaves que guardam credenciais não são visíveis para plugins."""
+    return bool(_PRIVATE_KEY.search(key))
+
+
+def _is_protected_key(key: str) -> bool:
+    """Chaves que definem a política de segurança de plugins e atualizações."""
+    return key in _PROTECTED_KEYS or key.startswith("plugin_")
+
+
+def _glob_match(posix_path: str, pattern: str) -> bool:
+    """Casa ``posix_path`` com um glob em que ``**`` atravessa pastas."""
+    regex = ""
+    i = 0
+    while i < len(pattern):
+        ch = pattern[i]
+        if pattern.startswith("**/", i):
+            regex += "(?:.*/)?"
+            i += 3
+            continue
+        if pattern.startswith("**", i):
+            regex += ".*"
+            i += 2
+            continue
+        if ch == "*":
+            regex += "[^/]*"
+        elif ch == "?":
+            regex += "[^/]"
+        else:
+            regex += re.escape(ch)
+        i += 1
+    return re.fullmatch(regex, posix_path) is not None
+
+
+def run_on_ui(app: Any, fn: Any) -> None:
+    """Executa ``fn`` na thread da interface; se já estiver nela, chama direto."""
+    if threading.current_thread() is threading.main_thread():
+        fn()
+        return
+    root = getattr(app, "_root", None)
+    if root is not None:
+        with contextlib.suppress(tk.TclError, RuntimeError):
+            root.after(0, fn)
+
+
 class OutputChannel:
     """Canal de saída com buffer, visível no painel Output do Codis."""
 
     def __init__(self, name: str, app: Any) -> None:
-        """Cria um canal de saída nomeado vinculado à instância do app.
+        """Cria um canal de saída nomeado.
 
         Args:
-            name: Nome do canal exibido no seletor do painel Output.
-            app:  Instância de ``CodisApp`` usada para acessar o painel de output.
+            name: Nome do canal no seletor do painel Output.
+            app: Instância de ``CodisApp``.
         """
         self._nome = name
         self._app = app
@@ -82,14 +136,26 @@ class OutputChannel:
 
     @property
     def name(self) -> str:
-        """Retorna o name do canal de saída."""
+        """Nome do canal."""
         return self._nome
 
-    def append(self, text: str) -> None:
-        """Adiciona texto (pode ter múltiplas lines) ao canal."""
+    def _panel(self) -> Any | None:
+        return getattr(self._app, "_output_panel", None)
+
+    def append(self, text: str, level: str = "info") -> None:
+        """Adiciona texto ao canal; cada linha vira uma entrada."""
+        lines = text.splitlines() or [""]
         with self._lock:
-            self._linhas.extend(text.splitlines())
-        self._enviar_ui()
+            self._linhas.extend(lines)
+        level = "warn" if level == "warning" else level
+
+        def _write() -> None:
+            panel = self._panel()
+            if panel is not None and hasattr(panel, "write"):
+                for line in lines:
+                    panel.write(line, channel=self._nome, level=level)
+
+        run_on_ui(self._app, _write)
 
     def appendLine(self, text: str) -> None:
         """Adiciona exatamente uma linha."""
@@ -99,119 +165,118 @@ class OutputChannel:
         """Limpa o canal."""
         with self._lock:
             self._linhas.clear()
-        self._enviar_ui(limpar=True)
+
+        def _clear() -> None:
+            panel = self._panel()
+            if panel is not None and hasattr(panel, "clear_channel"):
+                panel.clear_channel(self._nome)
+
+        run_on_ui(self._app, _clear)
 
     def show(self) -> None:
-        """Solicita ao UI que exiba este canal."""
-        with contextlib.suppress(tk.TclError):
-            output = getattr(self._app, "_output", None)
-            if output and hasattr(output, "show_channel"):
-                output.show_channel(self._nome)
+        """Mostra este canal no painel Output."""
+
+        def _show() -> None:
+            panel = self._panel()
+            if panel is not None and hasattr(panel, "show_channel"):
+                panel.show_channel(self._nome)
+            show_panel = getattr(self._app, "_show_panel", None)
+            if callable(show_panel):
+                show_panel("output")
+
+        run_on_ui(self._app, _show)
 
     def get_all(self) -> str:
-        """Retorna todas as mensagens do canal de saída."""
+        """Todo o texto do canal."""
         with self._lock:
             return "\n".join(self._linhas)
 
-    def _enviar_ui(self, *, limpar: bool = False) -> None:
-        """Envia a linha mais recente do canal de saída para o painel de output da UI."""
-        with contextlib.suppress(tk.TclError):
-            output = getattr(self._app, "_output", None)
-            if output and hasattr(output, "write_channel"):
-                if limpar:
-                    output.write_channel(self._nome, "", clear=True)
-                else:
-                    with self._lock:
-                        ultima = self._linhas[-1] if self._linhas else ""
-                    output.write_channel(self._nome, ultima)
+
+_SAFE_ID = re.compile(r"[^\w.\-]+")
 
 
 class PluginStorage:
-    """
-    Armazenamento chave-valor persistente por plugin.
+    """Armazenamento chave-valor persistente por plugin.
 
-    Salvo em CONFIG_DIR/plugin_data/<plugin_id>.json.
-    Escritas são agrupadas (debounce de 500 ms) para evitar thrashing.
+    Fica em ``CONFIG_DIR/plugin_data/<plugin_id>.json``. As gravações são agrupadas
+    (500 ms) e feitas em arquivo temporário, para não deixar JSON pela metade.
     """
 
     def __init__(self, plugin_id: str) -> None:
-        """Inicializa o storage do plugin, carregando dados persistidos do disco.
+        """Carrega os dados do plugin.
 
         Args:
-            plugin_id: Identificador único do plugin; define o name do arquivo JSON.
+            plugin_id: Id do plugin; define o nome do arquivo.
         """
         self._plugin_id = plugin_id
-        self._caminho = CONFIG_DIR / "plugin_data" / f"{plugin_id}.json"
+        safe = _SAFE_ID.sub("_", plugin_id) or "plugin"
+        self._caminho = CONFIG_DIR / "plugin_data" / f"{safe}.json"
         self._dados: dict[str, Any] = self._carregar()
         self._sujo = False
         self._lock = threading.Lock()
         self._timer: threading.Timer | None = None
 
-    def get(self, key: str, pattern: Any = None) -> Any:
-        """Retorna o valor armazenado em ``chave``, ou ``padrao`` se não existir."""
+    def get(self, key: str, default: Any = None) -> Any:
+        """Valor guardado em ``key``, ou ``default`` se não existir."""
         with self._lock:
-            return self._dados.get(key, pattern)
+            return self._dados.get(key, default)
 
     def set(self, key: str, value: Any) -> None:
-        """Armazena ``valor`` em ``chave`` e agenda gravação assíncrona no disco."""
+        """Guarda ``value`` em ``key`` e agenda a gravação."""
         with self._lock:
             self._dados[key] = value
             self._sujo = True
         self._agendar_flush()
 
     def delete(self, key: str) -> None:
-        """Exclui o item selecionado.
-
-        Args:
-            chave: Parâmetro da operação.
-        """
+        """Remove ``key``."""
         with self._lock:
             self._dados.pop(key, None)
             self._sujo = True
         self._agendar_flush()
 
     def keys(self) -> list[str]:
-        """Retorna uma lista de todas as chaves armazenadas."""
+        """Chaves guardadas."""
         with self._lock:
             return list(self._dados.keys())
 
     def clear(self) -> None:
-        """Remove todas as entradas do storage e agenda gravação assíncrona."""
+        """Remove tudo e agenda a gravação."""
         with self._lock:
             self._dados.clear()
             self._sujo = True
         self._agendar_flush()
 
     def flush(self) -> None:
-        """Persiste os dados no disco imediatamente, sem aguardar o debounce."""
+        """Grava no disco agora, sem esperar o intervalo."""
         with self._lock:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
             if not self._sujo:
                 return
             try:
                 self._caminho.parent.mkdir(parents=True, exist_ok=True)
-                self._caminho.write_text(
-                    json.dumps(self._dados, indent=2,
-                               ensure_ascii=False), "utf-8"
-                )
+                tmp = self._caminho.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self._dados, indent=2, ensure_ascii=False), "utf-8")
+                tmp.replace(self._caminho)
                 self._sujo = False
             except (OSError, ValueError, TypeError) as exc:
-                logger.warning(
-                    "PluginStorage[%s]: flush falhou: %s", self._plugin_id, exc
-                )
+                logger.warning("PluginStorage[%s]: flush falhou: %s", self._plugin_id, exc)
 
     def _carregar(self) -> dict[str, Any]:
-        """Lê e retorna os dados persistidos do arquivo JSON; retorna ``{}`` em caso de erro."""
+        """Dados do arquivo; ``{}`` se ele não existir ou estiver inválido."""
         try:
             if self._caminho.exists():
-                return json.loads(self._caminho.read_text("utf-8"))
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            logger.warning(
-                "PluginStorage[%s]: falha ao carregar: %s", self._plugin_id, exc
-            )
+                data = json.loads(self._caminho.read_text("utf-8"))
+                if isinstance(data, dict):
+                    return data
+        except (OSError, ValueError) as exc:
+            logger.warning("PluginStorage[%s]: falha ao carregar: %s", self._plugin_id, exc)
         return {}
 
     def _agendar_flush(self) -> None:
-        """Cancela timer anterior e agenda novo flush com debounce de 500 ms."""
+        """Reinicia o intervalo de 500 ms para a próxima gravação."""
         with self._lock:
             if self._timer is not None:
                 self._timer.cancel()
@@ -227,7 +292,7 @@ class ProgressHandle:
         """Cria um handle de progresso vinculado à status bar do app.
 
         Args:
-            titulo:    Texto exibido na status bar durante a operação.
+            title:    Texto exibido na status bar durante a operação.
             app:       Instância de ``CodisApp`` com acesso à ``_status`` bar.
             cancelavel: Se ``True``, sinaliza que a operação pode ser cancelada.
         """
@@ -252,7 +317,7 @@ class ProgressHandle:
 
         Args:
             porcentagem: Valor de 0 a 100 indicando o progresso.
-            mensagem:    Texto descritivo; usa o título do handle se omitido.
+            message:    Texto descritivo; usa o título do handle se omitido.
         """
         if self._ativo:
             self._reportar(porcentagem, message or self._titulo)
@@ -322,10 +387,10 @@ class PluginLogger:
 
 
 class PluginAPI:
-    """
+    """Interface entre um plugin e o Codis.
 
-    Cada plugin recebe uma instância de PluginAPI no ``activate(api)``.
-    na desativação (``_teardown``), prevenindo vazamentos.
+    Cada plugin recebe a sua instância em ``activate(api)``. Tudo o que registrar por ela
+    é desfeito na desativação (``_teardown``), sem deixar nada para trás.
 
     Início rápido
     -------------
@@ -354,16 +419,17 @@ class PluginAPI:
     Superfície da API
     -----------------
     Temas            register_theme
-    Comandos         register_command
+    Comandos         register_command, run_command, wrap_command, list_commands,
+                     describe_command, register_toggle, is_toggle_on
     Linguagens       register_language, register_formatter,
                      register_code_action_provider, register_symbol_provider
     Sidebar          add_sidebar_panel
     Status bar       add_status_item, update_status_item, remove_status_item
     Atalhos          add_keybinding / bind_key
     Menus            add_menu_item, add_context_menu_item
-    Decoradores      register_decorator, add_gutter_icon, add_inlay_hint
+    Calha e hints    add_gutter_icon, add_inlay_hint
     Realces          add_highlight, remove_highlight
-    Eventos          on, once, off, emit
+    Eventos          on, on_lang, once, off, emit
     Editor           get_active_editor, get_all_editors, get_text, set_text,
                      insert_at_cursor, get_selection, replace_selection,
                      get_cursor_position, set_cursor_position, get_line,
@@ -380,7 +446,7 @@ class PluginAPI:
     Storage          get_storage
     Output           create_output_channel
     Logger           get_logger
-    IPC              get_plugin, call_plugin
+    IPC              get_plugin, require, call_plugin
     Clipboard        read_clipboard, write_clipboard
     Timers           set_timeout, set_interval, clear_timer, debounce, throttle
     """
@@ -401,83 +467,119 @@ class PluginAPI:
             "before_format",
             "after_format",
             "lint_complete",
-            "terminal_line",
             "git_commit",
             "tab_change",
             "workspace_set",
             "workspace_close",
             "plugin_loaded",
             "plugin_unloaded",
-            "selection_change",
-            "fold_change",
         }
     )
 
     def __init__(self, app: Any, plugin_id: str = "") -> None:
-        """Inicializa a API de plugins com referência ao gerenciador principal.
+        """Cria a API de um plugin.
 
         Args:
-            manager: Instância do AppManager (app.py).
+            app: Instância do ``CodisApp``.
+            plugin_id: Id do plugin dono desta API. Tudo o que for registrado por ela é
+                desfeito em ``_teardown``.
         """
         self._app = app
         self._plugin_id = plugin_id
         self._t = _t
 
-        self._themes: dict[str, Any] = {}
-        self._commands: dict[str, tuple[str, Any]] = {}
-        self._languages: dict[str, Any] = {}
-        self._sidebar_panels: list[tuple] = []
-        self._status_items: dict[str, Any] = {}
-        self._keybindings: list[tuple[str, str]] = []
-        self._menu_items: list[tuple[str, str, Any]] = []
-        self._context_menu_items: list[tuple] = []
-        self._decorators: list[tuple[str, Any]] = []
-        self._formatters: dict[str, Any] = {}
-        self._code_actions: dict[str, Any] = {}
-        self._symbol_providers: dict[str, Any] = {}
-        self._hooks: dict[str, list[Any]] = collections.defaultdict(list)
-        self._config_watchers: dict[str, list[Any]
-                                    ] = collections.defaultdict(list)
+        self._undo: list[Any] = []
         self._timers: dict[int, threading.Timer] = {}
+        self._interval_stops: dict[int, threading.Event] = {}
         self._timer_counter: int = 0
+        self._key_counter: int = 0
         self._lock = threading.Lock()
         self._cleanup_hooks: list[Any] = []
         self._output_channels: dict[str, OutputChannel] = {}
         self._storage: PluginStorage | None = None
+        self._config_watchers: list[tuple[str, Any]] = []
+
+    # Infra
 
     def _register_cleanup(self, fn: Any) -> None:
-        """Executa a operação 'register cleanup'.
-
-        Args:
-            fn: Parâmetro da operação.
-        """
         self._cleanup_hooks.append(fn)
 
+    def _remember(self, undo: Any) -> None:
+        """Guarda como desfazer um registro; ``_teardown`` executa na ordem inversa."""
+        self._undo.append(undo)
+
+    def _hooks_table(self) -> Any:
+        return self._app._plugin_hooks
+
+    def _commands_table(self) -> Any:
+        return self._app._commands
+
+    def _extensions_table(self) -> Any:
+        return self._app._extensions
+
     def _teardown(self) -> None:
-        """Chamado pelo PluginLoader na desativação do plugin."""
-        with contextlib.suppress(tk.TclError), self._lock:
+        """Desfaz tudo o que este plugin registrou. Chamado pelo loader ao desativar."""
+        with self._lock:
             for timer in self._timers.values():
                 timer.cancel()
+            for stop in self._interval_stops.values():
+                stop.set()
             self._timers.clear()
-        for fn in self._cleanup_hooks:
-            with contextlib.suppress(tk.TclError):
+            self._interval_stops.clear()
+        for fn in reversed(self._undo):
+            try:
                 fn()
+            except Exception as exc:
+                logger.warning("Plugin %s: não foi possível desfazer um registro: %s", self._plugin_id, exc)
+        self._undo.clear()
+        for table, method in (
+            ("_plugin_hooks", "remove_owner"),
+            ("_commands", "remove_owner"),
+            ("_extensions", "remove_owner"),
+        ):
+            with contextlib.suppress(Exception):
+                getattr(getattr(self._app, table), method)(self._plugin_id)
+        for fn in self._cleanup_hooks:
+            try:
+                fn()
+            except Exception as exc:
+                logger.warning("Plugin %s: limpeza falhou: %s", self._plugin_id, exc)
+        self._cleanup_hooks.clear()
         if self._storage is not None:
-            with contextlib.suppress(tk.TclError):
+            with contextlib.suppress(Exception):
                 self._storage.flush()
 
-    def register_theme(self, theme_id: str, theme: Any) -> None:
-        """
-        Registra um tema de cores.
+    # Temas
 
-        ``theme`` deve ser instância de ``src.theme.base.Theme``.
-        Re-registrar o mesmo ID atualiza o tema existente.
+    def register_theme(self, theme_id: Any, theme: Any = None) -> None:
+        """Registra um tema de cores.
+
+        Aceita ``register_theme("id", Theme(...))`` ou ``register_theme(Theme(...))``
+        (o id é então ``theme.name``). Registrar de novo o mesmo id atualiza o tema.
         """
+        if theme is None:
+            theme, theme_id = theme_id, getattr(theme_id, "name", "")
+        if not theme_id:
+            raise ValueError("register_theme: informe um id para o tema")
         _patch_theme(theme)
-        self._themes[theme_id] = theme
+        previous = THEMES.get(theme_id)
+        was_listed = theme_id in THEME_ORDER
         THEMES[theme_id] = theme
-        if theme_id not in THEME_ORDER:
+        if not was_listed:
             THEME_ORDER.append(theme_id)
+
+        def undo() -> None:
+            if THEMES.get(theme_id) is theme:
+                if previous is not None:
+                    THEMES[theme_id] = previous
+                else:
+                    THEMES.pop(theme_id, None)
+            if not was_listed and theme_id in THEME_ORDER:
+                THEME_ORDER.remove(theme_id)
+
+        self._remember(undo)
+
+    # Comandos
 
     def register_command(
         self,
@@ -487,20 +589,110 @@ class PluginAPI:
         category: str = "Plugin",
         *,
         when: Any | None = None,
+        doc: str = "",
     ) -> None:
-        """
-        Registra um comando na Paleta de Comandos.
+        """Registra um comando na paleta de comandos.
 
-        ``cmd_id``   : identificador único com ponto (ex: ``meu_plugin.rodar``).
-        ``label``    : texto exibido na paleta.
-        ``handler``  : função sem argumentos chamada na execução.
-        ``category`` : prefixo na paleta (padrão ``"Plugin"``).
-        ``when``     : predicado opcional - comando só aparece quando retorna True.
+        ``cmd_id``   : id único com ponto (``meu_plugin.rodar``).
+        ``label``    : texto da paleta.
+        ``handler``  : função chamada ao executar; pode declarar os argumentos que quiser
+                       receber de ``run_command``.
+        ``category`` : prefixo na paleta.
+        ``when``     : predicado; com ele falso, o comando some da paleta e não executa.
+        ``doc``      : descrição exibida por ``describe_command``.
         """
-        rotulo = f"{category}: {label}"
-        fn = handler if when is None else lambda: handler() if when() else None
-        self._commands[cmd_id] = (rotulo, fn)
-        self._app._command_registry[cmd_id] = (rotulo, fn)
+        table = self._commands_table()
+        table.register(
+            CommandInfo(
+                id=cmd_id,
+                label=label,
+                handler=handler,
+                owner=self._plugin_id,
+                doc=doc or (getattr(handler, "__doc__", "") or "").strip(),
+                category=category,
+                when=when,
+            )
+        )
+        self._remember(lambda: table.unregister(cmd_id, self._plugin_id))
+
+    def run_command(self, cmd_id: str, *args: Any, **kwargs: Any) -> Any:
+        """Executa um comando (do núcleo ou de outro plugin) passando pelos ``wrap_command``."""
+        return self._commands_table().run(cmd_id, *args, **kwargs)
+
+    def wrap_command(self, cmd_id: str, *, before: Any = None, after: Any = None,
+                     around: Any = None, priority: int = 0) -> None:
+        """Acopla comportamento a um comando existente sem alterá-lo.
+
+        ``before(*args)``         : roda antes; devolver ``False`` cancela o comando.
+        ``after(resultado, *args)``: roda depois, com o resultado.
+        ``around(proximo, *args)``: recebe ``proximo`` para chamar (ou não) o original.
+
+        Vale para comandos executados por ``run_command``, pela paleta e por atalhos de
+        plugin. O acoplamento é desfeito quando o plugin é desativado.
+        """
+        table = self._commands_table()
+        for kind, fn in (("before", before), ("around", around), ("after", after)):
+            if fn is not None:
+                self._remember(table.wrap(cmd_id, kind, fn, owner=self._plugin_id, priority=priority))
+
+    def list_commands(self) -> list[dict[str, Any]]:
+        """Comandos disponíveis agora, com rótulo, dono, atalhos e documentação."""
+        table = self._commands_table()
+        return [d for c in table.all(only_available=True) if (d := table.describe(c.id))]
+
+    def describe_command(self, cmd_id: str) -> dict[str, Any] | None:
+        """Informações de um comando (rótulo, dono, atalhos, documentação), ou ``None``."""
+        return self._commands_table().describe(cmd_id)
+
+    def register_toggle(
+        self,
+        toggle_id: str,
+        label: str,
+        on_enable: Any,
+        on_disable: Any = None,
+        *,
+        default: bool = False,
+        doc: str = "",
+    ) -> None:
+        """Registra um recurso que o usuário liga e desliga, com o estado guardado entre sessões.
+
+        Cria o comando ``<plugin>.<toggle_id>.toggle`` na paleta. ``on_enable`` roda ao
+        ligar (e na ativação do plugin, se o estado salvo for ligado); ``on_disable``, ao
+        desligar. Use ``is_toggle_on`` para consultar.
+        """
+        storage = self.get_storage()
+        key = f"__toggle__{toggle_id}"
+        state = {"on": bool(storage.get(key, default))}
+
+        def _apply(value: bool) -> None:
+            state["on"] = value
+            storage.set(key, value)
+            fn = on_enable if value else on_disable
+            if fn is not None:
+                call_flexible(fn)
+
+        def _toggle() -> None:
+            _apply(not state["on"])
+            self.show_message(f"{label}: {'ligado' if state['on'] else 'desligado'}")
+
+        self._toggles = getattr(self, "_toggles", {})
+        self._toggles[toggle_id] = state
+        self.register_command(
+            f"{self._plugin_id or 'plugin'}.{toggle_id}.toggle",
+            label,
+            _toggle,
+            doc=doc,
+        )
+        if state["on"] and on_enable is not None:
+            call_flexible(on_enable)
+        if on_disable is not None:
+            self._register_cleanup(lambda: state["on"] and call_flexible(on_disable))
+
+    def is_toggle_on(self, toggle_id: str) -> bool:
+        """``True`` se o recurso registrado com ``register_toggle`` está ligado."""
+        return bool(getattr(self, "_toggles", {}).get(toggle_id, {}).get("on", False))
+
+    # Linguagens
 
     def register_language(
         self,
@@ -516,94 +708,90 @@ class PluginAPI:
         bracket_pairs: list[tuple[str, str]] | None = None,
         lsp_command: str | None = None,
     ) -> None:
-        """
-        Registra uma nova linguagem de programação.
+        """Registra uma linguagem.
 
-        ``lang_id``      : identificador único (ex: ``"minha_lang"``).
-        ``patterns``     : lista de ``(tag, regex)`` para highlight.
+        ``lang_id``      : identificador único.
+        ``patterns``     : lista de ``(tag, regex)`` para o realce.
         ``keywords``     : palavras reservadas.
-        ``label``        : name exibido no seletor de linguagem.
-        ``extensions``   : extensões de arquivo (com ponto) para detecção automática.
-        ``comment``      : prefixo de comentário de linha (ex: ``"//"``).
-        ``comment_block``: tupla ``(abre, fecha)`` para bloco.
-        ``indent_rules`` : regras de indentação automática.
-        ``bracket_pairs``: pares de fechamento automático.
-        ``lsp_command``  : comando shell para servidor LSP.
+        ``label``        : nome no seletor de linguagem.
+        ``extensions``   : extensões (com ponto) para detecção automática.
+        ``comment``      : prefixo de comentário de linha.
+        ``comment_block``, ``indent_rules``, ``bracket_pairs``, ``lsp_command``: metadados
+        guardados em ``LANG_META`` e consultáveis com ``get_language_meta``.
         """
+        saved: list[tuple[dict, str, Any]] = []
+
+        def _set(table: dict, key: str, value: Any) -> None:
+            saved.append((table, key, table.get(key, _MISSING)))
+            table[key] = value
+
         if patterns:
-            self._languages[lang_id] = patterns
-            LANG_RE[lang_id] = _pat(patterns)
+            _set(LANG_RE, lang_id, _pat(patterns))
         if keywords:
-            LANG_KEYWORDS[lang_id] = keywords
+            _set(LANG_KEYWORDS, lang_id, keywords)
         if label:
-            LANG_LABEL[lang_id] = label
-        if extensions:
-            for ext in extensions:
-                EXT_LANG[ext.lower()] = lang_id
+            _set(LANG_LABEL, lang_id, label)
+        for ext in extensions or []:
+            _set(EXT_LANG, ext.lower(), lang_id)
         if comment:
-            LANG_COMMENT[lang_id] = comment
-
-        meta: dict[str, Any] = {}
-        if comment_block:
-            meta["comment_block"] = comment_block
-        if indent_rules:
-            meta["indent_rules"] = indent_rules
-        if bracket_pairs:
-            meta["bracket_pairs"] = bracket_pairs
-        if lsp_command:
-            meta["lsp_command"] = lsp_command
+            _set(LANG_COMMENT, lang_id, comment)
+        meta = {
+            k: v
+            for k, v in (
+                ("comment_block", comment_block),
+                ("indent_rules", indent_rules),
+                ("bracket_pairs", bracket_pairs),
+                ("lsp_command", lsp_command),
+            )
+            if v
+        }
         if meta:
-            self._languages.setdefault(f"{lang_id}.__meta__", meta)
+            _set(LANG_META, lang_id, meta)
 
-    def register_formatter(
-        self,
-        lang_id: str,
-        formatter: Any,
-        *,
-        priority: int = 0,
-    ) -> None:
-        """
-        Registra um formatador de código para uma linguagem.
+        def undo() -> None:
+            for table, key, old in reversed(saved):
+                if old is _MISSING:
+                    table.pop(key, None)
+                else:
+                    table[key] = old
 
-        ``formatter(texto) -> texto_formatado`` - lança em caso de falha.
-        ``priority``     : prioridade quando múltiplos formatadores existem (maior = preferido).
-        """
-        self._formatters[lang_id] = (formatter, priority)
-        reg = getattr(self._app, "_formatter_registry", None)
-        if reg is not None:
-            reg[lang_id] = formatter
+        self._remember(undo)
 
-    def register_code_action_provider(
-        self,
-        lang_id: str,
-        provider: Any,
-    ) -> None:
-        """
-        Registra um provedor de quick-fix / refatoração para uma linguagem.
+    @staticmethod
+    def get_language_meta(lang_id: str) -> dict[str, Any]:
+        """Metadados registrados para ``lang_id`` (cópia; vazio se não houver)."""
+        return dict(LANG_META.get(lang_id, {}))
 
-        ``provider(texto, linha, col) -> list[dict]``
-        Cada dict: ``{"title": str, "command": str, "arguments": [...]}``.
-        """
-        self._code_actions[lang_id] = provider
-        reg = getattr(self._app, "_code_action_registry", None)
-        if reg is not None:
-            reg[lang_id] = provider
+    def _add_extension(self, kind: str, key: str, fn: Any, **extra: Any) -> None:
+        table = self._extensions_table()
+        ext = Extension(kind=kind, key=key, fn=fn, owner=self._plugin_id, **extra)
+        table.add(ext)
+        self._remember(lambda: table.remove(ext))
 
-    def register_symbol_provider(
-        self,
-        lang_id: str,
-        provider: Any,
-    ) -> None:
-        """
-        Registra um provedor de símbolos para a visualização de esboço.
+    def register_formatter(self, lang_id: str, formatter: Any, *, priority: int = 0) -> None:
+        """Registra um formatador: ``formatter(texto) -> texto`` (levante exceção se falhar).
 
-        ``provider(texto) -> list[dict]``
-        Cada dict: ``{"name": str, "kind": str, "line": int, "children": [...]}``.
+        Entre vários formatadores da mesma linguagem, o de maior ``priority`` é tentado
+        primeiro; se falhar, o próximo.
         """
-        self._symbol_providers[lang_id] = provider
-        reg = getattr(self._app, "_symbol_provider_registry", None)
-        if reg is not None:
-            reg[lang_id] = provider
+        self._add_extension("formatter", lang_id, formatter, priority=priority)
+
+    def register_code_action_provider(self, lang_id: str, provider: Any) -> None:
+        """Registra um provedor de correções rápidas.
+
+        ``provider(texto, linha, col) -> list[dict]``, cada dict com ``title`` e
+        ``command`` (id de comando) e, opcionalmente, ``arguments``.
+        """
+        self._add_extension("code_action", lang_id, provider)
+
+    def register_symbol_provider(self, lang_id: str, provider: Any) -> None:
+        """Registra um provedor de símbolos para o esboço.
+
+        ``provider(texto) -> list[dict]`` com ``name``, ``kind``, ``line`` e ``children``.
+        """
+        self._add_extension("symbols", lang_id, provider)
+
+    # Interface
 
     def add_sidebar_panel(
         self,
@@ -615,19 +803,16 @@ class PluginAPI:
         title: str = "",
         position: str = "bottom",
     ) -> None:
-        """
-        Adiciona um painel na activity bar / sidebar.
+        """Adiciona um painel à barra de atividades.
 
-        ``factory(parent) -> tk.Widget`` - constrói o widget do painel.
-        ``title``        : título exibido no cabeçalho do painel.
-        ``position``     : ``"top"`` ou ``"bottom"`` na barra de atividades.
+        ``factory(parent) -> tk.Widget`` constrói o widget. ``title`` serve de dica quando
+        ``tooltip`` está vazio; ``position`` é aceito por compatibilidade e não muda nada.
         """
-        entry = (panel_id, icon, factory, tooltip, title, position)
-        self._sidebar_panels.append(entry)
-        with contextlib.suppress(tk.TclError):
-            if hasattr(self._app, "_register_plugin_panel"):
-                self._app._register_plugin_panel(
-                    panel_id, icon, factory, tooltip)
+        del position
+        app = self._app
+        if hasattr(app, "_register_plugin_panel"):
+            app._register_plugin_panel(panel_id, icon, factory, tooltip or title)
+            self._remember(lambda: app._unregister_plugin_panel(panel_id))
 
     def add_status_item(
         self,
@@ -639,36 +824,31 @@ class PluginAPI:
         tooltip: str = "",
         priority: int = 0,
     ) -> None:
-        """
-        Adiciona um item na status bar.
+        """Adiciona um item à barra de status.
 
-        ``text_fn()`` é chamado periodicamente para atualizar o texto.
-        ``click_fn()`` é chamado ao clicar no item.
-        ``side``     : ``"left"`` ou ``"right"``.
-        ``tooltip``  : texto exibido ao passar o mouse sobre o item.
-        ``priority`` : prioridade de ordenação (maior = mais próximo da borda).
+        ``text_fn()`` devolve o texto (reavaliado periodicamente e em ``update_status_item``).
+        ``click_fn()`` roda ao clicar. ``side``: ``"left"`` ou ``"right"``. ``priority``:
+        maior fica mais perto da borda.
         """
-        self._status_items[item_id] = (
-            text_fn, click_fn, side, tooltip, priority)
-        status = getattr(self._app, "_status", None)
-        if status and hasattr(status, "add_plugin_item"):
-            with contextlib.suppress(tk.TclError):
-                status.add_plugin_item(item_id, text_fn, click_fn, side)
+        status = self._status_bar()
+        if status is not None and hasattr(status, "add_plugin_item"):
+            status.add_plugin_item(item_id, text_fn, click_fn, side, tooltip=tooltip, priority=priority)
+            self._remember(lambda: self.remove_status_item(item_id))
+
+    def _status_bar(self) -> Any | None:
+        return getattr(self._app, "_status", None)
 
     def update_status_item(self, item_id: str) -> None:
-        """Força a atualização visual de um item da status bar."""
-        status = getattr(self._app, "_status", None)
-        if status and hasattr(status, "refresh_item"):
-            with contextlib.suppress(tk.TclError):
-                status.refresh_item(item_id)
+        """Reavalia o texto de um item da barra de status."""
+        status = self._status_bar()
+        if status is not None and hasattr(status, "refresh_item"):
+            status.refresh_item(item_id)
 
     def remove_status_item(self, item_id: str) -> None:
-        """Remove um item previamente adicionado na status bar."""
-        self._status_items.pop(item_id, None)
-        status = getattr(self._app, "_status", None)
-        if status and hasattr(status, "remove_plugin_item"):
-            with contextlib.suppress(tk.TclError):
-                status.remove_plugin_item(item_id)
+        """Remove um item da barra de status."""
+        status = self._status_bar()
+        if status is not None and hasattr(status, "remove_plugin_item"):
+            status.remove_plugin_item(item_id)
 
     def add_keybinding(
         self,
@@ -677,30 +857,26 @@ class PluginAPI:
         *,
         when: Any | None = None,
     ) -> None:
-        """
-        Vincula um atalho de teclado a um ID de comando ou callable.
+        """Vincula um atalho a um id de comando ou a uma função.
 
-        ``key_combo``: string de evento Tkinter, ex: ``"<Control-shift-p>"``.
-        ``when``     : predicado opcional - atalho só ativa quando retorna True.
+        ``key_combo``: sequência do Tkinter, ex. ``"<Control-Shift-H>"``.
+        ``when``     : predicado; com ele falso, o atalho passa adiante para outros vínculos.
         """
         if isinstance(cmd_id_or_fn, str):
-            self._keybindings.append((key_combo, cmd_id_or_fn))
-            with contextlib.suppress(tk.TclError):
-                if hasattr(self._app, "_bind_key"):
-                    self._app._bind_key(key_combo, cmd_id_or_fn)
+            cmd_id = cmd_id_or_fn
         else:
-            fn = (
-                cmd_id_or_fn
-                if when is None
-                else lambda: cmd_id_or_fn() if when() else None
+            self._key_counter += 1
+            cmd_id = f"{self._plugin_id or 'plugin'}.__atalho{self._key_counter}"
+            table = self._commands_table()
+            table.register(
+                CommandInfo(id=cmd_id, label=cmd_id, handler=cmd_id_or_fn, owner=self._plugin_id, category="")
             )
-            sintetico = f"__plugin_{self._plugin_id}_{id(fn)}"
-            self._commands[sintetico] = (sintetico, fn)
-            self._app._command_registry[sintetico] = (sintetico, fn)
-            self._keybindings.append((key_combo, sintetico))
-            with contextlib.suppress(tk.TclError):
-                if hasattr(self._app, "_bind_key"):
-                    self._app._bind_key(key_combo, sintetico)
+            self._remember(lambda: table.unregister(cmd_id, self._plugin_id))
+        app = self._app
+        if hasattr(app, "_bind_key"):
+            app._bind_key(key_combo, cmd_id, when)
+            self._commands_table().add_key(cmd_id, key_combo)
+            self._remember(lambda: app._unbind_key(key_combo, cmd_id))
 
     bind_key = add_keybinding
 
@@ -714,19 +890,16 @@ class PluginAPI:
         before: str = "",
         after: str = "",
     ) -> None:
-        """
-        Adiciona um item a um menu.
+        """Adiciona um item ao menu Plugins (ou a um submenu dele: ``"Plugins/Meu Plugin"``).
 
-        ``menu_path``  : ex. ``"Ferramentas"``, ``"Plugins/Meu Plugin"``.
-        ``accelerator``: texto de atalho exibido no menu (ex: ``"Ctrl+K"``).
-        ``before``     : ID de outro item - insere antes dele.
-        ``after``      : ID de outro item - insere após ele.
+        ``accelerator``: texto de atalho exibido ao lado do item. ``before`` e ``after``
+        são aceitos por compatibilidade; o item entra no fim do menu.
         """
-        self._menu_items.append(
-            (menu_path, label, handler, accelerator, before, after))
-        with contextlib.suppress(tk.TclError):
-            if hasattr(self._app, "_add_plugin_menu_item"):
-                self._app._add_plugin_menu_item(menu_path, label, handler)
+        del before, after
+        app = self._app
+        if hasattr(app, "_add_plugin_menu_item"):
+            app._add_plugin_menu_item(menu_path, label, handler, accelerator)
+            self._remember(lambda: app._remove_plugin_menu_item(menu_path, label))
 
     def add_context_menu_item(
         self,
@@ -736,19 +909,18 @@ class PluginAPI:
         *,
         when: Any | None = None,
     ) -> None:
-        """
-        Adiciona item a menu de contexto.
+        """Adiciona um item a um menu de contexto.
 
-        ``context``: ``"editor"``, ``"file_tree"``, ``"tab"``, ``"terminal"``.
+        ``context``: ``"editor"`` ou ``"file_tree"``. ``handler`` recebe o alvo do clique
+        (o caminho, na árvore); no editor não recebe nada.
+        ``when`` é avaliado a cada abertura do menu.
         """
-        self._context_menu_items.append((context, label, handler, ""))
-        with contextlib.suppress(tk.TclError):
-            if hasattr(self._app, "_add_context_menu_item"):
-                self._app._add_context_menu_item(context, label, handler, when)
+        self._add_extension("context_menu", context, handler, label=label, when=when)
 
     def register_decorator(self, name: str, factory: Any) -> None:
-        """Registra um decorador visual para o editor (anotações inline)."""
-        self._decorators.append((name, factory))
+        """Obsoleto: nunca teve efeito. Use ``add_highlight`` ou ``add_inlay_hint``."""
+        del factory
+        logger.warning("Plugin %s: register_decorator('%s') é obsoleto e não faz nada.", self._plugin_id, name)
 
     def add_gutter_icon(
         self,
@@ -757,11 +929,14 @@ class PluginAPI:
         tooltip: str = "",
         on_click: Any | None = None,
     ) -> None:
-        """Adiciona ícone na calha do editor na linha ``line`` (base 1)."""
-        with contextlib.suppress(tk.TclError):
-            pane = self.get_active_editor()
-            if pane and hasattr(pane, "add_gutter_icon"):
-                pane.add_gutter_icon(line, icon, tooltip, on_click)
+        """Adiciona um ícone na calha do editor ativo (linha base 1).
+
+        Depende de suporte do editor, que ainda não existe: por ora a chamada não tem efeito.
+        """
+        pane = self.get_active_editor()
+        if pane is not None and hasattr(pane, "add_gutter_icon"):
+            pane.add_gutter_icon(line, icon, tooltip, on_click, owner=self._plugin_id)
+            self._remember(lambda: pane.remove_plugin_marks(self._plugin_id))
 
     def add_inlay_hint(
         self,
@@ -771,11 +946,14 @@ class PluginAPI:
         *,
         fg: str = "#888888",
     ) -> None:
-        """Adiciona hint inline (texto fantasma) após a posição (linha, col)."""
-        with contextlib.suppress(tk.TclError):
-            pane = self.get_active_editor()
-            if pane and hasattr(pane, "add_inlay_hint"):
-                pane.add_inlay_hint(line, col, text, fg=fg)
+        """Adiciona um texto fantasma após ``(line, col)`` do editor ativo.
+
+        Depende de suporte do editor, que ainda não existe: por ora a chamada não tem efeito.
+        """
+        pane = self.get_active_editor()
+        if pane is not None and hasattr(pane, "add_inlay_hint"):
+            pane.add_inlay_hint(line, col, text, fg=fg, owner=self._plugin_id)
+            self._remember(lambda: pane.remove_plugin_marks(self._plugin_id))
 
     def add_highlight(
         self,
@@ -788,7 +966,7 @@ class PluginAPI:
         bg: str = "#ffff00",
         fg: str = "",
     ) -> None:
-        """Realça uma região no editor ativo com uma tag colorida."""
+        """Realça uma região do editor ativo."""
         pane = self.get_active_editor()
         if pane:
             with contextlib.suppress(tk.TclError):
@@ -796,68 +974,63 @@ class PluginAPI:
                 if fg:
                     kw["foreground"] = fg
                 pane.text.tag_configure(tag, **kw)
-                pane.text.tag_add(
-                    tag, f"{line_start}.{col_start}", f"{line_end}.{col_end}"
-                )
+                pane.text.tag_add(tag, f"{line_start}.{col_start}", f"{line_end}.{col_end}")
 
     def remove_highlight(self, tag: str = "plugin_highlight") -> None:
-        """Remove o highlight da tag especificada no editor ativo."""
+        """Remove o realce de ``tag`` no editor ativo."""
         pane = self.get_active_editor()
         if pane:
             with contextlib.suppress(tk.TclError):
                 pane.text.tag_remove(tag, "1.0", "end")
 
-    def on(self, event: str, handler: Any, *, priority: int = 0) -> None:
+    # Eventos
+
+    def on(self, event: str, handler: Any, *, priority: int = 0, lang: str = "") -> None:
+        """Assina um evento do editor ou de outro plugin.
+
+        Eventos do núcleo: ``CORE_EVENTS``. Eventos de plugins usam nomes com namespace
+        (``"meu_plugin.pronto"``). Maior ``priority`` roda primeiro. O handler declara só
+        os argumentos que quer receber. Em ``before_save`` e ``before_format``, devolver
+        ``False`` cancela a ação. Com ``lang``, só roda para essa linguagem.
         """
-        Assina um evento do editor ou do ciclo de vida.
+        table = self._hooks_table()
+        table.add(event, handler, priority=priority, owner=self._plugin_id, lang=lang)
+        self._remember(lambda: table.remove(event, handler))
 
-        Eventos do núcleo: ``file_open``, ``file_save``, ``file_close``,
-        ``text_change``, ``cursor_move``, ``theme_change``, ``lang_change``,
-        ``app_ready``, ``before_save``, ``after_save``, ``before_format``,
-        ``after_format``, ``lint_complete``, ``terminal_line``, ``git_commit``,
-        ``tab_change``, ``workspace_set``, ``plugin_loaded``, etc.
-
-        Eventos customizados de outros plugins também são suportados.
-        ``priority``: prioridade de chamada (maior = chamado primeiro).
-        """
-
-        self._hooks[event].append((priority, handler))
-        self._hooks[event].sort(key=lambda x: -x[0])
-
-        if handler not in self._app._plugin_hooks[event]:
-            self._app._plugin_hooks[event].append(handler)
+    def on_lang(self, lang: str, handler: Any, *, event: str = "file_open") -> None:
+        """Roda ``handler`` quando um arquivo de ``lang`` é aberto (ou, com ``event``, no evento dado)."""
+        self.on(event, handler, lang=lang)
+        if event == "file_open":
+            self.on("lang_change", handler, lang=lang)
 
     def once(self, event: str, handler: Any) -> None:
-        """Assina um evento exatamente uma vez; desinscreve automaticamente."""
-        disparado = [False]
+        """Assina um evento exatamente uma vez."""
+        fired = [False]
 
-        def _wrapper(*args: Any, **kwargs: Any) -> None:
-            if not disparado[0]:
-                disparado[0] = True
-                self.off(event, _wrapper)
-                handler(*args, **kwargs)
+        def _wrapper(*args: Any, **kwargs: Any) -> Any:
+            if fired[0]:
+                return None
+            fired[0] = True
+            self.off(event, _wrapper)
+            return call_flexible(handler, *args, **kwargs)
 
         self.on(event, _wrapper)
 
     def off(self, event: str, handler: Any) -> None:
-        """Remove o handler registrado para o evento de plugin."""
-
-        self._hooks[event] = [
-            item
-            for item in self._hooks[event]
-            if (item[1] if isinstance(item, tuple) else item) is not handler
-        ]
-        with contextlib.suppress(tk.TclError):
-            self._app._plugin_hooks[event].remove(handler)
+        """Cancela a assinatura de ``handler`` em ``event``."""
+        self._hooks_table().remove(event, handler)
 
     def emit(self, event: str, *args: Any, **kwargs: Any) -> None:
-        """
+        """Dispara um evento próprio. Use nomes com namespace: ``"meu_plugin.dados_prontos"``."""
+        self._hooks_table().fire(event, *args, **kwargs)
 
-        Use nomes com namespace para evitar colisões: ``"meu_plugin.dados_prontos"``.
-        """
-        for handler in list(self._app._plugin_hooks.get(event, [])):
-            with contextlib.suppress(tk.TclError):
-                handler(*args, **kwargs)
+    def require(self, plugin_id: str) -> Any:
+        """Devolve o módulo de outro plugin ativo, ou levanta ``LookupError`` se não houver."""
+        mod = self.get_plugin(plugin_id)
+        if mod is None:
+            raise LookupError(f"O plugin '{plugin_id}' não está ativo.")
+        return mod
+
 
     def get_active_editor(self) -> Any | None:
         """Retorna o EditorPane ativo, ou None."""
@@ -868,10 +1041,7 @@ class PluginAPI:
 
     def get_all_editors(self) -> list[Any]:
         """Retorna a lista de todos os painéis de editor abertos."""
-        with contextlib.suppress(tk.TclError):
-            if hasattr(self._app, "_all_panes"):
-                return list(self._app._all_panes())
-        return []
+        return list(getattr(self._app, "_editors", []))
 
     def get_text(self) -> str:
         """Retorna o texto completo do editor ativo."""
@@ -939,7 +1109,7 @@ class PluginAPI:
         return ""
 
     def get_line_count(self) -> int:
-        """Retorna o total de lines no editor ativo."""
+        """Retorna o total de linhas do editor ativo."""
         pane = self.get_active_editor()
         if pane:
             with contextlib.suppress(tk.TclError):
@@ -1095,7 +1265,7 @@ class PluginAPI:
 
         ``locale``  : tag BCP-47 (ex: ``"pt-BR"``, ``"tl"``, ``"ja"``).
         ``translations``: ``{chave: string_traduzida}``.
-        ``label``   : name legível exibido no seletor de idioma da UI
+        ``label``   : nome legível exibido no seletor de idioma da UI
                       (ex: ``"Tagalog (Filipino)"``). Quando omitido, usa
                       o valor da chave ``"lang.name"`` nas translations,
                       ou o próprio código do locale.
@@ -1111,23 +1281,30 @@ class PluginAPI:
         return _t(key, **kwargs)
 
     def get_config(self, key: str, default: Any = None) -> Any:
-        """Lê um valor de configuração."""
+        """Lê um valor de configuração. Chaves com credenciais não são expostas a plugins."""
+        if _is_private_key(key):
+            return default
         return self._app._cfg.get(key, default)
 
     def set_config(self, key: str, value: Any) -> None:
-        """Grava um valor de configuração e persiste no disco."""
+        """Grava um valor de configuração e persiste no disco.
+
+        Raises:
+            PermissionError: a chave guarda credenciais ou controla a segurança dos plugins.
+        """
+        if _is_private_key(key) or _is_protected_key(key):
+            raise PermissionError(f"Plugins não podem alterar a configuração '{key}'.")
         self._app._cfg.set(key, value)
         self._app._cfg.save()
 
     def watch_config(self, key: str, callback: Any) -> None:
-        """
-        Registra callback chamado quando ``key`` muda.
-
-        """
-        self._config_watchers[key].append(callback)
-        with contextlib.suppress(tk.TclError):
-            if hasattr(self._app._cfg, "watch"):
-                self._app._cfg.watch(key, callback)
+        """Chama ``callback(novo_valor)`` quando ``key`` mudar. Cancelado ao desativar o plugin."""
+        if _is_private_key(key):
+            return
+        cfg = self._app._cfg
+        cfg.on_change(key, callback)
+        self._config_watchers.append((key, callback))
+        self._remember(lambda: cfg.off_change(key, callback))
 
     def migrate_config(self, migrations: dict[str, str]) -> None:
         """
@@ -1172,42 +1349,43 @@ class PluginAPI:
         """
         from src.ui.settings_editor import SettingsEditor
 
-        for entry in settings:
-            if isinstance(entry, dict):
-                entry = (
-                    entry.get("key", ""),
-                    f"{category} \u203a " + entry.get("label", ""),
-                    entry.get("description", entry.get("desc", "")),
-                    entry.get("kind", entry.get("type", "text")),
-                    entry.get("default"),
-                    entry.get("opts", entry.get("choices")),
-                    entry.get("type_hint"),
-                    entry.get("example"),
+        schema = SettingsEditor._EXTRA_SCHEMA
+        added: list[tuple] = []
+        for raw in settings:
+            if isinstance(raw, dict):
+                entry: tuple = (
+                    raw.get("key", ""),
+                    f"{category} \u203a " + raw.get("label", ""),
+                    raw.get("description", raw.get("desc", "")),
+                    raw.get("kind", raw.get("type", "text")),
+                    raw.get("default"),
+                    raw.get("opts", raw.get("choices")),
+                    raw.get("type_hint"),
+                    raw.get("example"),
                 )
-            if len(entry) >= 4:
-                padded = tuple(entry) + (None,) * (8 - len(entry))
-                SettingsEditor._EXTRA_SCHEMA.append(padded)
+            else:
+                entry = tuple(raw)
+            if len(entry) < 4:
+                continue
+            padded = entry + (None,) * (8 - len(entry))
+            if any(item[0] == padded[0] for item in schema):
+                schema[:] = [item for item in schema if item[0] != padded[0]]
+            schema.append(padded)
+            added.append(padded)
+            key, default = padded[0], padded[4]
+            if key and default is not None and self._app._cfg.get(key, _MISSING) is _MISSING:
+                self._app._cfg._data.setdefault(key, default)
 
-        for entry in settings:
-            key = (
-                entry.get("key")
-                if isinstance(entry, dict)
-                else (entry[0] if entry else None)
-            )
-            pattern = (
-                entry.get("default")
-                if isinstance(entry, dict)
-                else (entry[4] if len(entry) > 4 else None)
-            )
-            if key and pattern is not None:
-                _AUSENTE = object()
-                if self._app._cfg.get(key, _AUSENTE) is _AUSENTE:
-                    with contextlib.suppress(tk.TclError):
-                        self._app._cfg._data.setdefault(key, pattern)
+        def undo() -> None:
+            schema[:] = [item for item in schema if item not in added]
+
+        self._remember(undo)
 
     def get_workspace_folder(self) -> Path | None:
         """Retorna a pasta raiz do workspace atual, ou None."""
         return getattr(self._app, "_workspace", None)
+
+    _SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache", ".idea"})
 
     def get_workspace_files(
         self,
@@ -1216,25 +1394,34 @@ class PluginAPI:
         exclude: list[str] | None = None,
         max_results: int = 5000,
     ) -> list[Path]:
-        """
-        Retorna arquivos do workspace que correspondem ao padrão glob.
+        """Arquivos do workspace que casam com o glob ``pattern``.
 
-        ``exclude``: lista de padrões glob a ignorar (ex: ``["**/.git/**"]``).
+        ``exclude``: globs a ignorar (``["**/dist/**"]``). Pastas como ``.git`` e
+        ``node_modules`` são sempre puladas, a menos que o próprio ``pattern`` as cite.
         """
         root = self.get_workspace_folder()
         if root is None:
             return []
-        excluir = set(exclude or [])
-        resultados: list[Path] = []
+        return self._glob_files(Path(root), pattern, exclude or [], max_results)
+
+    def _glob_files(self, root: Path, pattern: str, exclude: list[str], limit: int) -> list[Path]:
+        if Path(pattern).is_absolute() or ".." in Path(pattern).parts:
+            raise ValueError("O padrão deve ficar dentro da pasta de busca.")
+        explicit = any(part in self._SKIP_DIRS for part in Path(pattern).parts)
+        out: list[Path] = []
         for p in root.glob(pattern):
+            rel = p.relative_to(root)
+            if not explicit and any(part in self._SKIP_DIRS for part in rel.parts[:-1]):
+                continue
             if not p.is_file():
                 continue
-            if any(p.match(ex) for ex in excluir):
+            posix = rel.as_posix()
+            if any(_glob_match(posix, ex) for ex in exclude):
                 continue
-            resultados.append(p)
-            if len(resultados) >= max_results:
+            out.append(p)
+            if len(out) >= limit:
                 break
-        return resultados
+        return out
 
     def find_files(
         self,
@@ -1243,11 +1430,11 @@ class PluginAPI:
         root: Path | None = None,
         max_results: int = 1000,
     ) -> list[Path]:
-        """Encontra arquivos via glob sob ``root`` (padrão: workspace)."""
-        root = root or self.get_workspace_folder()
-        if root is None:
+        """Encontra arquivos por glob sob ``root`` (padrão: o workspace)."""
+        base = root or self.get_workspace_folder()
+        if base is None:
             return []
-        return list(root.glob(pattern))[:max_results]
+        return self._glob_files(Path(base), pattern, [], max_results)
 
     def get_storage(self) -> PluginStorage:
         """
@@ -1260,28 +1447,16 @@ class PluginAPI:
         return self._storage
 
     def create_output_channel(self, name: str) -> OutputChannel:
-        """
-        Cria (ou recupera) um canal de saída nomeado.
-
-        O canal aparece no Output Panel; texto escrito nele é preservado
-        entre recarregamentos.
-        """
+        """Cria (ou recupera) um canal de saída nomeado, visível no painel Output."""
         if name not in self._output_channels:
-            canal = OutputChannel(name, self._app)
-            self._output_channels[name] = canal
-            with contextlib.suppress(tk.TclError):
-                output = getattr(self._app, "_output", None)
-                if output and hasattr(output, "register_channel"):
-                    output.register_channel(name)
+            self._output_channels[name] = OutputChannel(name, self._app)
+            panel = getattr(self._app, "_output_panel", None)
+            if panel is not None and hasattr(panel, "add_channel"):
+                run_on_ui(self._app, lambda: panel.add_channel(name))
         return self._output_channels[name]
 
     def get_logger(self, *, with_channel: bool = True) -> PluginLogger:
-        """
-        Retorna logger estruturado para este plugin.
-
-        Se ``with_channel=True`` (padrão), saída também vai ao OutputChannel
-        com o name do plugin.
-        """
+        """Logger do plugin; com ``with_channel`` (padrão) também escreve no canal do plugin."""
         canal: OutputChannel | None = None
         if with_channel and self._plugin_id:
             canal = self.create_output_channel(self._plugin_id)
@@ -1307,10 +1482,7 @@ class PluginAPI:
         *args: Any,
         **kwargs: Any,
     ) -> Any:
-        """
-
-        não estiver disponível.
-        """
+        """Chama ``method`` de outro plugin ativo; ``None`` se o plugin ou o método não existir."""
         mod = self.get_plugin(plugin_id)
         if mod is None:
             return None
@@ -1319,27 +1491,33 @@ class PluginAPI:
             return fn(*args, **kwargs)
         return None
 
+    def _clipboard_root(self) -> Any:
+        return getattr(self._app, "_root", None) or self._app
+
     def read_clipboard(self) -> str:
-        """Retorna o texto atual da área de transferência."""
-        with contextlib.suppress(tk.TclError):
-            root = (
-                self._app.winfo_toplevel()
-                if hasattr(self._app, "winfo_toplevel")
-                else self._app
-            )
-            return root.clipboard_get()
-        return ""
+        """Texto atual da área de transferência (vazio se não houver texto)."""
+        try:
+            return self._clipboard_root().clipboard_get()
+        except (tk.TclError, AttributeError):
+            return ""
 
     def write_clipboard(self, text: str) -> None:
         """Define o texto da área de transferência."""
-        with contextlib.suppress(tk.TclError):
-            root = (
-                self._app.winfo_toplevel()
-                if hasattr(self._app, "winfo_toplevel")
-                else self._app
-            )
+        root = self._clipboard_root()
+        with contextlib.suppress(tk.TclError, AttributeError):
             root.clipboard_clear()
             root.clipboard_append(text)
+
+    def _call_on_ui(self, fn: Any) -> None:
+        """Roda ``fn`` na thread da interface; o erro de um plugin é registrado, não propagado."""
+
+        def _run() -> None:
+            try:
+                fn()
+            except Exception as exc:
+                logger.warning("Plugin %s: erro em timer: %s", self._plugin_id, exc)
+
+        run_on_ui(self._app, _run)
 
     def set_timeout(self, delay_ms: int, fn: Any) -> int:
         """
@@ -1354,8 +1532,7 @@ class PluginAPI:
         def _disparar() -> None:
             with self._lock:
                 self._timers.pop(handle, None)
-            with contextlib.suppress(tk.TclError):
-                fn()
+            self._call_on_ui(fn)
 
         timer = threading.Timer(delay_ms / 1000.0, _disparar)
         timer.daemon = True
@@ -1375,12 +1552,13 @@ class PluginAPI:
             self._timer_counter += 1
             handle = self._timer_counter
         parado = threading.Event()
+        with self._lock:
+            self._interval_stops[handle] = parado
 
         def _loop() -> None:
             if parado.is_set():
                 return
-            with contextlib.suppress(tk.TclError):
-                fn()
+            self._call_on_ui(fn)
             if not parado.is_set():
                 t = threading.Timer(interval_ms / 1000.0, _loop)
                 t.daemon = True
@@ -1400,6 +1578,9 @@ class PluginAPI:
         """Cancela um timer criado com ``set_timeout`` ou ``set_interval``."""
         with self._lock:
             timer = self._timers.pop(handle, None)
+            stop = self._interval_stops.pop(handle, None)
+        if stop is not None:
+            stop.set()  # vale também quando chamado de dentro do próprio callback do intervalo
         if timer is not None:
             timer.cancel()
 
@@ -1446,51 +1627,6 @@ class PluginAPI:
         return _throttled
 
 
-_SANDBOX_BLOCKED_MODULES: frozenset[str] = frozenset(
-    {
-        "ctypes",
-        "ctypes.util",
-        "ctypes.cdll",
-        "subprocess",
-        "socket",
-        "ssl",
-        "multiprocessing",
-        "pty",
-        "termios",
-        "tty",
-        "winreg",
-        "winrm",
-        "_winapi",
-        "msvcrt",
-        "cffi",
-        "cffi.api",
-        "os",
-        "importlib",
-        "importlib.util",
-    }
-)
-
-_SANDBOX_WARN_MODULES: frozenset[str] = frozenset(
-    {
-        "pathlib",
-        "shutil",
-        "requests",
-        "urllib",
-        "urllib.request",
-        "http.client",
-        "ftplib",
-        "smtplib",
-        "imaplib",
-        "threading",
-        "concurrent",
-        "asyncio",
-        "pickle",
-        "shelve",
-        "marshal",
-        "sys",
-    }
-)
-
 _TRUSTED_PLUGINS_FILE: Path = CONFIG_DIR / "trusted_plugins.json"
 
 
@@ -1509,64 +1645,36 @@ def _load_trusted_plugins() -> dict[str, str]:
 
 
 def _save_trusted_plugins(trusted: dict[str, str]) -> None:
-    """Persiste o mapa de plugins confiáveis (plugin_id -> sha256) no disco."""
+    """Grava o mapa de plugins confiáveis (plugin_id -> sha256) sem deixar arquivo pela metade."""
     with contextlib.suppress(OSError):
         CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        _TRUSTED_PLUGINS_FILE.write_text(
-            json.dumps({"trusted": dict(sorted(trusted.items()))},
-                       indent=2), "utf-8"
-        )
+        tmp = _TRUSTED_PLUGINS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"trusted": dict(sorted(trusted.items()))}, indent=2), "utf-8")
+        tmp.replace(_TRUSTED_PLUGINS_FILE)
 
 
 def _sandbox_check_imports(source: str) -> tuple[list[str], list[str]]:
+    """Analisa o código de um plugin.
+
+    Retorna ``(bloqueados, avisos)``. Em ``bloqueados`` entram imports proibidos e
+    chamadas dinâmicas (``eval``, ``exec``, ``__import__``...); em ``avisos``, imports
+    que só merecem atenção. É uma verificação estática, não uma sandbox.
     """
-    Analisa estaticamente o código-fonte do plugin.
-
-    Usa AST parsing para precisão; faz fallback para regex.
-    Retorna ``(imports_bloqueados, imports_com_aviso)``.
-    """
-    encontrados: set[str] = set()
-
-    with contextlib.suppress(SyntaxError, Exception):
-        arvore = ast.parse(source, mode="exec")
-        for no in ast.walk(arvore):
-            if isinstance(no, ast.Import):
-                for alias in no.names:
-                    encontrados.add(alias.name)
-            elif isinstance(no, ast.ImportFrom) and no.module:
-                encontrados.add(no.module)
-
-    import_re = re.compile(r"^\s*(?:import|from)\s+([\w\.]+)", re.MULTILINE)
-    for m in import_re.finditer(source):
-        encontrados.add(m.group(1))
-
-    bloqueados: list[str] = []
-    warnings: list[str] = []
-    for mod in encontrados:
-        root = mod.split(".")[0]
-        if mod in _SANDBOX_BLOCKED_MODULES or root in _SANDBOX_BLOCKED_MODULES:
-            bloqueados.append(mod)
-        elif mod in _SANDBOX_WARN_MODULES or root in _SANDBOX_WARN_MODULES:
-            warnings.append(mod)
-
-    warnings = [a for a in warnings if a not in bloqueados]
-    return bloqueados, warnings
+    found = scan_source(source)
+    return found.flagged, found.warned
 
 
 def _get_plugin_source(path: Path) -> str:
-    """Retorna o código-fonte do plugin para análise estática."""
-    with contextlib.suppress(tk.TclError):
-        if path.suffix == ".py":
-            return path.read_text("utf-8", errors="replace")
-        if path.suffix == ".zip":
-            with zipfile.ZipFile(path) as zf:
-                for name in ("plugin.py", "__init__.py"):
-                    if name in zf.namelist():
-                        return zf.read(name).decode("utf-8", errors="replace")
-        if path.is_dir():
-            py = path / "plugin.py"
-            if py.exists():
-                return py.read_text("utf-8", errors="replace")
+    """Código do ponto de entrada do plugin (``plugin.py``, ``__init__.py`` ou o próprio ``.py``)."""
+    files = plugin_sources(path)
+    if not files:
+        return ""
+    if path.suffix == ".py" and path.is_file():
+        return next(iter(files.values()))
+    for wanted in ("plugin.py", "__init__.py"):
+        for name in sorted(files, key=len):
+            if name == wanted or name.endswith("/" + wanted):
+                return files[name]
     return ""
 
 

@@ -1,4 +1,4 @@
-# 🛠️ Solução de Problemas
+# Solução de Problemas
 
 Guia de diagnóstico técnico (comandos, logs, causas) para os problemas mais comuns. Para respostas rápidas em formato pergunta-resposta, veja também a [FAQ](faq.md).
 
@@ -6,6 +6,7 @@ Guia de diagnóstico técnico (comandos, logs, causas) para os problemas mais co
 
 ## Índice
 
+- [Diagnóstico automático (`doctor.py`)](#diagnóstico-automático-doctorpy)
 - [O Codis não abre / tela preta](#o-codis-não-abre--tela-preta)
 - [Erro: "No module named tkinter"](#erro-no-module-named-tkinter)
 - [Fontes distorcidas ou ilegíveis](#fontes-distorcidas-ou-ilegíveis)
@@ -19,6 +20,19 @@ Guia de diagnóstico técnico (comandos, logs, causas) para os problemas mais co
 - [Plugins não carregam](#plugins-não-carregam)
 - [Configurações corrompidas / reset](#configurações-corrompidas--reset)
 - [Coletar informações para reportar bug](#coletar-informações-para-reportar-bug)
+
+---
+
+## Diagnóstico automático (`doctor.py`)
+
+Antes de procurar o problema à mão, rode o diagnóstico na raiz do projeto. Ele confere a versão do Python, o Tkinter, as
+dependências opcionais, as ferramentas de build e o display, e diz exatamente o que falta e como corrigir:
+
+```bash
+python doctor.py             # resumo
+python doctor.py --verbose   # com detalhes de cada verificação
+python doctor.py --json      # saída para scripts e relatórios de bug
+```
 
 ---
 
@@ -316,7 +330,7 @@ CODIS_DEBUG=1 python run.py 2>&1 | tail -100
 ```
 
 Cole essas informações no template de bug report:
-[🐛 Abrir bug report](https://github.com/KillovSky/Codis/issues/new?template=bug_report.yml)
+[Abrir bug report](https://github.com/KillovSky/Codis/issues/new?template=bug_report.yml)
 
 ---
 
@@ -329,6 +343,17 @@ encontrado"*:
 
 1. Instale o Python em python.org (marque *Add to PATH*), ou
 2. defina `CODIS_PYTHON` com o caminho do `python`/`python.exe` e reinicie.
+
+### Usar um ambiente virtual (venv)
+
+O Codis compilado pode rodar em cima de um venv (por exemplo, um criado em **Ferramentas → Gerenciador Pip → Envs**):
+
+1. Ao criar o venv, responda *Sim* a "Usar como ambiente do Codis?" - ou clique em **▶ Usar** num venv existente.
+2. Clique em **↻ Reiniciar agora** quando a faixa de aviso aparecer. Pip, LSP, code runner e terminal já usam o venv na hora; os módulos do próprio Codis (Pillow, markdown...) passam a vir do venv depois de reiniciar.
+
+Também é possível escolher na partida: `Codis --venv /caminho/do/venv`, a variável `CODIS_VENV=/caminho/do/venv`, ou abrir o Codis num shell com o venv ativado. `--no-venv` (ou `CODIS_VENV=off`) ignora qualquer venv e **⏻ Desativar** volta ao Python do sistema.
+
+Se o painel avisar que o Python do venv difere do embutido no Codis, recrie o venv com a mesma versão menor do Python do executável (3.12); até lá só pip, LSP e terminal usam o venv. Um venv inválido é ignorado e o Codis abre normalmente.
 
 Garantias contra cascata de processos: o Codis nunca executa a si mesmo como Python;
 quando chamado como `Codis -m modulo` ou `Codis -c codigo` ele se comporta como

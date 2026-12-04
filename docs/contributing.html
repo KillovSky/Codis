@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-guia-de-contribuição---codis">🤝 Guia de Contribuição - Codis<a class="anchor" href="#-guia-de-contribuição---codis" aria-label="Link para esta seção">#</a></h1>
+<h1 id="guia-de-contribuição---codis">Guia de Contribuição - Codis<a class="anchor" href="#guia-de-contribuição---codis" aria-label="Link para esta seção">#</a></h1>
 <p>Obrigado por considerar contribuir com o Codis! Este guia explica tudo que você precisa saber para ter sua contribuição aceita.</p>
 <hr />
 <h2 id="formas-de-contribuir">Formas de Contribuir<a class="anchor" href="#formas-de-contribuir" aria-label="Link para esta seção">#</a></h2>
@@ -115,39 +117,39 @@
 </thead>
 <tbody>
 <tr>
-<td>🐛 <strong>Reportar bug</strong></td>
+<td><strong>Reportar bug</strong></td>
 <td><a href="https://github.com/KillovSky/Codis/issues/new?template=bug_report.yml" target="_blank" rel="noopener">Issue (Bug)</a></td>
 </tr>
 <tr>
-<td>💡 <strong>Sugerir feature</strong></td>
+<td><strong>Sugerir feature</strong></td>
 <td><a href="https://github.com/KillovSky/Codis/issues/new?template=feature_request.yml" target="_blank" rel="noopener">Feature Request</a></td>
 </tr>
 <tr>
-<td>🖼️ <strong>Screenshots</strong></td>
+<td><strong>Screenshots</strong></td>
 <td>Capturas do editor em diferentes SOs, temas e painéis para a wiki</td>
 </tr>
 <tr>
-<td>🌍 <strong>Traduções</strong></td>
+<td><strong>Traduções</strong></td>
 <td>Edite em <code>src/locales/</code> ou via plugin</td>
 </tr>
 <tr>
-<td>🎨 <strong>Criar tema</strong></td>
+<td><strong>Criar tema</strong></td>
 <td>Veja <a href="#criando-um-tema">Criando um Tema</a></td>
 </tr>
 <tr>
-<td>🧩 <strong>Criar plugin</strong></td>
+<td><strong>Criar plugin</strong></td>
 <td>Veja <a href="plugins.html">wiki/plugins.md</a></td>
 </tr>
 <tr>
-<td>📝 <strong>Melhorar docs</strong></td>
+<td><strong>Melhorar docs</strong></td>
 <td>Edite os arquivos em <code>wiki/</code></td>
 </tr>
 <tr>
-<td>🧪 <strong>Testes</strong></td>
+<td><strong>Testes</strong></td>
 <td>Expanda <code>tests/</code> para <code>src/ui/</code> e integração</td>
 </tr>
 <tr>
-<td>💻 <strong>Código</strong></td>
+<td><strong>Código</strong></td>
 <td>Veja o <a href="#fluxo-de-contribui%C3%A7%C3%A3o">Fluxo de Contribuição</a></td>
 </tr>
 </tbody>
@@ -169,7 +171,8 @@ git checkout -b i18n/update-fr-locale        # traduções
 </code></pre>
 <h3 id="3-configure-o-ambiente">3. Configure o Ambiente<a class="anchor" href="#3-configure-o-ambiente" aria-label="Link para esta seção">#</a></h3>
 <pre><code class="language-bash">pip install -r requirements.txt
-pip install pytest pytest-cov flake8 pylint
+make install-dev   # pytest, ruff, pylint, mypy, black, isort e demais ferramentas de desenvolvimento
+python doctor.py   # confere Python, Tkinter, dependências e display
 </code></pre>
 <p>Linux - instale o Tkinter:</p>
 <pre><code class="language-bash">sudo apt install python3-tk   # Ubuntu/Debian
@@ -183,27 +186,14 @@ sudo dnf install python3-tkinter  # Fedora
 <li>Uma mudança por commit (não misture feature com bugfix)</li>
 </ul>
 <h3 id="5-verifique-antes-de-submeter">5. Verifique Antes de Submeter<a class="anchor" href="#5-verifique-antes-de-submeter" aria-label="Link para esta seção">#</a></h3>
-<pre><code class="language-bash"># Sintaxe de todos os arquivos Python
-find src/ -name &quot;*.py&quot; -print0 | xargs -0 python -m py_compile
+<pre><code class="language-bash">make test          # testes headless (sem display gráfico)
+make lint          # ruff + pylint
+make check-calls   # chamadas self.metodo() para métodos que não existem
+make docs-check    # docs/ atualizado e números dos .md batendo com o código
+make pre-commit    # formato + lint + tipos + testes, de uma vez
 
-# Testes headless (sem display gráfico)
-pytest tests/ -v
-
-# Com cobertura
-pytest tests/ --cov=src --cov-report=term-missing
-
-# Módulo específico
-pytest tests/test_config.py -v
-
-# Para no primeiro falho
-pytest tests/ -x
-
-# Estilo
-flake8 src/ run.py --max-line-length=180
-
-# Imports principais
-python -c &quot;from src.config import ConfigManager; print('OK')&quot;
-python -c &quot;from src.app import CodisApp; print('OK')&quot;
+pytest tests/test_config.py -v   # um módulo específico
+pytest tests/ -x                 # para no primeiro que falhar
 </code></pre>
 <p>→ <a href="https://github.com/KillovSky/Codis/blob/main/tests/README.md" target="_blank" rel="noopener">Documentação completa dos testes</a></p>
 <h3 id="6-sincronize-com-o-upstream">6. Sincronize com o Upstream<a class="anchor" href="#6-sincronize-com-o-upstream" aria-label="Link para esta seção">#</a></h3>
@@ -239,15 +229,15 @@ git rebase upstream/main
 </code></pre>
 <h3 id="thread-safety---crítico">Thread Safety - CRÍTICO<a class="anchor" href="#thread-safety---crítico" aria-label="Link para esta seção">#</a></h3>
 <p>O Tkinter <strong>não é thread-safe total</strong>. Toda manipulação de widget deve ocorrer na main thread:</p>
-<pre><code class="language-python"># ❌ ERRADO - pode crashar ou corromper o estado da UI
+<pre><code class="language-python"># ERRADO - pode crashar ou corromper o estado da UI
 def minha_thread():
     self._label.config(text=&quot;novo texto&quot;)
 
-# ✅ CORRETO - agenda na main thread
+# CORRETO - agenda na main thread
 def minha_thread():
     self.after(0, lambda: self._label.config(text=&quot;novo texto&quot;))
 
-# ✅ CORRETO - com dados de retorno
+# CORRETO - com dados de retorno
 def minha_thread():
     result = calcular_algo()
     self.after(0, lambda r=result: self._apply_result(r))
@@ -256,10 +246,10 @@ def minha_thread():
 <p>Toda string visível ao usuário deve usar <code>_t()</code>:</p>
 <pre><code class="language-python">from src.i18n import _t
 
-# ❌ ERRADO
+# ERRADO
 tk.Label(self, text=&quot;Salvar arquivo&quot;)
 
-# ✅ CORRETO
+# CORRETO
 tk.Label(self, text=_t(&quot;ui.save_file&quot;, &quot;Salvar arquivo&quot;))
 </code></pre>
 <p><strong>Fluxo para novas strings:</strong></p>
@@ -277,22 +267,24 @@ python translator.py
 </code></pre>
 <hr />
 <h2 id="criando-um-tema">Criando um Tema<a class="anchor" href="#criando-um-tema" aria-label="Link para esta seção">#</a></h2>
-<p>Temas ficam em <code>src/theme/base.py</code>. Para criar um novo, adicione dentro de <code>_define_themes()</code>:</p>
-<pre><code class="language-python">_add(Theme(
-    name=&quot;meu_tema&quot;,
-    dark=True,
-    bg=&quot;#1a1a2e&quot;,
-    fg=&quot;#e0e0ff&quot;,
-    editor_bg=&quot;#12122a&quot;,
-    cursor=&quot;#6c63ff&quot;,
-    accent=&quot;#6c63ff&quot;,
-    # ... todos os campos obrigatórios
-))
+<p>Temas ficam em <code>src/theme/base.py</code>, um por função. Para criar um novo, escreva a função e acrescente-a a <code>_BUILTIN_THEMES</code> (a ordem dessa tupla é a do menu View -&gt; Theme):</p>
+<pre><code class="language-python">def _theme_meu_tema() -&gt; Theme:
+    &quot;&quot;&quot;Tema ``meu_tema``.&quot;&quot;&quot;
+    return Theme(
+        name=&quot;meu_tema&quot;,
+        dark=True,
+        bg=&quot;#1a1a2e&quot;,
+        fg=&quot;#e0e0ff&quot;,
+        editor_bg=&quot;#12122a&quot;,
+        cursor=&quot;#6c63ff&quot;,
+        accent=&quot;#6c63ff&quot;,
+        # ... todos os campos obrigatórios
+    )
 </code></pre>
-<p>Adicione <code>&quot;meu_tema&quot;</code> na lista <code>THEME_ORDER</code> na posição desejada. Para temas distribuídos como plugins, veja <a href="plugins.html#temas-via-plugins">wiki/plugins.md</a>.</p>
+<p>Para temas distribuídos como plugins, veja <a href="plugins.html#temas-via-plugins">wiki/plugins.md</a>.</p>
 <hr />
 <h2 id="criando-uma-tradução">Criando uma Tradução<a class="anchor" href="#criando-uma-tradução" aria-label="Link para esta seção">#</a></h2>
-<p>Os arquivos de locale ficam em <code>src/locales/&lt;código&gt;.json</code>. O Codis usa 4.633 chaves de i18n (pt-BR e en são completos; <code>sync_locales.py</code> propaga as novas para os demais):</p>
+<p>Os arquivos de locale ficam em <code>src/locales/&lt;código&gt;.json</code>. As chaves de i18n vivem em pt-BR e en (completos); <code>sync_locales.py</code> propaga as novas para os demais idiomas:</p>
 <pre><code class="language-bash"># Copiar o template do inglês para um novo idioma
 cp src/locales/en.json src/locales/pl.json
 # Abra o arquivo e traduza os valores - nunca as chaves!
@@ -312,51 +304,13 @@ cp src/locales/en.json src/locales/pl.json
 </ol>
 <hr />
 <h2 id="modos-standalone---como-testar">Modos Standalone - como testar<a class="anchor" href="#modos-standalone---como-testar" aria-label="Link para esta seção">#</a></h2>
-<p>Úteis para isolar bugs sem iniciar o editor completo. Há <strong>29 modos</strong> disponíveis:</p>
-<pre><code class="language-bash"># Editor e visualizadores
-python run.py scratch       # Bloco de notas multi-aba
-python run.py paint         # Editor de imagens
-python run.py diff A.py B.py # Diff Viewer
-python run.py render doc.md # Preview HTML/Markdown/SVG
-python run.py flowchart src/app.py # Fluxograma AST
-
-# Banco de dados e dados
-python run.py sql           # SQL Studio
-python run.py formatter     # Formatador JSON/YAML/TOML/XML
-
-# Ferramentas de dev
-python run.py regex         # Regex Playground
-python run.py rest          # REST Client
-python run.py git .         # Painel Git
-python run.py terminal .    # Terminal integrado
-python run.py stats src/    # Estatísticas de código
-
-# Sistema e ambiente
-python run.py pip           # Gerenciador de pacotes Pip
-python run.py processes     # Gerenciador de processos
-python run.py env           # Variáveis de ambiente
-python run.py ssh           # Conexão SSH
-
-# Produtividade
-python run.py player        # Zen Media Player
-python run.py pomodoro      # Timer Pomodoro
-python run.py todo          # Lista de tarefas
-python run.py tasks         # Kanban de tarefas
-python run.py calendar      # Calendário
-python run.py clock         # Relógio / Alarmes
-python run.py calculator    # Calculadora científica
-
-# Utilitários
-python run.py snippets      # Gerenciador de snippets
-python run.py color-picker  # Seletor de cores
-python run.py archive arq.zip # Visualizador de arquivos compactados
-python run.py output        # Painel de output
-python run.py accessibility # Painel de acessibilidade
-python run.py plugins       # Gerenciador de plugins
-
-# Também via python -m src
-python -m src paint
-python -m src sql
+<p>Úteis para isolar bugs sem iniciar o editor completo. Há <strong>41 modos</strong> (lista completa em <a href="recursos-exclusivos.html#modos-standalone">wiki/recursos-exclusivos.md</a>, ou <code>python run.py --help</code>):</p>
+<pre><code class="language-bash">python run.py sql             # SQL Studio
+python run.py terminal .      # Terminal integrado
+python run.py git .           # Painel Git
+python run.py diff A.py B.py  # Diff Viewer
+python run.py render doc.md   # Preview HTML/Markdown/SVG
+python -m src paint           # também funciona via python -m src
 </code></pre>
 <hr />
 <h2 id="documentação">Documentação<a class="anchor" href="#documentação" aria-label="Link para esta seção">#</a></h2>
@@ -374,6 +328,11 @@ python -m src sql
 <td><code>README.md</code></td>
 <td>Vitrine do projeto e início rápido</td>
 <td>Só resumo; detalhes ficam na wiki</td>
+</tr>
+<tr>
+<td><code>.github/readmes/README.&lt;idioma&gt;.md</code></td>
+<td>Versões do README nos idiomas da interface</td>
+<td>Geradas a partir do mesmo roteiro do <code>README.md</code>; ao mudar um, atualize todas</td>
 </tr>
 <tr>
 <td><code>wiki/*.md</code></td>
@@ -414,31 +373,31 @@ python -m src sql
 </thead>
 <tbody>
 <tr>
-<td>🖼️ <strong>Screenshots</strong></td>
+<td><strong>Screenshots</strong></td>
 <td>Capturas do editor em diferentes SOs e temas para a wiki</td>
 </tr>
 <tr>
-<td>🌍 <strong>Traduções</strong></td>
+<td><strong>Traduções</strong></td>
 <td>Todos os idiomas podem ter strings com <code>[TODO]</code></td>
 </tr>
 <tr>
-<td>🎨 <strong>Temas</strong></td>
+<td><strong>Temas</strong></td>
 <td>Gruvbox Hard, Tokyo Storm, Catppuccin Latte</td>
 </tr>
 <tr>
-<td>🧪 <strong>Testes</strong></td>
+<td><strong>Testes</strong></td>
 <td>Expandir cobertura para <code>src/ui/</code> e testes de integração</td>
 </tr>
 <tr>
-<td>📝 <strong>Docs</strong></td>
+<td><strong>Docs</strong></td>
 <td>Exemplos práticos na wiki, especialmente para plugins e IA</td>
 </tr>
 <tr>
-<td>🐛 <strong>Bugs</strong></td>
+<td><strong>Bugs</strong></td>
 <td><a href="https://github.com/KillovSky/Codis/issues?q=label%3Abug" target="_blank" rel="noopener">Issues com label <code>bug</code></a></td>
 </tr>
 <tr>
-<td>✨ <strong>Features</strong></td>
+<td><strong>Features</strong></td>
 <td><a href="https://github.com/KillovSky/Codis/issues?q=label%3A%22help+wanted%22" target="_blank" rel="noopener">Issues com label <code>help wanted</code></a></td>
 </tr>
 </tbody>
@@ -446,7 +405,7 @@ python -m src sql
 <hr />
 <h2 id="perguntas">Perguntas?<a class="anchor" href="#perguntas" aria-label="Link para esta seção">#</a></h2>
 <ul>
-<li><a href="https://github.com/KillovSky/Codis/discussions" target="_blank" rel="noopener">💬 Discussões</a> para dúvidas gerais</li>
+<li><a href="https://github.com/KillovSky/Codis/discussions" target="_blank" rel="noopener">Discussões</a> para dúvidas gerais</li>
 <li>Leia a <a href="https://github.com/KillovSky/Codis/blob/main/.github/GOVERNANCE.md" target="_blank" rel="noopener">Governança</a> para entender o processo de decisão</li>
 </ul>
 
@@ -464,7 +423,7 @@ python -m src sql
     <ul><li class="l2"><a href="#formas-de-contribuir">Formas de Contribuir</a></li><li class="l2"><a href="#fluxo-de-contribuição">Fluxo de Contribuição</a></li><li class="l3"><a href="#1-fork-e-clone">1. Fork e Clone</a></li><li class="l3"><a href="#2-crie-uma-branch">2. Crie uma Branch</a></li><li class="l3"><a href="#3-configure-o-ambiente">3. Configure o Ambiente</a></li><li class="l3"><a href="#4-faça-as-mudanças">4. Faça as Mudanças</a></li><li class="l3"><a href="#5-verifique-antes-de-submeter">5. Verifique Antes de Submeter</a></li><li class="l3"><a href="#6-sincronize-com-o-upstream">6. Sincronize com o Upstream</a></li><li class="l3"><a href="#7-submeta-o-pull-request">7. Submeta o Pull Request</a></li><li class="l2"><a href="#convenções-de-código">Convenções de Código</a></li><li class="l3"><a href="#estilo-geral">Estilo Geral</a></li><li class="l3"><a href="#docstrings">Docstrings</a></li><li class="l3"><a href="#thread-safety---crítico">Thread Safety - CRÍTICO</a></li><li class="l3"><a href="#internacionalização-i18n">Internacionalização (i18n)</a></li><li class="l2"><a href="#criando-um-tema">Criando um Tema</a></li><li class="l2"><a href="#criando-uma-tradução">Criando uma Tradução</a></li><li class="l2"><a href="#adicionando-um-novo-painel">Adicionando um Novo Painel</a></li><li class="l2"><a href="#modos-standalone---como-testar">Modos Standalone - como testar</a></li><li class="l2"><a href="#documentação">Documentação</a></li><li class="l2"><a href="#áreas-que-precisam-de-contribuição">Áreas que Precisam de Contribuição</a></li><li class="l2"><a href="#perguntas">Perguntas?</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

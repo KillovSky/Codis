@@ -15,6 +15,7 @@ Transformações disponíveis:
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import re
 import tkinter as tk
@@ -38,29 +39,25 @@ _LOREM = (
 
 def _get_selection(text: tk.Text) -> tuple[str, str, str] | None:
     """Retorna (conteúdo, índice_início, índice_fim) da seleção ou None."""
-    try:
+    with contextlib.suppress(tk.TclError):
         if text.tag_ranges(tk.SEL):
             return (
                 text.get(tk.SEL_FIRST, tk.SEL_LAST),
                 text.index(tk.SEL_FIRST),
                 text.index(tk.SEL_LAST),
             )
-    except tk.TclError:
-        pass
     return None
 
 
 def _get_word(text: tk.Text) -> tuple[str, str, str] | None:
     """Retorna (palavra, índice_início, índice_fim) da palavra sob cursor ou None."""
-    try:
+    with contextlib.suppress(tk.TclError):
         pos = text.index(tk.INSERT)
         start = text.index(f"{pos} wordstart")
         end = text.index(f"{pos} wordend")
         word = text.get(start, end).strip()
         if word:
             return word, start, end
-    except tk.TclError:
-        pass
     return None
 
 
@@ -71,13 +68,11 @@ def _get_target(text: tk.Text) -> tuple[str, str, str] | None:
 
 def _replace(text: tk.Text, new_val: str, start: str, end: str) -> None:
     """Substitui o intervalo [start, end] por new_val e reseleciona."""
-    try:
+    with contextlib.suppress(tk.TclError):
         text.delete(start, end)
         text.insert(start, new_val)
         text.tag_add(tk.SEL, start, f"{start}+{len(new_val)}c")
         text.mark_set(tk.INSERT, f"{start}+{len(new_val)}c")
-    except tk.TclError:
-        pass
 
 
 def _split_words(s: str) -> list[str]:

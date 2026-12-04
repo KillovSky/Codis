@@ -1,6 +1,16 @@
-# ⌨️ Atalhos de Teclado
+# Atalhos de Teclado
 
-Referência completa de todos os atalhos padrão do Codis. Todos os atalhos operam sobre a janela principal.
+Referência completa dos atalhos padrão do Codis. Todos operam sobre a janela principal e podem ser redefinidos em **Configurações → Atalhos de Teclado…** (Key Remapper).
+
+O esquema segue três famílias, para que a combinação seja previsível:
+
+| Família | Uso | Exemplo |
+|---------|-----|---------|
+| `Ctrl+letra` | Edição e arquivo (convenções universais) | `Ctrl+S`, `Ctrl+F` |
+| `Ctrl+Shift+letra` | Painéis da barra lateral e do rodapé | `Ctrl+Shift+E` (Explorer) |
+| `Ctrl+Alt+letra` | Ferramentas, modos e janelas auxiliares | `Ctrl+Alt+C` (Calculadora) |
+
+Cada combinação executa uma única ação, e os mesmos atalhos aparecem nos menus, nos tooltips da Activity Bar e na janela **Ajuda → Referência de Atalhos**.
 
 ---
 
@@ -12,7 +22,7 @@ Referência completa de todos os atalhos padrão do Codis. Todos os atalhos oper
 | `Ctrl+P` | Abertura Rápida de Arquivos |
 | `Ctrl+,` | Configurações |
 | `F11` | Tela cheia |
-| `Ctrl+K Z` | Modo Zen (sem distrações) |
+| `Ctrl+Alt+Z` | Modo Zen (sem distrações) |
 
 ---
 
@@ -41,10 +51,10 @@ Referência completa de todos os atalhos padrão do Codis. Todos os atalhos oper
 | `Ctrl+V` | Colar |
 | `Ctrl+A` | Selecionar tudo |
 | `Ctrl+L` | Selecionar linha atual |
-| `Ctrl+D` | Duplicar linha |
+| `Ctrl+D` | Duplicar linha (com Multi-Cursor ativo, seleciona a próxima ocorrência) |
 | `Ctrl+Shift+K` | Apagar linha |
-| `Alt+↑` | Mover linha para cima |
-| `Alt+↓` | Mover linha para baixo |
+| `Alt+↑` / `Alt+↓` | Mover linha para cima / para baixo |
+| `Alt+Shift+→` / `Alt+Shift+←` | Expandir / contrair a seleção |
 | `Ctrl+/` | Alternar comentário |
 | `Shift+Alt+F` | Formatar documento |
 | `Ctrl+Shift+V` | Histórico de colagem |
@@ -59,15 +69,12 @@ Referência completa de todos os atalhos padrão do Codis. Todos os atalhos oper
 | `Ctrl+F` | Buscar no arquivo |
 | `Ctrl+H` | Buscar e substituir |
 | `Ctrl+Shift+F` | Buscar em todos os arquivos |
-| `F3` | Próxima ocorrência |
-| `Shift+F3` | Ocorrência anterior |
-| `Escape` | Fechar barra de busca |
+| `F3` / `Shift+F3` | Próxima / anterior ocorrência |
+| `Esc` | Fechar barra de busca |
 | `Ctrl+G` | Ir para linha |
 | `Ctrl+Shift+O` | Ir para símbolo |
-| `F8` | Próximo problema (lint) |
-| `Shift+F8` | Problema anterior (lint) |
-| `F7` | Próximo hunk de diff |
-| `Shift+F7` | Hunk anterior de diff |
+| `F8` / `Shift+F8` | Próximo / anterior problema (lint) |
+| `F7` / `Shift+F7` | Próximo / anterior hunk de diff |
 
 ---
 
@@ -75,47 +82,83 @@ Referência completa de todos os atalhos padrão do Codis. Todos os atalhos oper
 
 | Atalho | Ação |
 |--------|------|
-| `Ctrl+Tab` | Próxima aba |
-| `Ctrl+Shift+Tab` | Aba anterior |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Próxima / aba anterior |
 | `Ctrl+PageDown` / `Ctrl+PageUp` | Próxima / aba anterior |
 | `Ctrl+1` … `Ctrl+8` | Ir direto para a aba N |
 | `Ctrl+9` | Ir para a última aba |
-| `Ctrl+9` | Ir para a última aba |
 | `Ctrl+Shift+T` | Reabrir a última aba fechada |
+| `Ctrl+\` | Alternar foco entre os dois painéis do editor dividido |
 
 ---
 
-## Painéis e Sidebar
+## Painéis
 
-| Atalho | Ação |
-|--------|------|
-| `Ctrl+`` ` `` | Abrir/focar Terminal |
-| `Ctrl+M`* | Abrir painel de Problemas |
-| `Ctrl+Shift+A` | Abrir painel de IA |
-| `Ctrl+Shift+N`** | Abrir Scratchpad |
-| `Ctrl+Shift+J` | Abrir painel de Snippets |
-| `Ctrl+Shift+R` | Abrir Regex Playground |
-| `Ctrl+Shift+C` | Abrir Color Picker |
+| Atalho | Painel |
+|--------|--------|
+| `Ctrl+Shift+E` | Explorer |
+| `Ctrl+Shift+F` | Pesquisa em arquivos |
+| `Ctrl+Shift+G` | [Git](git.md) |
+| `Ctrl+Shift+D` | Executar e depurar |
+| `Ctrl+Shift+X` | Extensões |
+| `Ctrl+Shift+A` | Assistente de IA |
+| `Ctrl+Shift+B` | Bookmarks |
+| `Ctrl+Shift+N` | Scratchpad |
+| `Ctrl+Shift+M` | Problemas |
+| `Ctrl+Shift+J` | Snippets |
+| `Ctrl+Shift+R` | Regex Playground |
+| `Ctrl+Shift+C` | Color Picker |
+| `Ctrl+Shift+Q` | SQL Studio (painel inferior) |
+| `Ctrl+Shift+H` | [SSH Remoto](remote-ssh.md) |
+| `Ctrl+Shift+U` | [Acessibilidade](acessibilidade.md) |
+| `Ctrl+Shift+W` | Workspace Switcher ([Workspace](workspace-projeto.md)) |
+| `` Ctrl+` `` | Abrir/focar Terminal |
 
-> \* O menu e o ícone da Activity Bar rotulam este atalho como "Ctrl+Shift+M", mas a binding registrada no código é `<Control-M>`. `Ctrl+Shift+M` também está vinculado à Macro Toolbar (`<Control-Shift-M>`), que é mais específica e tende a prevalecer; confirme no seu sistema (veja [linting.md](linting.md) para detalhes técnicos).
-
-> O painel [Git](git.md) também exibe um rótulo "Ctrl+Shift+G" na Activity Bar sem um keybind funcional correspondente no código atual - abra-o pelo ícone 🌿, pela barra de status ou pelo menu Exibir.
-
-> \*\* Com o cursor dentro do editor de código, `Ctrl+Shift+N` é capturado pelo [Sticky Note Gutter](inteligencia-editor.md#sticky-note-gutter) antes de chegar ao Scratchpad. Use o menu ou a Activity Bar para abrir o Scratchpad de forma confiável.
+Pressionar o atalho de um painel já aberto recolhe a barra lateral.
 
 ---
 
-## Multi-Cursor e Ferramentas de Sistema
+## Ferramentas e Janelas
 
 | Atalho | Ação |
 |--------|------|
-| `Ctrl+Alt+M` (minúsculo, `<Control-Alt-m>`) | Ativar/desativar Multi-Cursor |
-| `Ctrl+Alt+M` (com Shift, `<Control-Alt-M>`) | Abrir Gerenciador de Processos |
-| `Ctrl+Alt+↑` / `Ctrl+Alt+↓` | Adicionar cursor acima/abaixo (com Multi-Cursor ativo) |
-| `Ctrl+D` | Duplicar linha - ou selecionar próxima ocorrência se o Multi-Cursor estiver ativo |
-| `Ctrl+Shift+L` | Selecionar todas as ocorrências (com Multi-Cursor ativo) |
+| `Ctrl+Alt+L` | [Chat ao Vivo](chat.md) |
+| `Ctrl+Alt+T` | Gerenciador de Tarefas |
+| `Ctrl+Alt+W` | Time Tracker |
+| `Ctrl+Alt+D` | Diff de textos |
+| `Ctrl+Alt+F` | Formatador de código |
+| `Ctrl+Alt+B` | Paint |
+| `Ctrl+Alt+C` | Calculadora |
+| `Ctrl+Alt+K` | Relógio |
+| `Ctrl+Alt+R` | Macro Toolbar |
+| `Ctrl+Alt+X` | Gerenciador de Processos |
+| `Ctrl+Alt+Y` | [Preview Web](embed-e-preview.md#2-preview-web-navegador-real-embutido) |
+| `Ctrl+Alt+P` | Painel Pomodoro |
+| `Ctrl+Alt+V` | Modo Vim |
+| `Ctrl+Alt+N` | K-UI |
 
-> Os dois atalhos `Ctrl+Alt+M` são tecnicamente sequências diferentes no código (`m` minúsculo vs `M`/Shift), mas dependendo do sistema operacional e layout de teclado, podem não se comportar como esperado. Veja [Inteligência do Editor](inteligencia-editor.md#multi-cursor) para detalhes. Se um não funcionar, use o menu **Ferramentas → Workspace & Editor → Multi-Cursor**.
+O painel de [Colaboração](colaboracao.md) e o Zen Player são abertos pelo menu **Ferramentas**.
+
+---
+
+## Multi-Cursor
+
+| Atalho | Ação |
+|--------|------|
+| `Ctrl+Alt+M` | Ativar/desativar Multi-Cursor |
+| `Ctrl+Alt+↑` / `Ctrl+Alt+↓` | Adicionar cursor acima/abaixo |
+| `Ctrl+D` | Selecionar a próxima ocorrência |
+| `Ctrl+Shift+L` | Selecionar todas as ocorrências |
+| `Alt+Clique` | Adicionar cursor no ponto clicado |
+
+Os atalhos de seleção só atuam com o Multi-Cursor ativo; detalhes em [Inteligência do Editor](inteligencia-editor.md#multi-cursor).
+
+---
+
+## Notas de linha
+
+| Atalho | Ação |
+|--------|------|
+| `Ctrl+Alt+S` | Adicionar/editar nota na linha do cursor ([Sticky Note Gutter](inteligencia-editor.md#sticky-note-gutter)) |
 
 ---
 
@@ -130,11 +173,11 @@ Referência completa de todos os atalhos padrão do Codis. Todos os atalhos oper
 | `Ctrl+Alt+-` | Diminuir a interface (-10%) |
 | `Ctrl+Alt+0` | Interface em tamanho automático |
 
-> O zoom acima afeta só o texto do editor; os atalhos `Ctrl+Alt` ajustam a **escala da interface** inteira (a mesma opção `ui_scale` das Configurações).
+O zoom `Ctrl` afeta só o texto do editor; os atalhos `Ctrl+Alt` ajustam a **escala da interface** inteira (a mesma opção `ui_scale` das Configurações).
 
 ---
 
-## Execução e Lint
+## Execução
 
 | Atalho | Ação |
 |--------|------|
@@ -147,9 +190,11 @@ Referência completa de todos os atalhos padrão do Codis. Todos os atalhos oper
 
 | Atalho | Ação |
 |--------|------|
-| `F12` | Ir para definição (LSP) |
-| `Shift+F12` | Encontrar referências (LSP) |
-| `F6` | Renomear símbolo (LSP) |
+| `F12` | Ir para definição |
+| `Ctrl+F12` | Ir para implementação |
+| `Shift+F12` | Encontrar referências |
+| `F6` | Renomear símbolo |
+| `Ctrl+.` | Ações de código (quick fixes) |
 
 ---
 
@@ -158,36 +203,8 @@ Referência completa de todos os atalhos padrão do Codis. Todos os atalhos oper
 | Atalho | Ação |
 |--------|------|
 | `Ctrl+F2` | Adicionar bookmark |
-| `F2` | Próximo bookmark |
-| `Shift+F2` | Bookmark anterior |
-
----
-
-## Recursos Exclusivos
-
-| Atalho | Ação |
-|--------|------|
-| `Ctrl+Alt+V` | Alternar Modo Vim |
-| `Ctrl+Alt+N` | Alternar K-UI |
-| `Ctrl+Alt+P` | Abrir painel Pomodoro (padrão do Key Remapper). **Atenção:** `_app_build.py` também liga `Ctrl+Alt+P` a mostrar/ocultar o Zen Player; se o atalho abrir o player, remapeie um dos dois em Ferramentas → Key Remapper |
-| `Ctrl+Alt+Y` | Abrir o [Preview Web](embed-e-preview.md#2-preview-web-navegador-real-embutido) |
-| `Ctrl+Shift+W` | Abrir o Workspace Switcher ([Workspace](workspace-projeto.md)) |
-| `Ctrl+\` | Alternar foco entre os dois painéis do editor dividido |
-| - *(sem atalho dedicado; use a Activity Bar → ✅)* | Abrir Gerenciador de Tarefas |
-| `Ctrl+Shift+Q` | Abrir SQL Studio (painel inferior) |
-
----
-
-## Remoto & Colaboração
-
-| Atalho | Ação |
-|--------|------|
-| `Ctrl+Shift+H` | Abrir [SSH Remoto](remote-ssh.md) |
-| `Ctrl+Shift+U` | Abrir [Acessibilidade](acessibilidade.md) |
-
-> O painel de [Chat ao Vivo](chat.md) exibe o rótulo "Ctrl+Shift+T" na Activity Bar, mas `Ctrl+Shift+T` está vinculado a **Reabrir aba fechada** (veja [Abas](#abas)); abra o Chat pelo ícone 💬 ou pelo menu Ferramentas.
-
-> O painel de [Colaboração](colaboracao.md) não possui atalho de teclado dedicado - acesse via menu **Ferramentas → Remoto & Colaboração → Colaboração…** ou pelo ícone 👥 na barra de atividades.
+| `F2` / `Shift+F2` | Próximo / anterior bookmark |
+| `Ctrl+Shift+B` | Abrir o painel de Bookmarks |
 
 ---
 

@@ -82,7 +82,6 @@ class BreadCrumb(tk.Frame):
         on_goto: Callable | None = None,
         on_open: Callable[[Path], None] | None = None,
     ) -> None:
-        """Inicializa o widget de breadcrumb no container ``parent``."""
         t = tmgr.theme
         super().__init__(parent, bg=t.breadcrumb_bg, height=22)
         self.pack_propagate(False)

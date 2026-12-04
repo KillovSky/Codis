@@ -168,7 +168,7 @@ def setup_logging(
             logging.Formatter("%(asctime)s %(levelname)s %(message)s")
         )
         logger.addHandler(file_handler)
-        logger.info("📝 Log gravado em: %s", log_path)
+        logger.info("Log gravado em: %s", log_path)
 
     return logger
 
@@ -306,7 +306,7 @@ async def translate_batch(
                 last_error = exc
                 wait = RETRY_BACKOFF_BASE * (2 ** (attempt - 1))
                 log.warning(
-                    "    ⚠  Tentativa %d/%d falhou: %s - aguardando %.1fs...",
+                    "    Tentativa %d/%d falhou: %s - aguardando %.1fs...",
                     attempt,
                     MAX_RETRIES,
                     type(exc).__name__,
@@ -376,7 +376,7 @@ class Stats:
         """Retorna uma string resumida com o status da tradução."""
         total = self.new + self.updated + self.skipped
         return (
-            f"📊  {total:4d} chaves | "
+            f"{total:4d} chaves | "
             f"  {self.locale:8s} | "
             f"novas: {self.new:4d} | "
             f"atualizadas: {self.updated:4d} | "
@@ -452,7 +452,7 @@ async def translate_file(
             placeholders_list.append(placeholders)
 
         log.info(
-            "  🔄 Lote %d/%d (%d chave(s), %d–%d de %d)",
+            "  Lote %d/%d (%d chave(s), %d–%d de %d)",
             batch_index,
             total_batches,
             len(batch),
@@ -591,7 +591,7 @@ async def main() -> None:
         log.error("ERRO: pt-BR.json está vazio ou inválido.")
         sys.exit(1)
 
-    log.info("🌐 Fonte: %s (%d chaves)", SOURCE_FILE.name, len(source_data))
+    log.info("Fonte: %s (%d chaves)", SOURCE_FILE.name, len(source_data))
 
     if args.create_missing:
         create_missing_files(source_data, dry_run=args.dry_run)
@@ -622,12 +622,12 @@ async def main() -> None:
         sys.exit(0)
 
     log.info(
-        "🗂  Idiomas a processar (%d): %s",
+        "Idiomas a processar (%d): %s",
         len(target_files),
         ", ".join(path.stem for path in target_files),
     )
     if args.dry_run:
-        log.info("🔍 Modo DRY-RUN ativo - nenhum arquivo será gravado.")
+        log.info("Modo DRY-RUN ativo - nenhum arquivo será gravado.")
     if args.force:
         log.info("⚡ Modo FORCE ativo - todas as chaves serão retraduzidas.")
 
@@ -652,7 +652,7 @@ async def main() -> None:
             all_stats.append(stats)
         except KeyboardInterrupt:
             log.warning(
-                "\n⚠  Interrompido (Ctrl+C). Progresso salvo até aqui.")
+                "\nInterrompido (Ctrl+C). Progresso salvo até aqui.")
             sys.exit(0)
         except (
             ConnectionError,
@@ -672,7 +672,7 @@ async def main() -> None:
             await asyncio.sleep(DELAY_BETWEEN_FILES)
 
     log.info("\n%s", "=" * 60)
-    log.info("📋 RELATÓRIO FINAL")
+    log.info("RELATÓRIO FINAL")
     log.info("%s", "=" * 60)
     for stats in all_stats:
         log.info(stats.summary())
@@ -692,7 +692,7 @@ async def main() -> None:
         total_fallback,
     )
     log.info("  Tempo total de tradução: %.1fs", total_elapsed)
-    log.info("✅ Concluído!")
+    log.info("Concluído!")
 
 
 if __name__ == "__main__":

@@ -149,7 +149,7 @@ def test_resize_preserves_content_and_clamps_cursor():
 
 
 def test_resize_with_cursor_at_bottom_moves_top_rows_to_history():
-    s = screen("\r\n".join("L%d" % i for i in range(5)), rows=5, cols=10)
+    s = screen("\r\n".join(f"L{i}" for i in range(5)), rows=5, cols=10)
     s.resize(3, 10)
     gone = ["".join(c).rstrip() for c, _ in s.take_scrolled()]
     assert gone == ["L0", "L1"]

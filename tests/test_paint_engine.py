@@ -10,6 +10,10 @@ from PIL import Image, ImageChops
 from src.ui import paint_engine as pe
 
 
+def _pixels(image):
+    return getattr(image, "get_flattened_data", image.getdata)()
+
+
 def doc(w=120, h=90, fill=(255, 255, 255, 255)):
     return pe.Document(Image.new("RGBA", (w, h), fill))
 
@@ -228,7 +232,7 @@ def test_partial_render_equals_full_render(zoom, transparent):
         if zoom >= 1:
             assert diff is None, (zoom, rect)
         else:
-            err = sum(ImageChops.difference(part, ref).convert("L").getdata()) / max(1, part.width * part.height)
+            err = sum(_pixels(ImageChops.difference(part, ref).convert("L"))) / max(1, part.width * part.height)
             assert err < 3, (zoom, rect, err)
 
 

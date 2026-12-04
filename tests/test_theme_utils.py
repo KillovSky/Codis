@@ -25,7 +25,6 @@ class _FakeWidget:
     """Widget mínimo que registra chamadas a config()."""
 
     def __init__(self):
-        """Inicializa o widget sem opções aplicadas."""
         self._opts: dict = {}
         self._destroyed = False
 

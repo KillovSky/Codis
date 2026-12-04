@@ -17,9 +17,9 @@ O Codis segue alguns princípios que guiam o que entra no roadmap:
 
 ---
 
-## Estado Atual - v1.0.1
+## Estado Atual - v<!--v-->1.1.0<!--/v-->
 
-A versão 1.0.1 representa o editor completo como base sólida:
+A versão <!--v-->1.1.0<!--/v--> representa o editor completo como base sólida:
 
 - Editor com 48 linguagens reconhecidas (25 com highlight de sintaxe), LSP, Git, Vim Mode, minimap, multi-cursor
 - Assistente de IA multi-provedor (Anthropic, OpenAI, OpenAI-compatível, Gemini, Ollama, GGUF)
@@ -27,8 +27,11 @@ A versão 1.0.1 representa o editor completo como base sólida:
 - K-UI holográfico com nebulosas, auroras e sistema solar de arquivos
 - Sistema de plugins com sandbox estática e API de eventos
 - KDocs - documentação nativa para 27 linguagens
-- 21 temas built-in, 14 idiomas de interface, 29 modos standalone
-- 1.683 testes automatizados, CI/CD completo
+- Terminal integrado com Python interno (REPL dentro do próprio processo do Codis)
+- Importação de temas, snippets e linguagens de extensões do VS Code, Sublime, JetBrains, Emacs, Eclipse, Pulsar, Notepad++, Geany, Kate, gedit, Helix e outros (o código só roda se você liberar, com confirmação expressa e permissões por extensão: processos, arquivos, módulos nativos, ambiente ou sem isolamento)
+- Plugins com loja integrada ao painel, Git com rebase interativo, arquivos muito grandes com buffer virtual
+- 21 temas built-in, 14 idiomas de interface, 41 modos standalone
+- Suíte de testes automatizada (headless e com display) e CI/CD completo
 
 ---
 
@@ -41,7 +44,6 @@ sendo sua inserção aqui um planejamento para adicionar ainda mais suporte a re
 ### Editor e LSP
 
 - Suporte a múltiplos language servers simultâneos por arquivo
-- Code Actions via LSP (quick fixes, refactorings automáticos)
 - Semantic tokens para highlighting baseado em semântica real
 - Bracket pair colorização por profundidade de escopo
 
@@ -55,27 +57,30 @@ sendo sua inserção aqui um planejamento para adicionar ainda mais suporte a re
 ### IA
 
 - Histórico de conversas persistido por projeto
-- Modo agente com execução de comandos supervisionada
+- Modo agente com planejamento de várias etapas (hoje as ferramentas já pedem aprovação antes de agir)
 - Embeddings locais para contexto semântico do projeto
-- Suporte a mais provedores (Mistral, Cohere, DeepSeek)
+- Provedores dedicados para Mistral, Cohere e DeepSeek (hoje já funcionam pelo provedor OpenAI-compatível)
 
 ### Git e Colaboração
 
 - Git log visual com grafo de branches
-- Cherry-pick e rebase interativo via interface gráfica
+- Cherry-pick via interface gráfica (o rebase interativo já existe)
 - Suporte a submódulos Git
 
 ### Plugins e Extensibilidade
 
 - API de language server customizado via plugin
 - Sistema de temas com herança e variáveis CSS-style
-- Marketplace de plugins com instalação via UI
+- Arquivos gigantes: busca e substituição sobre o mmap (hoje só a janela exibida é pesquisada) e realce de sintaxe só na janela visível
+- Extensões que rodam código: ampliar o subconjunto da API `vscode` e `sublime` e refinar as permissões por extensão (acesso a arquivos por pasta e permissão de rede, que hoje não é restringida)
+- Importação de extensões: realce com gramáticas Tree-sitter, temas de ícones e esquemas Neovim montados por paleta
 
 ### Performance e Estabilidade
 
-- Modo de edição de arquivos binários (hex editor básico)
-- Suporte a arquivos muito grandes (>100K linhas) com virtualização de linhas
+- Edição de arquivos binários (o visualizador hex já existe, somente leitura)
 - Perfil de inicialização com carregamento lazy de painéis
+
+Já entregues e retiradas desta lista: Code Actions via LSP, loja de plugins no painel de Plugins, agente de IA com ferramentas supervisionadas por aprovação e suporte a arquivos muito grandes. O histórico está no [CHANGELOG](CHANGELOG.md).
 
 ---
 
@@ -92,4 +97,4 @@ Features implementadas como plugins pela comunidade podem eventualmente ser prom
 
 ---
 
-*Última atualização: v1.0.1*
+*Última atualização: v<!--v-->1.1.0<!--/v-->*

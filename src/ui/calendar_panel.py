@@ -11,6 +11,7 @@ Funcionalidades:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
@@ -309,7 +310,6 @@ class CalendarPanel(tk.Frame):
     """Calendário integrado ao Codis com anotações e lembretes."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel de calendário e agenda."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -1192,7 +1192,7 @@ class CalendarPanel(tk.Frame):
             ev_time = ev.get("time", "").strip()
             if not ev_time:
                 continue
-            try:
+            with contextlib.suppress(ValueError, AttributeError):
                 hh, mm = map(int, ev_time.split(":")[:2])
                 ev_dt = now.replace(hour=hh, minute=mm,
                                     second=0, microsecond=0)
@@ -1204,8 +1204,6 @@ class CalendarPanel(tk.Frame):
                         0, lambda tt=title, et=ev_time: self._show_reminder(
                             tt, et)
                     )
-            except (ValueError, AttributeError):
-                pass
 
     def _show_reminder(self, title: str, ev_time: str) -> None:
         messagebox.showinfo(

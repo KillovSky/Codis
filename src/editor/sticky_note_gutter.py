@@ -11,7 +11,7 @@ Features:
   - Ícone 💬 no gutter para linhas com nota.
   - Tooltip com o texto da nota ao hover.
   - Popup de edição com campo de texto multiline.
-  - Ctrl+Shift+N = adicionar/editar nota na linha atual.
+  - Ctrl+Alt+S = adicionar/editar nota na linha atual.
   - Notas exportáveis como comentários inline (``# NOTE: ...``).
   - Indicador de linha modificada (nota "deslocada" quando linhas são inseridas).
 
@@ -61,7 +61,6 @@ class StickyNoteGutter:
         theme: Theme,
         cfg: ConfigManager,
     ) -> None:
-        """Inicializa o painel de sticky notes na margem do editor."""
         self._txt = txt
         self._gutter = gutter
         self._theme = theme
@@ -77,8 +76,7 @@ class StickyNoteGutter:
         self._gutter.bind("<Leave>", self._hide_tip, add=True)
         self._gutter.bind("<Button-3>", self._on_gutter_right_click, add=True)
 
-        self._txt.bind("<Control-Shift-n>", self._on_shortcut, add=True)
-        self._txt.bind("<Control-Shift-N>", self._on_shortcut, add=True)
+        self._txt.bind("<Control-Alt-s>", self._on_shortcut, add=True)
 
     def set_file(self, path: str) -> None:
         """Define o arquivo atual - carrega as notas persistidas.
@@ -207,15 +205,13 @@ class StickyNoteGutter:
         self._open_note_editor(line, e.x_root, e.y_root)
 
     def _on_shortcut(self, _e: tk.Event) -> str:
-        """Ctrl+Shift+N: abre editor de nota na linha do cursor."""
-        try:
+        """Ctrl+Alt+S: abre editor de nota na linha do cursor."""
+        with contextlib.suppress(tk.TclError, ValueError):
             idx = self._txt.index(tk.INSERT)
             line = int(idx.split(".")[0])
             self._open_note_editor(
                 line, self._txt.winfo_rootx() + 50, self._txt.winfo_rooty() + 50
             )
-        except (tk.TclError, ValueError):
-            pass
         return "break"
 
     def _open_note_editor(self, line: int, rx: int, ry: int) -> None:
@@ -240,7 +236,7 @@ class StickyNoteGutter:
 
         tk.Label(
             popup,
-            text=_t("sticky.note_label", default=f"Nota - Linha {line}"),
+            text=_t("sticky.note_label", line=line),
             bg=bg,
             fg=ac,
             font=(FONT_UI, FONT_SIZE - 1, "bold"),

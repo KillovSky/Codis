@@ -20,7 +20,6 @@ class EventStream:
     """Stream reativo lazy - transformações encadeadas sem threads adicionais."""
 
     def __init__(self, bus: EventBus, topic: str | EventKind) -> None:
-        """Inicializa o stream de eventos reativos."""
         from .kinds import EventKind as EK
 
         self._bus = bus
@@ -308,7 +307,6 @@ class IdleStream:
     """
 
     def __init__(self, source: EventStream, idle_ms: int) -> None:
-        """Inicializa um stream idle que emite eventos em intervalo fixo."""
         self._source = source
         self._idle_ms = idle_ms
         self._lock = threading.Lock()
@@ -375,7 +373,6 @@ class PauseableStream:
     """
 
     def __init__(self, source: EventStream) -> None:
-        """Inicializa um stream pausável."""
         self._source = source
         self._paused = False
         self._lock = threading.Lock()

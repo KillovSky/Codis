@@ -128,6 +128,7 @@ class SettingsWindow(tk.Toplevel):
             "show_welcome",
         ],
         "layout": [
+            "startup_screen",
             "sidebar_width",
             "panel_height",
             "minimap_width",
@@ -139,6 +140,8 @@ class SettingsWindow(tk.Toplevel):
         "save": [
             "autosave",
             "autosave_delay",
+            "recovery_enabled",
+            "recovery_interval",
             "format_on_save",
             "trim_trailing_whitespace",
             "insert_final_newline",

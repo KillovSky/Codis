@@ -88,7 +88,7 @@ def mpv_af_string(gains: Sequence[float]) -> str:
     if not any(values):
         return ""
     parts = [f"volume={auto_preamp(values)}dB"]
-    for freq, gain in zip(EQ_BANDS_HZ, values):
+    for freq, gain in zip(EQ_BANDS_HZ, values, strict=False):
         if gain:
             parts.append(f"equalizer=f={freq}:t=o:w=1:g={gain}")
     return "lavfi=[" + ",".join(parts) + "]"
@@ -112,6 +112,7 @@ def apply_vlc_equalizer(player: Any, gains: Sequence[float], enabled: bool) -> b
     except (ImportError, AttributeError, OSError, RuntimeError, TypeError) as exc:
         logger.debug("VLC equalizer: %s", exc)
         return False
+
 
 _IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
 _FOLDER_COVER_NAMES = ("cover", "folder", "front", "album", "albumart", "artwork", "thumb")
@@ -151,7 +152,7 @@ def read_metadata(path: str, fallback_title: str = "") -> dict[str, str]:
                         meta[key] = str(value[0]).strip()
         except ImportError:
             pass
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("mutagen(%s): %s", path, exc)
     if not meta["title"]:
         meta["title"] = _clean_title(fallback_title) or (
@@ -202,7 +203,7 @@ def extract_embedded_cover(path: str) -> bytes | None:
         if pictures:
             return bytes(pictures[0].data)
         if tags is not None:
-            for key in tags.keys():
+            for key in tags:
                 if str(key).startswith("APIC"):
                     return bytes(tags[key].data)
             covr = tags.get("covr") if hasattr(tags, "get") else None
@@ -210,7 +211,7 @@ def extract_embedded_cover(path: str) -> bytes | None:
                 return bytes(covr[0])
     except ImportError:
         return None
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("capa embutida(%s): %s", path, exc)
     return None
 
@@ -224,7 +225,7 @@ def extract_ffmpeg_thumbnail(path: str, timeout: float = 8.0) -> bytes | None:
         cmd = [ffmpeg, "-v", "error", *extra, "-i", path, "-frames:v", "1",
                "-f", "image2pipe", "-vcodec", "mjpeg", "-"]
         try:
-            proc = subprocess.run(  # noqa: S603
+            proc = subprocess.run(
                 cmd, capture_output=True, timeout=timeout, check=False
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -247,7 +248,7 @@ def _cache_key(path: str) -> str:
         stamp = f"{path}|{stat.st_mtime_ns}|{stat.st_size}"
     except OSError:
         stamp = path
-    return hashlib.sha1(stamp.encode("utf-8", "replace")).hexdigest()  # noqa: S324
+    return hashlib.sha1(stamp.encode("utf-8", "replace")).hexdigest()
 
 
 def resolve_cover_bytes(path: str) -> tuple[bytes | None, str]:
@@ -290,7 +291,7 @@ def fallback_cover(seed: str, size: int = 512):
     """Capa gerada: gradiente diagonal determinístico a partir do ``seed``."""
     from PIL import Image, ImageChops, ImageDraw
 
-    digest = hashlib.sha1(seed.encode("utf-8", "replace")).digest()  # noqa: S324
+    digest = hashlib.sha1(seed.encode("utf-8", "replace")).digest()
     hue = digest[0] / 255
     c1 = _hsv_to_rgb(hue, 0.65, 0.85)
     c2 = _hsv_to_rgb((hue + 0.12 + digest[1] / 255 * 0.2) % 1, 0.75, 0.38)
@@ -307,13 +308,18 @@ def fallback_cover(seed: str, size: int = 512):
     return img
 
 
+def _pixels(image):
+    """Pixels da imagem em sequência (``get_flattened_data`` a partir do Pillow 12.1)."""
+    return getattr(image, "get_flattened_data", image.getdata)()
+
+
 def dominant_color(image) -> str:
     """Cor de destaque (#rrggbb) da capa, saturada e com brilho utilizável."""
     import colorsys
 
     small = image.convert("RGB").resize((24, 24))
     best, best_score = (124, 77, 255), -1.0
-    for r, g, b in small.getdata():
+    for r, g, b in _pixels(small):
         h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
         score = s * (1 - abs(v - 0.65))
         if score > best_score:
@@ -340,9 +346,9 @@ def load_cover_image(path: str, size: int = 512):
                 img = ImageOps.fit(raw.convert("RGB"), (size, size), Image.LANCZOS)
             return img, origin
         return fallback_cover(seed, size), "generated"
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.debug("capa(%s): %s", path, exc)
         try:
             return fallback_cover(seed, size), "generated"
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None, "none"

@@ -1,4 +1,4 @@
-# 🤖 Assistente de IA
+# Assistente de IA
 
 O Codis integra um painel de chat com IA diretamente na sidebar. Suporta múltiplos provedores, streaming de respostas, ferramentas de contexto e skills personalizáveis.
 
@@ -27,7 +27,7 @@ O provedor **OpenAI Compatible** funciona com: LM Studio, Jan, Groq, Together AI
 
 ### Configurando um Provedor
 
-1. No painel de IA, clique no ícone de configuração (⚙) ao lado do seletor de provedor.
+1. No painel de IA, clique no ícone de configuração () ao lado do seletor de provedor.
 2. Insira a chave de API, modelo e URL base (quando aplicável).
 3. Clique em **Testar** para verificar a conectividade.
 
@@ -155,7 +155,7 @@ Quando a resposta do modelo contém blocos de código (` ```linguagem ... ``` `)
 
 Dois botões aparecem após a resposta:
 
-- **📋 Copiar** - copia o código para o clipboard.
+- **Copiar** - copia o código para o clipboard.
 - **⤵ Inserir no Editor** - abre um diálogo de diff (`DialDiff`) mostrando as diferenças entre o código atual e o código sugerido pela IA. Você pode aceitar, rejeitar ou editar antes de aplicar.
 
 ---
@@ -164,13 +164,13 @@ Dois botões aparecem após a resposta:
 
 Cada sessão mantém um histórico de mensagens que é enviado ao modelo a cada turno (contexto acumulado). O histórico é mantido em memória durante a sessão e **não é persistido** entre reinicializações.
 
-Para iniciar uma nova conversa do zero, clique em **🗑 Limpar Histórico**.
+Para iniciar uma nova conversa do zero, clique em **Limpar Histórico**.
 
 ---
 
 ## Configuração Inline de Provedor
 
-Clique no botão **⚙ Configurar** ao lado do seletor de provedor para abrir um painel inline de configuração. Os campos disponíveis variam por provedor:
+Clique no botão **Configurar** ao lado do seletor de provedor para abrir um painel inline de configuração. Os campos disponíveis variam por provedor:
 
 - **Anthropic / OpenAI / Gemini:** chave de API + modelo
 - **OpenAI Compatible:** chave de API (opcional) + URL base + modelo

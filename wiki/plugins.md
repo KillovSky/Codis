@@ -1,80 +1,59 @@
-# 🧩 Plugins
+# Plugins
 
-O Codis possui um sistema de plugins completo com sandbox estática, API rica e instalação segura.
+Plugins estendem o Codis sem alterar o código dele: comandos, atalhos, menus, painéis, temas, linguagens, formatadores e reação a eventos. Um plugin é um arquivo `.py`, uma pasta com `plugin.py` ou um `.zip`.
 
----
-
-## Estrutura de um Plugin
-
-Um plugin é um módulo Python (`.py`) ou um arquivo ZIP contendo `plugin.py`. A estrutura mínima:
+## Estrutura de um plugin
 
 ```python
 # meu_plugin.py
 from src.plugins.api import PluginAPI, PluginManifest
 
 MANIFEST = PluginManifest(
-    name="meu-plugin",
+    name="meu_plugin",
     version="1.0.0",
-    author="Seu Nome",
-    description="O que o plugin faz.",
-    icon="🔧",
-    api_version="1.0",
+    author="Você",
+    description="Faz algo útil.",
 )
 
+
 def activate(api: PluginAPI) -> None:
-    """Chamado quando o plugin é ativado."""
-    api.show_message("Plugin ativado!")
+    api.register_command("meu_plugin.ola", "Dizer olá", lambda: api.show_message("Olá!"))
+    api.add_keybinding("<Control-Alt-o>", "meu_plugin.ola")
+
 
 def deactivate() -> None:
-    """Chamado quando o plugin é desativado. Opcional."""
-    pass
+    pass  # opcional; o que foi registrado pela api é desfeito sozinho
 ```
 
----
+`MANIFEST` deve usar valores literais: o Codis o lê sem executar o plugin, para conferir versão e dependências antes de rodar qualquer código.
 
-## Instalação de Plugins
+## Instalação
 
-### Método 1: Copiar para a pasta de plugins
+- **Copiando** o arquivo ou a pasta para `~/.codis/plugins/` e reiniciando (ou usando *Recarregar*).
+- **Pela interface**: menu Plugins, *Instalar de arquivo*, ou o painel de Plugins (loja).
 
-Copie o arquivo `.py` (ou `.zip`) para `~/.codis/plugins/`. O Codis carrega os plugins nessa pasta automaticamente na inicialização.
+Plugins em pasta podem ter vários arquivos e usar imports relativos (`from .util import x`).
 
-### Método 2: Via Interface
+## Verificação de segurança
 
-1. Menu **Plugins → Instalar Plugin**
-2. Selecione o arquivo `.py` ou `.zip` no diálogo.
-3. O Codis executa a **análise estática de segurança** antes de instalar.
+Um plugin roda dentro do processo do Codis, com as mesmas permissões dele. Por isso a verificação feita antes de carregar é um aviso ao usuário, não uma barreira: ela ajuda a perceber o que merece atenção, e não impede um plugin malicioso e determinado.
 
-### Método 3: Via Painel de Plugins
+- **Bloqueados** (pedem confirmação explícita na instalação; no carregamento automático são recusados): imports de `os`, `subprocess`, `socket`, `ctypes`, `importlib`, entre outros, e chamadas a `eval`, `exec`, `compile`, `__import__`, além de acesso a atributos internos (`__subclasses__`, `__globals__`...).
+- **Com aviso** (mostrados ao instalar): `pathlib`, `shutil`, `requests`, `urllib`, `threading`, `sqlite3`, `sys`, entre outros.
 
-Na sidebar → ícone 🔌 (Extensões), clique em **Instalar** e selecione o arquivo.
+A análise cobre todos os arquivos `.py` do plugin e usa a AST; imports citados em comentários ou textos não contam. A confiança dada a um plugin vale para o conteúdo inteiro dele: se qualquer arquivo mudar, a análise é refeita.
 
----
+Plugins não leem nem alteram configurações que guardam credenciais (`*token*`, `*api_key*`...) nem as que controlam a segurança de plugins (`plugin_*`, `updater_url`). Instale apenas plugins de fontes em que você confia.
 
-## Sandbox de Segurança
+## Dependências e compatibilidade
 
-Antes de carregar qualquer plugin, o `PluginLoader` realiza uma **análise estática via AST** que verifica:
+- `dependencies=["outro_plugin"]` faz o `outro_plugin` carregar primeiro; se ele não existir ou falhar, o plugin não carrega, e dependência circular é recusada.
+- `min_codis` e `api_version` são conferidos: um plugin que exige um Codis mais novo, ou uma API de versão maior que a atual (`4.x`), não é executado.
+- `api.require("outro_plugin")` devolve o módulo de outro plugin ativo ou levanta `LookupError`.
 
-- Imports de módulos perigosos (`os`, `subprocess`, `sys`, `socket`, etc.) - classificados como `blocked` ou `warned`
-- Uso de `eval`, `exec`, `__import__`
-- Acesso a atributos internos do Python
+## API do plugin
 
-O resultado da análise é classificado em:
-
-| Classificação | Comportamento |
-|--------------|--------------|
-| `clean` | Plugin carregado automaticamente |
-| `warned` | Diálogo de confirmação exibido ao usuário |
-| `blocked` | Plugin bloqueado por padrão; usuário deve confirmar explicitamente |
-
-Uma vez que o usuário aceita um plugin, ele é adicionado a `~/.codis/trusted_plugins.json` e carregado automaticamente nas próximas inicializações.
-
-> O diálogo de confirmação só aparece ao **instalar pela interface** (`Plugins → Instalar Plugin` ou arrastar o arquivo). Um arquivo colocado diretamente em `~/.codis/plugins/` sem nunca ter passado pela instalação é verificado na inicialização automática do Codis - se contiver imports `blocked`, é recusado silenciosamente (sem diálogo), até que seja instalado uma vez pela interface e marcado como confiável.
-
----
-
-## API do Plugin
-
-O objeto `PluginAPI` é passado para a função `activate()` e fornece acesso controlado ao Codis.
+O objeto `PluginAPI` chega em `activate(api)`. Tudo o que o plugin registra por ele (comandos, atalhos, menus, painéis, eventos, temas, linguagens, timers...) é desfeito quando o plugin é desativado, recarregado ou desinstalado.
 
 ### Informações e Notificações
 
@@ -105,194 +84,142 @@ api.get_active_file()                      # Path do arquivo ativo (ou None)
 api.get_active_lang()                      # Linguagem do arquivo (ex: "python")
 ```
 
-### Sintaxe e Temas
+### Comandos
 
 ```python
-# Registrar um novo tema (veja todos os campos obrigatórios em temas.md)
-from src.theme.base import Theme
-api.register_theme(Theme(name="meu-tema", dark=True, bg="#1a1a2e", fg="#e0e0e0", **outros_campos))
-
-# Destacar uma região no editor (coordenadas linha/coluna, não strings tipo "1.0")
-api.add_highlight(line_start=1, col_start=0, line_end=1, col_end=10,
-                   tag="erro", bg="#ff000033")
-
-# Adicionar hint inline (texto fantasma após a posição)
-api.add_inlay_hint(line=10, col=5, text="→ string")
-
-# Adicionar ícone no gutter (margem esquerda)
-api.add_gutter_icon(line=10, icon="⚡", tooltip="Linha quente")
+api.register_command("meu.ordenar", "Ordenar linhas", ordenar, category="Texto",
+                     doc="Ordena as linhas selecionadas.", when=lambda: api.get_active_editor())
+api.run_command("meu.ordenar")            # executa pelo id
+api.add_keybinding("<Control-Alt-o>", "meu.ordenar", when=lambda: api.get_selection())
+api.add_menu_item("Plugins", "Ordenar linhas", ordenar, accelerator="Ctrl+Alt+O")
 ```
 
-### Comandos e Menus
+`when` esconde o comando da paleta e impede a execução enquanto for falso. Atalhos de plugin não substituem os do Codis: se o `when` do atalho for falso, a tecla segue para os outros vínculos.
+
+Para consultar: `api.list_commands()` e `api.describe_command(id)` devolvem rótulo, origem, atalhos e documentação. A paleta tem *Plugins: Descrever comando…*.
+
+#### Acoplando comportamento a um comando
 
 ```python
-# Registrar um comando (disponível na Paleta de Comandos)
-api.register_command("meu.comando", "Descrição do Comando", minha_funcao)
-
-# Adicionar item de menu
-api.add_menu_item("Plugins/Meu Plugin", "Fazer Algo", minha_funcao)
-
-# Registrar atalho de teclado
-api.add_keybinding("<Control-Alt-m>", "meu.comando")
+api.wrap_command("meu.ordenar",
+    before=lambda: api.get_selection() != "",                 # False cancela
+    around=lambda proximo: (api.show_message("..."), proximo())[1],
+    after=lambda resultado: api.show_message("Pronto"),
+)
 ```
 
-### Painéis e Sidebar
+Vale para comandos executados por `run_command`, pela paleta e por atalhos de plugin. Atalhos diretos dos comandos internos do Codis não passam por aqui; para eles use os eventos canceláveis (`before_save`, `before_format`).
+
+### Recursos que se ligam e desligam
 
 ```python
-# Adicionar um painel na sidebar com botão na Activity Bar
-def criar_painel(parent):
-    import tkinter as tk
-    frame = tk.Frame(parent, bg="black")
-    tk.Label(frame, text="Meu Painel", fg="white", bg="black").pack()
-    return frame
-
-api.add_sidebar_panel("meu-painel", "🔧", criar_painel, "Meu Painel", position="bottom")
+api.register_toggle("avisos", "Avisos ao salvar", on_enable=ligar, on_disable=desligar)
+api.is_toggle_on("avisos")
 ```
 
-### Eventos (Hooks)
+Cria o comando `meu_plugin.avisos.toggle` na paleta e guarda o estado entre sessões.
 
-O nome do evento é uma string; os eventos abaixo formam o conjunto `CORE_EVENTS` (`src/plugins/api.py`). Qualquer outro nome continua válido para eventos entre plugins (`api.emit`).
+### Eventos
 
 ```python
-# Registrar handler para um evento
-def ao_salvar(path):
-    print(f"Arquivo salvo: {path}")
-
-api.on("file_save", ao_salvar)
-api.on("file_open", lambda path: ...)
-api.on("text_change", lambda editor: ...)
-api.on("tab_change", lambda idx: ...)
-api.on("lint_complete", lambda diags: ...)
-api.on("cursor_move", lambda pos: ...)
-api.on("theme_change", lambda theme: ...)
-api.on("lang_change", lambda lang: ...)
-api.on("before_format", lambda editor: ...)
-api.on("after_format", lambda editor: ...)
-
-api.once("app_ready", lambda: ...)   # dispara uma única vez
-api.off("file_save", ao_salvar)       # remove o handler
-api.emit("meu_plugin.evento", dados)  # evento customizado entre plugins
+api.on("file_save", lambda path: api.show_message(f"Salvo: {path.name}"))
+api.on("before_save", lambda path: path.suffix != ".bak")     # False cancela o salvamento
+api.on("file_open", formatar_ao_abrir, lang="python")          # só para essa linguagem
+api.on_lang("python", ao_abrir_python)
+api.on("app_ready", iniciar, priority=10)                      # maior prioridade roda primeiro
+api.once("app_ready", uma_vez)
+api.emit("meu_plugin.pronto", dados)                           # eventos próprios, com namespace
 ```
 
-Eventos do núcleo: `file_open`, `file_save`, `file_close`, `text_change`, `cursor_move`, `theme_change`, `lang_change`, `app_ready`, `app_exit`, `before_save`, `after_save`, `before_format`, `after_format`, `lint_complete`, `terminal_line`, `git_commit`, `tab_change`, `workspace_set`, `workspace_close`, `plugin_loaded`, `plugin_unloaded`, `selection_change`, `fold_change`.
+O handler declara só os argumentos que quer receber (`lambda: ...` ou `lambda path: ...`). A exceção de um handler é registrada no Output e não impede os outros.
 
-> O barramento interno `EventKind` (93 eventos em `src/events/kinds.py`, usado por pipelines, correlator e streams) é uma camada separada, voltada ao código do Codis; plugins usam os nomes de hook acima.
+| Evento | Argumento |
+|--------|-----------|
+| `app_ready`, `app_exit` | nenhum |
+| `file_open`, `file_close`, `file_save`, `after_save` | `Path` do arquivo |
+| `before_save` | `Path`; devolver `False` cancela (vale para o comando Salvar) |
+| `before_format` | editor; devolver `False` cancela |
+| `after_format`, `text_change` | editor |
+| `tab_change` | índice da aba |
+| `cursor_move` | `(linha, coluna)` |
+| `lint_complete` | lista de diagnósticos |
+| `theme_change` | tema |
+| `lang_change` | id da linguagem |
+| `workspace_set`, `workspace_close` | `Path` da pasta |
+| `git_commit` | mensagem do commit |
+| `plugin_loaded`, `plugin_unloaded` | id do plugin |
 
-### Canal de Saída
+### Sintaxe, temas e editor
 
 ```python
-# Canal de saída próprio do plugin
-canal = api.create_output_channel("Meu Plugin")
-canal.append("Linha de log")
-canal.appendLine("Outra linha")
-canal.clear()
+api.register_theme("meu_tema", Theme(...))            # ou api.register_theme(Theme(...))
+api.register_language("minha", patterns=[...], keywords=[...], label="Minha", extensions=[".mn"], comment="#")
+api.get_language_meta("minha")                         # comment_block, bracket_pairs, indent_rules, lsp_command
+api.register_formatter("minha", lambda texto: texto.strip() + "\n", priority=5)
+api.add_highlight(10, 0, 10, 20, bg="#ffee99")
 ```
 
-### Armazenamento Persistente
+`register_symbol_provider` e `register_code_action_provider` registram provedores, mas o esboço e o LSP ainda não os consultam.
+
+Formatadores de plugin são usados por *Formatar documento*; havendo vários, vale o de maior `priority`, e se ele falhar o próximo é tentado.
+
+### Interface
 
 ```python
-# Armazenamento por plugin (persistido em ~/.codis/plugins/<id>/storage.json)
-storage = api.get_storage()
-storage.set("chave", "valor")
-valor = storage.get("chave", "valor_padrao")   # 2º argumento é o valor padrão (posicional)
-storage.delete("chave")
-storage.keys()      # Lista todas as chaves armazenadas
-storage.clear()      # Apaga todo o armazenamento do plugin
-storage.flush()       # Força gravação síncrona imediata em disco
+api.add_sidebar_panel("meu_painel", "🔧", lambda parent: MeuWidget(parent), "Meu painel")
+api.add_status_item("meu_item", lambda: "42", click_fn=abrir, side="right", tooltip="Contagem")
+api.update_status_item("meu_item")
+api.add_context_menu_item("editor", "Minha ação", acao)                    # "editor"
+api.add_context_menu_item("file_tree", "Minha ação", lambda caminho: ...)  # recebe o alvo
 ```
 
-### Configurações
+O texto de `add_status_item` é reavaliado a cada 1,5 s e em `update_status_item`.
+
+### Canal de saída, armazenamento e configuração
 
 ```python
-valor = api.get_config("font_size")        # Lê config do Codis
-api.set_config("font_size", 14)            # Altera config do Codis
+canal = api.create_output_channel("Meu plugin")
+canal.append("linha")
+canal.show()
+
+dados = api.get_storage()        # guardado em ~/.codis/plugin_data/<id>.json
+dados.set("contador", 1)
+dados.get("contador", 0)
+
+api.get_config("tab_size", 4)
+api.watch_config("theme", lambda novo: ...)
 ```
 
-### Workspace e Arquivos
+`set_config` grava e persiste; credenciais e chaves de segurança de plugins são protegidas (veja acima).
+
+### Workspace e arquivos
 
 ```python
-workspace = api.get_workspace_folder()     # Path da raiz do workspace (ou None)
-api.open_file(Path("arquivo.py"))          # Abre arquivo no editor
-files = api.get_workspace_files("**/*.py", exclude=["**/.git/**"])  # Busca por padrão glob
+api.get_workspace_folder()
+api.get_workspace_files("**/*.py", exclude=["**/dist/**"])
 ```
 
-### Formatadores e Provedores
-
-```python
-# Registrar formatador para uma linguagem
-def formatar_python(content: str) -> str:
-    return content.upper()  # exemplo trivial
-
-api.register_formatter("python", formatar_python)
-
-# Registrar provedor de símbolos
-def obter_simbolos(content: str, lang: str) -> list[str]:
-    return ["MinhaClasse", "minha_funcao"]
-
-api.register_symbol_provider("python", obter_simbolos)
-
-# Registrar provedor de quick-fix / refatoração para uma linguagem
-def provedor_quick_fix(texto, linha, col):
-    return [{"title": "Adicionar docstring", "command": "meu.add_docstring", "arguments": [linha]}]
-
-api.register_code_action_provider("python", provedor_quick_fix)
-```
+Pastas como `.git`, `node_modules` e `.venv` são sempre puladas, e o padrão não pode sair da pasta de busca.
 
 ### Temporizadores
 
 ```python
-# Executar após delay (ms) - note: delay_ms vem antes da função
-handle = api.set_timeout(1000, minha_funcao)
-api.clear_timer(handle)               # clear_timer cancela tanto timeout quanto interval
-
-# Executar periodicamente
-handle = api.set_interval(5000, minha_funcao)
-api.clear_timer(handle)               # Para automaticamente também na desativação do plugin
-
-# Debounce: executa apenas após inatividade (delay_ms antes da função)
-debounced = api.debounce(300, minha_funcao)
-
-# Throttle: executa no máximo uma vez por intervalo (interval_ms antes da função)
-throttled = api.throttle(1000, minha_funcao)
+api.set_timeout(500, funcao)
+api.set_interval(1000, funcao)
+api.debounce(300, funcao)
+api.throttle(300, funcao)
+api.clear_timer(handle)
 ```
 
-### Indicador de Progresso
+As funções rodam na thread da interface, então podem mexer em widgets com segurança.
 
-```python
-# Gerenciador de contexto que exibe progresso (opcionalmente cancelável)
-with api.with_progress("Processando...", cancelavel=True) as prog:
-    for i in range(100):
-        if prog.is_cancelled:
-            break
-        prog.report(i, f"Item {i}/100")
-```
+### Referência rápida
 
-### IPC entre Plugins
-
-```python
-# Obter instância de outro plugin pelo ID
-outro = api.get_plugin("outro-plugin-id")
-if outro:
-    resultado = api.call_plugin("outro-plugin-id", "minha_funcao", arg1, arg2)
-```
-
-### Logger Estruturado
-
-```python
-logger = api.get_logger()   # Logger Python com prefixo do plugin
-logger.info("Mensagem informativa")
-logger.warning("Aviso")
-logger.error("Erro crítico")
-```
-
-### Referência Complementar da API
-
-Métodos públicos de `PluginAPI` que complementam as seções anteriores (assinaturas conforme `src/plugins/api.py`).
+Outros métodos públicos de `PluginAPI` (assinaturas em `src/plugins/api.py`).
 
 | Método | Descrição |
 |--------|-----------|
 | `register_language(lang_id, patterns=None, keywords=None, label=None, extensions=None, comment=None, comment_block=None, *, indent_rules=None, bracket_pairs=None, lsp_command=None)` | Registra uma nova linguagem (highlight, extensões, comentários, indentação, LSP) |
-| `register_decorator(name, factory)` | Registra um decorador visual do editor (anotações inline) |
 | `remove_highlight(tag="plugin_highlight")` | Remove o highlight da tag no editor ativo |
 | `add_status_item(item_id, text_fn, click_fn=None, side="right", *, tooltip="", priority=0)` | Adiciona item na barra de status |
 | `update_status_item(item_id)` / `remove_status_item(item_id)` | Atualiza / remove um item da barra de status |
@@ -314,109 +241,83 @@ Métodos públicos de `PluginAPI` que complementam as seções anteriores (assin
 
 ---
 
-## PluginManifest - Campos Disponíveis
+## Script de inicialização do usuário
+
+Para ajustes pessoais pequenos demais para virar um plugin, existe `~/.codis/startup.py`. Ele roda depois que os plugins carregam, com um `api` no escopo (a mesma `PluginAPI`).
+
+- *Plugins: Abrir script de inicialização* cria o arquivo a partir de um modelo e o abre.
+- Salvar o arquivo no editor o recarrega; o que a execução anterior registrou é desfeito antes.
+- *Plugins: Recarregar script de inicialização* faz o mesmo sem salvar e mostra os erros numa janela.
+- Um arquivo só com comentários é ignorado, e um script que passa de 250 ms gera um aviso no log.
+
+Tudo o que o script pode alterar, com exemplos, está em [Script de inicialização](script-de-inicializacao.md).
+
+## Recarregar ao salvar
+
+Ao salvar, no próprio Codis, um arquivo dentro de `~/.codis/plugins/`, o plugin correspondente é recarregado. Para desligar, defina `plugin_reload_on_save` como `false`.
+
+## Avaliar expressão
+
+*Plugins: Avaliar expressão…* executa uma expressão Python com `api` no escopo e mostra o resultado, útil para testar chamadas enquanto se escreve um plugin. Fica indisponível em workspace restrito.
+
+## PluginManifest
 
 ```python
 @dataclass
 class PluginManifest:
-    name:           str              # Obrigatório. ID único (slug)
+    name:           str              # obrigatório; id único
     version:        str = "1.0.0"
     author:         str = ""
     description:    str = ""
     homepage:       str = ""
-    repository:     str = ""         # URL do repositório fonte
+    repository:     str = ""
     icon:           str = "🔌"
-    api_version:    str = "1.0"
+    api_version:    str = "4.0"      # versão maior que a do Codis impede o carregamento
     tags:           list[str] = []
     license:        str = ""
     category:       str = "Geral"
-    min_codis:      str = "1.0.0"    # Versão mínima do Codis requerida
-    trusted:        bool = False     # Marca como confiável por padrão
-    readme:         str = ""         # Markdown de documentação inline
+    min_codis:      str = "1.0.0"    # versão mínima do Codis
+    readme:         str = ""
     keywords:       list[str] = []
-    capabilities:   list[str] = []   # Ex: ["editor", "git", "lsp"]
-    dependencies:   list[str] = []   # IDs de outros plugins requeridos
-    engines:        dict = {}        # Ex: {"python": ">=3.12"}
+    capabilities:   list[str] = []   # informativo
+    dependencies:   list[str] = []   # ids de plugins que precisam carregar antes
+    engines:        dict = {}        # informativo
     changelog:      str = ""
     funding:        str = ""
-    preview:        bool = False     # Marca como experimental
+    preview:        bool = False     # marca como experimental
+    isolated:       bool = False     # roda em processo separado
 ```
 
----
+## Extensões de outros editores
+
+Temas, snippets e linguagens de extensões do VS Code, Sublime, JetBrains, Emacs, Eclipse, Pulsar, Notepad++, Geany, Kate, gedit, Helix e outros podem ser importados sem escrever plugin: veja [Extensões de outros editores](extensoes-compat.md). O código dessas extensões não é executado.
 
 ## Plugins em ZIP
 
-Plugins podem ser distribuídos como `.zip` contendo:
+O `.zip` deve conter `plugin.py` na raiz (ou dentro de uma única pasta, que é descartada). Entradas que escapariam da pasta de destino fazem a instalação falhar, e o tamanho total é limitado. A instalação prepara os arquivos ao lado e só troca a versão antiga quando tudo está íntegro.
 
-```
-meu-plugin.zip
-├── plugin.py        ← Código principal
-├── README.md        ← Documentação (opcional)
-├── assets/          ← Recursos (opcional)
-└── requirements.txt ← Dependências Python (opcional)
-```
+## Gerenciador de plugins
 
----
+O painel de Plugins lista os instalados, permite ativar, desativar, recarregar e desinstalar, e mostra erros de carregamento. Desinstalar apaga os arquivos, a confiança registrada e o plugin da memória.
 
-## Gerenciador de Plugins
+## Limpeza automática
 
-O painel de Extensões (sidebar → 🔌) exibe:
-- Lista de plugins instalados com versão, autor e status (ativo/inativo)
-- Botão para ativar/desativar cada plugin
-- Botão para abrir a pasta de plugins no explorador do sistema
-- Botão para instalar novo plugin
-- Erros de carregamento de plugins com traceback
+Ao desativar um plugin, o Codis chama `deactivate()` (se existir; um erro ali não interrompe a limpeza) e desfaz, na ordem inversa, tudo o que foi registrado pela `api`: assinaturas de eventos, comandos, atalhos, menus, painéis, itens da barra de status, temas, linguagens, formatadores, seções de configuração, observadores, timers e canais. Se `activate()` falhar no meio, o mesmo é feito com o que já tinha sido registrado.
 
----
+## Plugins em processo isolado
 
-## Limpeza Automática (`_teardown`)
+Com `isolated=True`, o plugin roda em um processo separado do Codis e não é executado no processo principal em momento algum, nem para ler o manifesto. Se o processo não puder ser iniciado, o plugin é recusado.
 
-Quando um plugin é desativado, a API chama automaticamente `_teardown()`, que:
-- Cancela todos os temporizadores registrados
-- Fecha todos os canais de saída
-- Remove todos os hooks de evento
-- Limpa o armazenamento em memória
-
-O plugin não precisa implementar limpeza manualmente - apenas declare os recursos via API e eles serão limpos automaticamente.
-
----
-
-## Plugins em Processo Isolado
-
-Plugins que realizam operações pesadas, chamadas de rede ou que acessam recursos externos podem declarar `isolated: True` no `MANIFEST`. O Codis os executará em um **processo Python separado**, garantindo que um travamento ou crash no plugin não afete o editor.
+O plugin isolado não recebe a `PluginAPI` completa, e sim uma interface reduzida por mensagens:
 
 ```python
-MANIFEST = PluginManifest(
-    name="meu-plugin-pesado",
-    version="1.0.0",
-    author="Autor",
-    description="Faz algo intensivo.",
-    isolated=True,    # ← executa em processo separado
-)
+def activate(api):
+    api.append_output("Meu plugin", "olá")
+    api.set_status("pronto")
+    api.log_info("iniciado")
+
+def on_file_save(dados):          # eventos chegam como on_<evento>(dados)
+    api.append_output("Meu plugin", dados["args"][0])
 ```
 
-### Como funciona
-
-- O `PluginLoader` detecta `MANIFEST.isolated = True` na instalação.
-- O `IsolatedPluginManager` lança um processo filho via `multiprocessing`.
-- Toda comunicação entre o plugin e o editor é feita por filas JSON - sem acesso direto ao Tkinter ou ao estado interno do `CodisApp`.
-- Se o processo travar, o monitor detecta ausência de heartbeat e reinicia automaticamente (até o limite `plugin_max_restarts`).
-
-### Configurações relevantes
-
-| Chave | Padrão | Descrição |
-|---|---|---|
-| `plugin_isolation` | `True` | Habilita/desabilita o isolamento por processo |
-| `plugin_timeout_s` | `10` | Timeout para chamadas síncronas ao worker (s) |
-| `plugin_heartbeat_s` | `30` | Tempo sem resposta antes de reiniciar (s) |
-| `plugin_max_restarts` | `3` | Reinícios automáticos antes de desistir |
-| `plugin_sandbox_network` | `False` | Bloqueia rede nos workers (experimental) |
-
-Acesse em **Configurações → Plugins (Isolamento)**.
-
-### Restrições do processo isolado
-
-- Sem acesso ao Tkinter (não importar `tkinter` no plugin isolado)
-- Sem acesso direto ao editor, abas ou arquivos abertos
-- Toda interação com o editor é via mensagens da `PluginAPI`
-- Imports de `multiprocessing`, `threading` são permitidos dentro do worker
+Um processo que fica sem responder por mais de `plugin_heartbeat_s` segundos (padrão 30) é encerrado; o plugin envia sinais de vida sozinho enquanto estiver saudável. Se o Codis fechar, o processo isolado também termina. O isolamento reduz o impacto de travamentos; não é uma barreira de segurança contra código malicioso.

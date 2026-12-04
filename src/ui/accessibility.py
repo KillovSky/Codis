@@ -11,8 +11,8 @@ Funcionalidades:
 from __future__ import annotations
 
 import contextlib
-import os
 import logging
+import os
 import platform
 import subprocess
 import threading
@@ -101,7 +101,6 @@ class ScreenReaderBridge:
     """
 
     def __init__(self) -> None:
-        """Inicializa a ponte com o screen reader do sistema operacional."""
         self._platform = platform.system()
         self._available = self._detect()
         self._lock = threading.Lock()
@@ -196,7 +195,6 @@ class KeyboardNavigationManager:
     """
 
     def __init__(self, root: tk.Tk | tk.Toplevel) -> None:
-        """Inicializa o gerenciador de navegação por teclado."""
         self._root = root
         self._groups: dict[str, list[tk.Widget]] = {}
         self._active_group: str | None = None
@@ -308,7 +306,6 @@ class AccessibilityManager:
 
     def enable_high_contrast(self, save: bool = True) -> None:
         """Ativa o modo de alto contraste trocando o tema para 'high_contrast'."""
-        import contextlib
 
         from src.theme.base import THEMES
 
@@ -336,7 +333,6 @@ class AccessibilityManager:
 
     def disable_high_contrast(self, save: bool = True) -> None:
         """Desativa o modo de alto contraste restaurando o tema anterior."""
-        import contextlib
 
         self._high_contrast = False
         self._active_modes.discard("high_contrast")
@@ -508,11 +504,9 @@ class AccessibilityManager:
                 _hover_job[0] = None
 
             def _safe_announce() -> None:
-                try:
+                with contextlib.suppress(tk.TclError):
                     if widget.winfo_exists():
                         _on_any_focus(ev)
-                except tk.TclError:
-                    pass
 
             _hover_job[0] = root.after(400, _safe_announce)
 
@@ -618,7 +612,6 @@ class AccessibilityPanel(tk.Toplevel):
     """
 
     def __init__(self, parent: tk.Widget, mgr: AccessibilityManager, tmgr: Any) -> None:
-        """Inicializa o painel de configurações de acessibilidade."""
         super().__init__(parent)
         self._mgr = mgr
         self._tmgr = tmgr

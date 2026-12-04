@@ -85,16 +85,6 @@ class StickyScroll(tk.Frame):
         font_size: int = FONT_SIZE,
         on_goto: callable | None = None,
     ) -> None:
-        """Inicializa o StickyScroll e o conecta ao widget de texto.
-
-        Args:
-            parent: Widget pai Tkinter.
-            txt: Widget tk.Text do editor.
-            theme: Tema visual ativo.
-            font_family: Família da fonte monoespaçada.
-            font_size: Tamanho da fonte.
-            on_goto: Callback(int) para navegação ao clicar.
-        """
         t = theme
         super().__init__(parent, bg=t.bg, bd=0, highlightthickness=0)
         self._txt = txt
@@ -103,6 +93,7 @@ class StickyScroll(tk.Frame):
         self._font_size = font_size
         self._on_goto = on_goto
         self._after_id: str | None = None
+        self._enabled = True
         self._current_lines: list[tuple[int, str]] = []
         self._row_labels: list[tk.Label] = []
         self._separator: tk.Frame | None = None
@@ -133,6 +124,8 @@ class StickyScroll(tk.Frame):
 
     def _schedule_update(self, _event=None) -> None:
         """Agenda atualização com debounce para evitar redesenhos excessivos."""
+        if not self._enabled:
+            return
         if self._after_id:
             with contextlib.suppress(tk.TclError):
                 self.after_cancel(self._after_id)
@@ -373,7 +366,12 @@ class StickyScroll(tk.Frame):
         Args:
             enabled: True para habilitar, False para ocultar e parar de atualizar.
         """
+        self._enabled = enabled
         if not enabled:
+            if self._after_id:
+                with contextlib.suppress(tk.TclError):
+                    self.after_cancel(self._after_id)
+                self._after_id = None
             self._current_lines = []
             self._hide()
         else:

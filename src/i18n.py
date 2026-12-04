@@ -13,6 +13,7 @@ Uso típico::
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import pathlib
@@ -159,10 +160,8 @@ class I18n:
         trans = current.get(key) or self._base.get(key) or default or key
 
         if kwargs:
-            try:
+            with contextlib.suppress(KeyError, IndexError):
                 return trans.format(**kwargs)
-            except (KeyError, IndexError):
-                pass
 
         return trans
 

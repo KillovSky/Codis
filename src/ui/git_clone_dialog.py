@@ -20,6 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, simpledialog, ttk
 
+from src import proc_registry
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
 from src.theme.base import Theme
@@ -288,6 +289,7 @@ class GitCloneDialog:
                 errors="replace",
                 bufsize=1,
             )
+            proc_registry.track(self._proc, "git", "git clone")
         except FileNotFoundError:
             self._finish_error(_t("err.git_not_found"))
             return
@@ -355,18 +357,16 @@ class GitCloneDialog:
         """Agenda atualização da UI no thread principal."""
 
         def _do() -> None:
-            try:
+            with contextlib.suppress(tk.TclError):
                 self._pbar["value"] = pct
                 self._pct_var.set(f"{pct}%")
                 self._phase_var.set(phase)
-            except tk.TclError:
-                pass
 
         self._win_safe(_do)
 
     def _append_log_line(self, line: str) -> None:
         """Adiciona linha ao log interno do dialog (últimas N linhas)."""
-        try:
+        with contextlib.suppress(tk.TclError):
             self._log_text.config(state="normal")
             self._log_text.insert("end", line + "\n")
 
@@ -375,8 +375,6 @@ class GitCloneDialog:
                 self._log_text.delete("1.0", f"{lines - 200}.0")
             self._log_text.see("end")
             self._log_text.config(state="disabled")
-        except tk.TclError:
-            pass
 
     def _log(self, msg: str, channel: str, level: str) -> None:
         """Envia para o OutputPanel e para o log interno do dialog."""
@@ -384,7 +382,7 @@ class GitCloneDialog:
             try:
                 self._on_log(msg, channel, level)
             except Exception:
-                logger.debug("Suppressed error", exc_info=True)
+                logger.debug("_log: erro ignorado", exc_info=True)
         self._win_safe(lambda m=msg: self._append_log_line(m))
 
     def _win_safe(self, fn: Callable) -> None:
@@ -427,7 +425,7 @@ class GitCloneDialog:
             try:
                 self._on_success(self._dest)
             except Exception:
-                logger.debug("Suppressed error", exc_info=True)
+                logger.debug("_finish_success: erro ignorado", exc_info=True)
 
     def _finish_error(self, msg: str) -> None:
         """Exibe o erro do clone e restaura a UI ao estado inicial."""

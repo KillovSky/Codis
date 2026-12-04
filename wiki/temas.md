@@ -1,4 +1,4 @@
-# 🎨 Temas
+# Temas
 
 O Codis possui um sistema de temas completo com suporte a modos claro e escuro, além de suporte a temas criados por plugins.
 
@@ -89,7 +89,7 @@ Um tema é um `@dataclass Theme` definido em `src/theme/base.py`. Os atributos s
 | `editor_bg` | Fundo da área de código |
 | `cursor` | Cor do cursor de texto |
 
-> O texto principal do editor usa `fg` (não existe um `editor_fg` separado no dataclass `Theme`, apesar de mencionado no docstring interno de `base.py` - trata-se de uma referência desatualizada no comentário do código-fonte).
+O texto principal do editor usa `fg`.
 
 ### Grupo: Sidebar e Activity Bar
 

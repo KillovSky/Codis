@@ -57,7 +57,7 @@ class OutputPanel(tk.Frame):
 
         Args:
             parent: Widget pai Tkinter.
-            config: Instância de ConfigManager.
+            cfg: Instância de ConfigManager.
         """
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
@@ -77,7 +77,6 @@ class OutputPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         tb = tk.Frame(self, bg=t.panel_bg, height=30)
@@ -179,11 +178,6 @@ class OutputPanel(tk.Frame):
                             lambda _: self._text.config(cursor=""))
 
     def _configure_tags(self, t: Theme) -> None:
-        """Executa a operação 'configure tags'.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         self._text.tag_configure("info", foreground=t.info_fg)
         self._text.tag_configure("warn", foreground=t.warn_fg)
         self._text.tag_configure("error", foreground=t.err_fg)
@@ -220,11 +214,6 @@ class OutputPanel(tk.Frame):
             self._append_entry(entry)
 
     def _append_entry(self, entry: tuple[str, str, str]) -> None:
-        """Executa a operação 'append entry'.
-
-        Args:
-            entry: Parâmetro da operação.
-        """
         msg, level, ts_str = entry
         self._text.config(state="normal")
         if ts_str:
@@ -244,11 +233,6 @@ class OutputPanel(tk.Frame):
         self._text.config(state="disabled")
 
     def _switch_channel(self, _e: Any = None) -> None:
-        """Executa a operação 'switch channel'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         self._active_channel = self._chan_var.get()
         self._reload()
 
@@ -261,7 +245,6 @@ class OutputPanel(tk.Frame):
         self._text.config(state="disabled")
 
     def _update_combo(self) -> None:
-        """Atualiza 'combo'."""
         self._chan_combo["values"] = list(self._channels.keys())
 
     def add_channel(self, name: str) -> None:
@@ -269,6 +252,21 @@ class OutputPanel(tk.Frame):
         if name not in self._channels:
             self._channels[name] = []
             self._update_combo()
+
+    def show_channel(self, name: str) -> None:
+        """Seleciona ``name`` como canal visível, criando-o se preciso."""
+        self.add_channel(name)
+        self._active_channel = name
+        self._chan_var.set(name)
+        self._reload()
+
+    def clear_channel(self, name: str) -> None:
+        """Esvazia o canal ``name`` sem mexer nos outros."""
+        if name not in self._channels:
+            return
+        self._channels[name] = []
+        if name == self._active_channel:
+            self._reload()
 
     def clear(self) -> None:
         """Limpa o conteúdo do canal ativo."""
@@ -290,11 +288,6 @@ class OutputPanel(tk.Frame):
         self._text.config(wrap="word" if self._wrap else "none")
 
     def _on_link_click(self, e: tk.Event) -> None:
-        """Trata o evento 'link click'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         idx = self._text.index(f"@{e.x},{e.y}")
         for tag in self._text.tag_names(idx):
             if tag == "link":

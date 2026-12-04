@@ -21,6 +21,7 @@ import queue
 import threading
 import time
 import tkinter as tk
+from collections.abc import Callable
 from typing import Any
 
 logger = logging.getLogger("Codis")
@@ -80,6 +81,26 @@ def _run(item: tuple[str, tk.Misc, tuple, dict]) -> None:
         pass
     except Exception:
         logger.debug("Falha ao executar chamada de Tk enfileirada", exc_info=True)
+
+
+def after_alive(widget: tk.Misc, func: Callable[..., Any], *args: Any, delay_ms: int = 0) -> None:
+    """Agenda ``func(*args)`` na thread principal, mas só a executa se ``widget`` ainda existir.
+
+    Uma thread de trabalho costuma terminar depois de o painel que a iniciou ter sido
+    fechado; sem essa checagem o callback toca em widgets destruídos e levanta
+    ``TclError: invalid command name``.
+    """
+
+    def run() -> None:
+        try:
+            alive = bool(widget.winfo_exists())
+        except tk.TclError:
+            return
+        if alive:
+            func(*args)
+
+    with contextlib.suppress(tk.TclError, RuntimeError):
+        widget.after(delay_ms, run)
 
 
 def drain() -> int:

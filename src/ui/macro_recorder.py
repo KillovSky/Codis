@@ -85,7 +85,6 @@ class MacroStore:
     """Persiste macros em macros.json."""
 
     def __init__(self) -> None:
-        """Inicializa a store de macros com persistência em JSON."""
         self._macros: dict[str, Macro] = {}
         self._load()
 
@@ -142,7 +141,6 @@ class MacroRecorder:
     """
 
     def __init__(self, store: MacroStore) -> None:
-        """Inicializa o gravador de macros."""
         self._store = store
         self._recording = False
         self._playing = False
@@ -330,7 +328,6 @@ class MacroToolbar(tk.Toplevel):
         store: MacroStore,
         get_text: Callable[[], tk.Text | None],
     ) -> None:
-        """Inicializa a barra de ferramentas do gravador de macros."""
         t = tmgr.theme
         super().__init__(parent)
         self.title(_t("macro.toolbar_title"))

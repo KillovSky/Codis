@@ -1,4 +1,4 @@
-# 🎨 Editor de Imagens (Paint)
+# Editor de Imagens (Paint)
 
 Editor de imagens integrado, inspirado no Paint clássico. Funciona embutido no Codis ou standalone.
 

@@ -34,7 +34,6 @@ class FileWatcher:
         on_changed: Callable[[Path], None],
         interval_ms: int = 2000,
     ) -> None:
-        """Inicializa o observador de mudanças em arquivo do sistema de arquivos."""
         self._widget = widget
         self._on_changed = on_changed
         self._interval = interval_ms
@@ -126,7 +125,7 @@ class FileWatcher:
             self._schedule()
             return
 
-        try:
+        with contextlib.suppress(OSError):
             if not self._path.exists():
                 if not self._notified:
                     self._notified = True
@@ -141,7 +140,5 @@ class FileWatcher:
                 if not self._notified:
                     self._notified = True
                     self._on_changed(self._path)
-        except OSError:
-            pass
 
         self._schedule()

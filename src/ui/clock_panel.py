@@ -54,7 +54,6 @@ class ClockPanel(tk.Frame):
     """Relógio analógico/digital, alarmes e cronômetro integrado ao Codis."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel de relógio mundial e fusos horários."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -650,7 +649,6 @@ class _AlarmDialog(tk.Toplevel):
     def __init__(
         self, parent: tk.Widget, tmgr: Any, on_save: Callable[[Alarm], None]
     ) -> None:
-        """Inicializa o diálogo de configuração de alarme."""
         super().__init__(parent)
         self._tmgr = tmgr
         self._on_save = on_save

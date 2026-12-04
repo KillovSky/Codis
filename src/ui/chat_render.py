@@ -6,22 +6,13 @@ import re
 import time
 
 from src.chat.util import URL_RE
+from src.theme.colors import mix
 
 _IRC_FMT = re.compile(r"\x03(?:\d{1,2}(?:,\d{1,2})?)?|[\x02\x0f\x11\x1d\x1e\x1f\x16]")
 _CODE_BLOCK = re.compile(r"```(?:[\w+-]*\n)?(.*?)```", re.DOTALL)
 _INLINE = re.compile(r"`([^`\n]+)`|\*\*([^*\n]+)\*\*")
 
 Segment = tuple[str, tuple[str, ...]]
-
-
-def blend(c1: str, c2: str, a: float) -> str:
-    """Mistura ``c1`` (fundo) com ``c2`` na proporção ``a`` (0..1). Cores ``#rrggbb``."""
-    try:
-        r1, g1, b1 = (int(c1[i:i + 2], 16) for i in (1, 3, 5))
-        r2, g2, b2 = (int(c2[i:i + 2], 16) for i in (1, 3, 5))
-    except (ValueError, IndexError):
-        return c1
-    return "#{:02x}{:02x}{:02x}".format(*(round(x + (y - x) * a) for x, y in ((r1, r2), (g1, g2), (b1, b2))))
 
 
 def day_label(ts: float, now: float | None = None) -> str:
@@ -131,7 +122,7 @@ def ensure_contrast(color: str, bg: str, minimum: float = 3.6) -> str:
         return color
     target = "#000000" if _lum(bg) > 0.4 else "#ffffff"
     for step in range(1, 11):
-        cand = blend(color, target, step / 10)
+        cand = mix(color, target, step / 10)
         if contrast_ratio(cand, bg) >= minimum:
             return cand
     return target

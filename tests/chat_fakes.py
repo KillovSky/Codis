@@ -258,6 +258,7 @@ class FakeWS:
 
     def __init__(self, handler):
         import asyncio
+
         from websockets.asyncio.server import serve
         self.loop = asyncio.new_event_loop()
         self.conns = 0
@@ -335,7 +336,7 @@ class FakeXMPP:
                     buf = buf[m.end():]
                     self.received.append("STREAM")
                     feats = ('<stream:features><bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"/></stream:features>'
-                             if any("AUTH" == r for r in self.received) else
+                             if any(r == "AUTH" for r in self.received) else
                              '<stream:features><mechanisms xmlns="urn:ietf:params:xml:ns:xmpp-sasl">'
                              '<mechanism>PLAIN</mechanism></mechanisms></stream:features>')
                     self._out(c, self.HDR + feats)

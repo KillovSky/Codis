@@ -1,7 +1,12 @@
 """Diálogo Tkinter de atualização do Codis.
 
-Integra-se ao :class:`UpdateManager` e exibe progresso, changelog e
-opções de modo de atualização com visual consistente com o KUI.
+Mostra a versão instalada e a disponível, as notas da release, o modo de
+atualização e o progresso (download, verificação SHA-256, instalação). Depois de
+instalar, oferece reiniciar o Codis.
+
+O layout empacota primeiro as áreas fixas (cabeçalho e botões) e só então deixa
+as notas ocuparem o espaço que sobrar, então os botões nunca ficam fora da
+janela, qualquer que seja o tamanho do changelog ou da tela.
 """
 
 from __future__ import annotations
@@ -10,47 +15,75 @@ import contextlib
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import ttk
+from collections.abc import Callable
 from typing import Any
+
+from src.constants import FONT_MONO, FONT_UI
+from src.i18n import _t
+from src.ui.grab_safe import safe_grab_set
 
 from .manager import UpdateManager
 from .result import ReleaseInfo, UpdateMode, UpdateResult, UpdateStatus
 
-try:
-    from src.i18n import _t
-except ImportError:
-
-    # type: ignore[misc]
-    def _t(key: str, default: str = "", **_kw: Any) -> str:
-        return default or key
-
-_MODES: list[tuple[UpdateMode, str, str]] = [
-    (
-        UpdateMode.SMART,
+_MODE_TEXT: dict[UpdateMode, tuple[str, str, str, str]] = {
+    UpdateMode.SMART: (
+        "update.mode_smart",
         "⚡  Inteligente",
-        "Baixa apenas os arquivos modificados. Rápido e econômico.",
+        "update.mode_smart_desc",
+        "Baixa só os arquivos modificados, conferindo o hash de cada um.",
     ),
-    (
-        UpdateMode.ZIP,
-        "📦  ZIP Completo",
-        "Baixa o ZIP da release e sobrescreve os arquivos existentes.",
+    UpdateMode.ZIP: (
+        "update.mode_zip",
+        "📦  ZIP completo",
+        "update.mode_zip_desc",
+        "Baixa o ZIP do código-fonte e sobrescreve os arquivos existentes.",
     ),
-    (
-        UpdateMode.REINSTALL,
+    UpdateMode.REINSTALL: (
+        "update.mode_reinstall",
         "🔄  Reinstalar",
-        "Remove a instalação atual e instala do zero. Mais seguro.",
+        "update.mode_reinstall_desc",
+        "Remove a instalação atual e instala do zero.",
     ),
-    (
-        UpdateMode.FORCE,
-        "🔁  Forçar Reinstalação",
+    UpdateMode.FORCE: (
+        "update.mode_force",
+        "🔁  Forçar reinstalação",
+        "update.mode_force_desc",
         "Reinstala mesmo que já esteja na versão mais recente.",
     ),
-    (
-        UpdateMode.BINARY,
-        "⚙️  Atualizar Executável",
-        "Substitui o binário empacotado (PyInstaller) em tempo real.",
+    UpdateMode.BINARY: (
+        "update.mode_binary",
+        "⚙️  Substituir o executável",
+        "update.mode_binary_desc",
+        "Baixa o executável da sua plataforma e o troca pelo atual.",
     ),
-]
+}
+
+
+class _ProgressBar(tk.Canvas):
+    """Barra de progresso simples, desenhada à mão.
+
+    Evita ``ttk.Progressbar``: estilizá-la exige ``Style.theme_use``, que muda o
+    tema de **todos** os widgets ttk do Codis, não só os deste diálogo.
+    """
+
+    def __init__(self, parent: tk.Misc, fg: str, bg: str, border: str) -> None:
+        super().__init__(parent, height=8, bg=bg, highlightthickness=1, highlightbackground=border)
+        self._fg = fg
+        self._fraction = 0.0
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def set(self, fraction: float) -> None:
+        """Define o progresso (0.0 a 1.0)."""
+        self._fraction = max(0.0, min(1.0, fraction))
+        self._draw()
+
+    def _draw(self) -> None:
+        self.delete("all")
+        width = self.winfo_width()
+        if self._fraction > 0:
+            self.create_rectangle(
+                0, 0, int(width * self._fraction), self.winfo_height(), fill=self._fg, width=0
+            )
 
 
 class UpdateDialog(tk.Toplevel):
@@ -64,6 +97,11 @@ class UpdateDialog(tk.Toplevel):
         Instância configurada do UpdateManager.
     auto_check:
         Se True, verifica atualizações automaticamente ao abrir.
+    tmgr:
+        ThemeManager do Codis (cores do tema ativo).
+    on_restart:
+        Chamado pelo botão de reiniciar (o app salva a sessão e reinicia). Sem
+        ele, o diálogo reinicia o processo diretamente.
     """
 
     def __init__(
@@ -72,264 +110,208 @@ class UpdateDialog(tk.Toplevel):
         manager: UpdateManager,
         auto_check: bool = True,
         tmgr: Any | None = None,
+        on_restart: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._manager = manager
         self._tmgr = tmgr
+        self._on_restart = on_restart
         self._release: ReleaseInfo | None = None
-        self._selected_mode = tk.StringVar(value=UpdateMode.SMART.value)
-        self._update_thread: threading.Thread | None = None
+        self._busy = False
+        self._modes = manager.available_modes()
+        self._selected_mode = tk.StringVar(value=manager.default_mode().value)
 
-        self._setup_window()
+        self._apply_theme()
+        self._setup_window(parent)
         self._build_ui()
+        safe_grab_set(self)
 
         if auto_check:
             self.after(100, self._start_check)
 
-    def _setup_window(self) -> None:
-        self.title("Codis — Atualizações")
-        self.resizable(False, False)
-        self.grab_set()
-        self.protocol("WM_DELETE_WINDOW", self._on_close)
+    # Janela
 
-        if self._tmgr is not None:
-            t = self._tmgr.theme
-            self._bg = t.editor_bg
-            self._fg = t.fg
-            self._accent = t.accent if hasattr(t, "accent") else "#89b4fa"
-            self._dim = t.fg_muted
-            self._success = getattr(t, "diff_add_fg", "#a6e3a1")
-            self._warn = getattr(t, "diff_del_fg", "#f38ba8")
-            self._panel = t.floating_bg
-            self._border = t.floating_border
-        else:
-            self._bg = self.option_get("background", "") or "#1e1e2e"
-            self._fg = self.option_get("foreground", "") or "#cdd6f4"
-            self._accent = "#89b4fa"
-            self._dim = "#6c7086"
-            self._success = "#a6e3a1"
-            self._warn = "#f38ba8"
-            self._panel = "#181825"
-            self._border = "#313244"
+    def _apply_theme(self) -> None:
+        theme = getattr(self._tmgr, "theme", None)
+        self._bg = getattr(theme, "editor_bg", "#1e1e2e")
+        self._fg = getattr(theme, "fg", "#cdd6f4")
+        self._accent = getattr(theme, "accent", "#89b4fa")
+        self._dim = getattr(theme, "fg_muted", "#6c7086")
+        self._success = getattr(theme, "diff_add_fg", "#a6e3a1")
+        self._warn = getattr(theme, "diff_del_fg", "#f38ba8")
+        self._panel = getattr(theme, "floating_bg", "#181825")
+        self._border = getattr(theme, "floating_border", "#313244")
 
+    def _setup_window(self, parent: tk.Misc) -> None:
+        self.title(_t("update.title", "Codis - Atualizações"))
         self.configure(bg=self._bg)
-        self.geometry("640x520")
-        self._center()
+        self.transient(parent.winfo_toplevel())
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.minsize(560, 460)
+        width = min(680, int(self.winfo_screenwidth() * 0.9))
+        height = min(660, int(self.winfo_screenheight() * 0.85))
+        x = (self.winfo_screenwidth() - width) // 2
+        y = max(0, (self.winfo_screenheight() - height) // 3)
+        self.geometry(f"{width}x{height}+{x}+{y}")
 
-    def _center(self) -> None:
-        self.update_idletasks()
-        pw, ph = self.winfo_reqwidth(), self.winfo_reqheight()
-        sw = self.winfo_screenwidth()
-        sh = self.winfo_screenheight()
-        x = (sw - pw) // 2
-        y = (sh - ph) // 2
-        self.geometry(f"+{x}+{y}")
+    # UI
+
+    def _label(self, parent: tk.Misc, text: str = "", **opts: Any) -> tk.Label:
+        opts.setdefault("fg", self._dim)
+        opts.setdefault("font", (FONT_UI, 9))
+        return tk.Label(parent, text=text, bg=opts.pop("bg", self._bg), **opts)
 
     def _build_ui(self) -> None:
-        header = tk.Frame(self, bg=self._panel, pady=14)
-        header.pack(fill="x")
-
-        tk.Label(
+        # Áreas fixas primeiro: o que é empacotado por último é o que perde espaço.
+        header = tk.Frame(self, bg=self._panel, pady=12)
+        header.pack(side="top", fill="x")
+        self._label(
             header,
-            text="🚀  Atualizações do Codis",
+            _t("update.header", "🚀  Atualizações do Codis"),
             bg=self._panel,
             fg=self._accent,
-            font=("Segoe UI", 15, "bold"),
+            font=(FONT_UI, 15, "bold"),
         ).pack()
-
-        self._status_lbl = tk.Label(
-            header,
-            text="Verificando…",
-            bg=self._panel,
-            fg=self._dim,
-            font=("Segoe UI", 9),
+        self._status_lbl = self._label(
+            header, _t("update.checking", "Verificando…"), bg=self._panel, wraplength=600
         )
         self._status_lbl.pack(pady=(2, 0))
 
-        ver_frame = tk.Frame(self, bg=self._bg, pady=8)
-        ver_frame.pack(fill="x", padx=20)
+        buttons = tk.Frame(self, bg=self._bg, pady=10)
+        buttons.pack(side="bottom", fill="x", padx=20)
+        self._build_buttons(buttons)
 
-        self._cur_lbl = self._ver_badge(
-            ver_frame, "Instalado", "…", side="left")
-        self._new_lbl = self._ver_badge(
-            ver_frame, "Disponível", "…", side="right")
+        self._build_progress()
+        self._build_modes()
 
-        tk.Label(
-            self,
-            text="Novidades",
-            bg=self._bg,
-            fg=self._dim,
-            font=("Segoe UI", 8, "bold"),
-            anchor="w",
-        ).pack(fill="x", padx=20, pady=(4, 0))
+        versions = tk.Frame(self, bg=self._bg, pady=8)
+        versions.pack(side="top", fill="x", padx=20)
+        self._cur_lbl = self._badge(versions, _t("update.installed", "Instalado"), "left")
+        self._new_lbl = self._badge(versions, _t("update.available", "Disponível"), "right")
 
-        cl_frame = tk.Frame(
-            self,
-            bg=self._panel,
-            bd=0,
-            highlightthickness=1,
-            highlightbackground=self._border,
+        self._label(
+            self, _t("update.news", "Novidades"), font=(FONT_UI, 8, "bold"), anchor="w"
+        ).pack(side="top", fill="x", padx=20, pady=(4, 0))
+        self._build_changelog()
+
+    def _build_changelog(self) -> None:
+        frame = tk.Frame(
+            self, bg=self._panel, highlightthickness=1, highlightbackground=self._border
         )
-        cl_frame.pack(fill="both", expand=True, padx=20, pady=(2, 8))
-
+        frame.pack(side="top", fill="both", expand=True, padx=20, pady=(2, 8))
         self._changelog = tk.Text(
-            cl_frame,
+            frame,
             bg=self._panel,
             fg=self._fg,
-            font=("Consolas", 9),
+            font=(FONT_MONO, 9),
             relief="flat",
             bd=0,
             wrap="word",
+            height=4,
             state="disabled",
             padx=10,
             pady=8,
         )
-        sb = tk.Scrollbar(cl_frame, command=self._changelog.yview, width=10)
-        self._changelog.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self._changelog.pack(fill="both", expand=True)
+        scroll = tk.Scrollbar(frame, command=self._changelog.yview, width=10)
+        self._changelog.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self._changelog.pack(side="left", fill="both", expand=True)
+        self._set_changelog(
+            _t("update.waiting_check", "Verificando disponibilidade de atualizações…")
+        )
 
-        self._set_changelog("Verificando disponibilidade de atualizações…")
-
-        tk.Label(
-            self,
-            text="Modo de atualização",
-            bg=self._bg,
-            fg=self._dim,
-            font=("Segoe UI", 8, "bold"),
-            anchor="w",
-        ).pack(fill="x", padx=20, pady=(0, 2))
-
-        modes_frame = tk.Frame(self, bg=self._bg)
-        modes_frame.pack(fill="x", padx=20, pady=(0, 8))
-
-        for mode, label, tooltip in _MODES:
-            row = tk.Frame(modes_frame, bg=self._bg, pady=1)
-            row.pack(fill="x")
-            rb = tk.Radiobutton(
-                row,
-                text=label,
-                variable=self._selected_mode,
-                value=mode.value,
-                bg=self._bg,
-                fg=self._fg,
-                selectcolor=self._panel,
-                activebackground=self._bg,
-                activeforeground=self._accent,
-                font=("Segoe UI", 9),
-                anchor="w",
+    def _build_modes(self) -> None:
+        frame = tk.Frame(self, bg=self._bg)
+        frame.pack(side="bottom", fill="x", padx=20, pady=(0, 6))
+        if len(self._modes) == 1:
+            _, _, desc_key, desc = _MODE_TEXT[self._modes[0]]
+            self._label(frame, _t(desc_key, desc), anchor="w", justify="left", wraplength=600).pack(
+                fill="x"
             )
-            rb.pack(side="left")
-            tk.Label(
-                row,
-                text=f"  {tooltip}",
-                bg=self._bg,
-                fg=self._dim,
-                font=("Segoe UI", 8),
-            ).pack(side="left")
-
-        prog_frame = tk.Frame(self, bg=self._bg)
-        prog_frame.pack(fill="x", padx=20, pady=(0, 4))
-
-        self._prog_lbl = tk.Label(
-            prog_frame,
-            text="",
-            bg=self._bg,
-            fg=self._dim,
-            font=("Segoe UI", 8),
+        else:
+            self._label(
+                frame, _t("update.mode_title", "Modo de atualização"), font=(FONT_UI, 8, "bold")
+            ).pack(anchor="w")
+            for mode in self._modes:
+                self._mode_row(frame, mode)
+        self._label(
+            frame,
+            _t(
+                "update.integrity_note",
+                "🔒 Tudo é conferido com o SHA-256 publicado na release antes de ser instalado.",
+            ),
             anchor="w",
-        )
-        self._prog_lbl.pack(fill="x")
+            justify="left",
+            wraplength=600,
+            font=(FONT_UI, 8),
+        ).pack(fill="x", pady=(4, 0))
 
-        style = ttk.Style(self)
-        style.theme_use("clam")
-        style.configure(
-            "Codis.Horizontal.TProgressbar",
-            troughcolor=self._panel,
-            background=self._accent,
-            bordercolor=self._border,
-            lightcolor=self._accent,
-            darkcolor=self._accent,
-        )
-        self._prog_bar = ttk.Progressbar(
-            prog_frame,
-            style="Codis.Horizontal.TProgressbar",
-            orient="horizontal",
-            mode="determinate",
-            maximum=100,
-        )
+    def _mode_row(self, parent: tk.Misc, mode: UpdateMode) -> None:
+        label_key, label, desc_key, desc = _MODE_TEXT[mode]
+        row = tk.Frame(parent, bg=self._bg)
+        row.pack(fill="x")
+        tk.Radiobutton(
+            row,
+            text=_t(label_key, label),
+            variable=self._selected_mode,
+            value=mode.value,
+            bg=self._bg,
+            fg=self._fg,
+            selectcolor=self._panel,
+            activebackground=self._bg,
+            activeforeground=self._accent,
+            font=(FONT_UI, 9),
+            anchor="w",
+        ).pack(side="left")
+        self._label(row, "  " + _t(desc_key, desc), font=(FONT_UI, 8)).pack(side="left")
+
+    def _build_progress(self) -> None:
+        frame = tk.Frame(self, bg=self._bg)
+        frame.pack(side="bottom", fill="x", padx=20, pady=(0, 4))
+        self._prog_lbl = self._label(frame, anchor="w", font=(FONT_UI, 8))
+        self._prog_lbl.pack(fill="x")
+        self._prog_bar = _ProgressBar(frame, self._accent, self._panel, self._border)
         self._prog_bar.pack(fill="x", pady=(2, 0))
 
-        btn_frame = tk.Frame(self, bg=self._bg, pady=10)
-        btn_frame.pack(fill="x", padx=20)
-
-        self._check_btn = self._btn(
-            btn_frame,
-            "🔍  Verificar",
-            self._start_check,
-            accent=False,
+    def _build_buttons(self, bar: tk.Frame) -> None:
+        self._check_btn = self._button(
+            bar, _t("update.btn_check", "🔍  Verificar"), self._start_check
+        )
+        self._update_btn = self._button(
+            bar, _t("update.btn_install", "⬇  Baixar e instalar"), self._start_update, accent=True
+        )
+        self._release_btn = self._button(
+            bar, _t("update.btn_release", "🌐  Ver release"), self._open_release
+        )
+        self._cancel_btn = self._button(bar, _t("update.btn_cancel", "✕  Cancelar"), self._cancel)
+        self._restart_btn = self._button(
+            bar, _t("update.btn_restart", "↻  Reiniciar agora"), self._restart, accent=True
         )
         self._check_btn.pack(side="left", padx=(0, 6))
-
-        self._update_btn = self._btn(
-            btn_frame,
-            "⬇  Atualizar Agora",
-            self._start_update,
-            accent=True,
-        )
         self._update_btn.pack(side="left", padx=(0, 6))
-        self._update_btn.config(state="disabled")
-
-        self._release_btn = self._btn(
-            btn_frame,
-            "🌐  Ver Release",
-            self._open_release,
-            accent=False,
-        )
         self._release_btn.pack(side="left")
-        self._release_btn.config(state="disabled")
-
-        self._cancel_btn = self._btn(
-            btn_frame,
-            "✕  Cancelar",
-            self._cancel_update,
-            accent=False,
-        )
         self._cancel_btn.pack(side="right")
-        self._cancel_btn.config(state="disabled")
+        self._set_state(self._update_btn, False)
+        self._set_state(self._release_btn, False)
+        self._set_state(self._cancel_btn, False)
 
-    def _ver_badge(
-        self, parent: tk.Frame, label: str, value: str, side: str
-    ) -> tk.Label:
-        f = tk.Frame(
+    def _badge(self, parent: tk.Frame, title: str, side: str) -> tk.Label:
+        box = tk.Frame(
             parent,
             bg=self._panel,
             padx=10,
             pady=6,
-            bd=0,
             highlightthickness=1,
             highlightbackground=self._border,
         )
-        f.pack(
-            side=side, fill="x", expand=True, padx=(0, 4) if side == "left" else (4, 0)
-        )
-        tk.Label(
-            f, text=label, bg=self._panel, fg=self._dim, font=(
-                "Segoe UI", 7, "bold")
-        ).pack()
-        lbl = tk.Label(
-            f, text=value, bg=self._panel, fg=self._fg, font=(
-                "Segoe UI", 13, "bold")
-        )
-        lbl.pack()
-        return lbl
+        box.pack(side=side, fill="x", expand=True, padx=(0, 4) if side == "left" else (4, 0))
+        self._label(box, title, bg=self._panel, font=(FONT_UI, 7, "bold")).pack()
+        value = self._label(box, "…", bg=self._panel, fg=self._fg, font=(FONT_UI, 13, "bold"))
+        value.pack()
+        return value
 
-    def _btn(
-        self,
-        parent: tk.Frame,
-        text: str,
-        command: Any,
-        accent: bool = False,
+    def _button(
+        self, parent: tk.Misc, text: str, command: Callable[[], None], accent: bool = False
     ) -> tk.Button:
         return tk.Button(
             parent,
@@ -338,194 +320,147 @@ class UpdateDialog(tk.Toplevel):
             bg=self._accent if accent else self._panel,
             fg=self._bg if accent else self._fg,
             activebackground=self._fg if accent else self._border,
+            disabledforeground=self._dim,
             relief="flat",
             bd=0,
             padx=12,
             pady=5,
-            font=("Segoe UI", 9, "bold" if accent else "normal"),
+            font=(FONT_UI, 9, "bold" if accent else "normal"),
             cursor="hand2",
         )
 
+    # Ações
+
     def _start_check(self) -> None:
         """Verifica atualizações em background."""
-        self._set_buttons_busy(True)
-        self._set_progress("Verificando atualizações…", 0.0)
-        self._status_lbl.config(text="Conectando ao GitHub…")
+        if self._busy:
+            return
+        self._set_busy(True)
+        self._set_progress(_t("update.checking", "Verificando…"), 0.0)
+        self._set_status(_t("update.connecting", "Conectando ao GitHub…"), self._dim)
 
-        def _worker() -> None:
+        def worker() -> None:
             result = self._manager.check()
-            self.after(0, lambda: self._on_check_done(result))
+            self._call_ui(self._on_check_done, result)
 
-        threading.Thread(target=_worker, daemon=True,
-                         name="codis-check").start()
+        threading.Thread(target=worker, daemon=True, name="codis-check").start()
 
     def _on_check_done(self, result: UpdateResult) -> None:
-        try:
-            if not self.winfo_exists():
-                return
-        except tk.TclError:
-            return
-        self._set_buttons_busy(False)
-
+        self._set_busy(False)
         if result.release:
             self._release = result.release
             self._cur_lbl.config(text=f"v{result.current_version}")
             self._new_lbl.config(text=f"v{result.latest_version}")
-            self._set_changelog(result.release.body or "Sem notas de release.")
-            self._release_btn.config(state="normal")
+            self._set_changelog(result.release.body or _t("update.no_notes", "Sem notas de release."))
+            self._set_state(self._release_btn, True)
 
-        if result.status == UpdateStatus.UP_TO_DATE:
-            self._status_lbl.config(
-                text=f"✅  Codis está atualizado ({result.current_version})",
-                fg=self._success,
+        if result.status == UpdateStatus.UPDATE_AVAILABLE:
+            self._set_status(
+                _t("update.new_version", "⬆  Nova versão disponível: {version}", version=result.latest_version),
+                self._accent,
             )
-            self._update_btn.config(state="disabled")
-            self._set_progress("Você está na versão mais recente.", 1.0)
-        elif result.status == UpdateStatus.UPDATE_AVAILABLE:
-            self._status_lbl.config(
-                text=f"⬆  Nova versão disponível: {result.latest_version}",
-                fg=self._accent,
-            )
-            self._update_btn.config(state="normal")
             self._set_progress(
-                f"Versão {result.latest_version} disponível para download.", 0.0
+                _t("update.ready", "Versão {version} pronta para baixar.", version=result.latest_version),
+                0.0,
             )
-        elif result.status == UpdateStatus.ERROR:
-            self._status_lbl.config(
-                text=f"❌  Erro: {result.message}",
-                fg=self._warn,
+            self._set_state(self._update_btn, True)
+        elif result.status == UpdateStatus.UP_TO_DATE:
+            self._set_status(
+                _t("update.up_to_date", "✅  Codis está atualizado ({version})", version=result.current_version),
+                self._success,
+            )
+            self._set_progress(_t("update.latest", "Você está na versão mais recente."), 1.0)
+            self._set_state(self._update_btn, self._force_available())
+        else:
+            self._set_status(
+                _t("update.error", "❌  {message}", message=result.message), self._warn
             )
             self._set_progress("", 0.0)
+
+    def _force_available(self) -> bool:
+        """Na versão atual só faz sentido reinstalar se o modo FORCE existir."""
+        return UpdateMode.FORCE in self._modes
 
     def _start_update(self) -> None:
         """Inicia a atualização com o modo selecionado."""
-        mode_val = self._selected_mode.get()
-        mode = UpdateMode(mode_val)
-
-        self._set_buttons_busy(True)
-        self._cancel_btn.config(state="normal")
-        self._status_lbl.config(
-            text=f"Atualizando… modo: {mode.value}", fg=self._fg)
-
-        def _on_progress(msg: str, pct: float) -> None:
-            self.after(0, lambda m=msg, p=pct: self._set_progress(m, p))
-
-        self._manager._on_progress = _on_progress  # pylint: disable=protected-access
-
-        self._update_thread = self._manager.run_in_thread(
-            mode=mode,
-            callback=self._safe_after_update,
+        if self._busy:
+            return
+        mode = UpdateMode(self._selected_mode.get())
+        self._set_busy(True)
+        self._set_state(self._cancel_btn, True)
+        self._set_status(_t("update.updating", "Atualizando…"), self._fg)
+        self._manager.set_progress_callback(
+            lambda msg, pct: self._call_ui(self._set_progress, msg, pct)
+        )
+        self._manager.run_in_thread(
+            mode, callback=lambda result: self._call_ui(self._on_update_done, result)
         )
 
-    def _safe_after_update(self, result: UpdateResult) -> None:
-        """Agenda _on_update_done apenas se o diálogo ainda existir."""
-        try:
-            if self.winfo_exists():
-                self.after(0, lambda res=result: self._on_update_done(res))
-        except tk.TclError:
-            pass
-
     def _on_update_done(self, result: UpdateResult) -> None:
-        self._manager._on_progress = None  # pylint: disable=protected-access
-        self._set_buttons_busy(False)
-        self._cancel_btn.config(state="disabled")
+        self._manager.set_progress_callback(None)
+        self._set_busy(False)
+        self._set_state(self._cancel_btn, False)
 
-        if result.status == UpdateStatus.SUCCESS:
-            self._status_lbl.config(
-                text=f"✅  {result.message}",
-                fg=self._success,
-            )
-            self._set_progress("Atualização concluída com sucesso!", 1.0)
+        if result.status in (UpdateStatus.SUCCESS, UpdateStatus.PENDING_RESTART):
+            self._set_status(f"✅  {result.message}", self._success)
+            self._set_progress(_t("update.done", "Atualização concluída!"), 1.0)
+            self._set_state(self._update_btn, False)
             if result.restart_required:
-                self._ask_restart()
-
-        elif result.status == UpdateStatus.PENDING_RESTART:
-            self._status_lbl.config(
-                text=f"🔄  {result.message}",
-                fg=self._accent,
-            )
-            self._ask_restart()
-
+                self._restart_btn.pack(side="left", padx=(6, 0))
         elif result.status == UpdateStatus.CANCELLED:
-            self._status_lbl.config(
-                text="⚠  Atualização cancelada.", fg=self._warn)
+            self._set_status(_t("update.cancelled", "⚠  Atualização cancelada."), self._warn)
             self._set_progress("", 0.0)
-
-        elif result.status == UpdateStatus.ERROR:
-            self._status_lbl.config(
-                text=f"❌  {result.message}",
-                fg=self._warn,
+        else:
+            self._set_status(
+                _t("update.error", "❌  {message}", message=result.message), self._warn
             )
             self._set_progress(
-                "Falha. Tente novamente ou use outro modo.", 0.0)
+                _t("update.failed_hint", "Falha. Nada foi instalado; tente novamente."), 0.0
+            )
 
-    def _cancel_update(self) -> None:
+    def _cancel(self) -> None:
         self._manager.cancel()
-        self._cancel_btn.config(state="disabled")
-        self._status_lbl.config(text="Cancelando…", fg=self._warn)
+        self._set_state(self._cancel_btn, False)
+        self._set_status(_t("update.cancelling", "Cancelando…"), self._warn)
 
     def _open_release(self) -> None:
         if self._release:
             webbrowser.open(self._release.html_url)
 
-    def _ask_restart(self) -> None:
-        """Pergunta ao usuário se deseja reiniciar o Codis agora."""
-        dialog = tk.Toplevel(self)
-        dialog.title("Reiniciar?")
-        dialog.resizable(False, False)
-        dialog.grab_set()
-        dialog.configure(bg=self._bg)
-        dialog.geometry("380x150")
+    def _restart(self) -> None:
+        callback = self._on_restart or UpdateManager.restart_app
+        self.destroy()
+        callback()
 
-        self.update_idletasks()
-        x = self.winfo_x() + (self.winfo_width() - 380) // 2
-        y = self.winfo_y() + (self.winfo_height() - 150) // 2
-        dialog.geometry(f"+{x}+{y}")
+    def _on_close(self) -> None:
+        self._manager.cancel()
+        self._manager.set_progress_callback(None)
+        self.destroy()
 
-        tk.Label(
-            dialog,
-            text="Reiniciar o Codis para aplicar a atualização?",
-            bg=self._bg,
-            fg=self._fg,
-            font=("Segoe UI", 10),
-            wraplength=340,
-            justify="center",
-        ).pack(pady=(20, 14))
+    # Helpers
 
-        btn_row = tk.Frame(dialog, bg=self._bg)
-        btn_row.pack()
+    def _call_ui(self, func: Callable[..., None], *args: Any) -> None:
+        """Executa ``func`` na thread da interface, se o diálogo ainda existir."""
+        with contextlib.suppress(tk.TclError, RuntimeError):
+            self.after(0, lambda: self._run_if_alive(func, *args))
 
-        def _yes() -> None:
-            dialog.destroy()
-            self.destroy()
-            UpdateManager.restart_app()
+    def _run_if_alive(self, func: Callable[..., None], *args: Any) -> None:
+        with contextlib.suppress(tk.TclError):
+            if self.winfo_exists():
+                func(*args)
 
-        def _no() -> None:
-            dialog.destroy()
+    def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self._set_state(self._check_btn, not busy)
+        if busy:
+            self._set_state(self._update_btn, False)
 
-        tk.Button(
-            btn_row,
-            text="Reiniciar Agora",
-            command=_yes,
-            bg=self._accent,
-            fg=self._bg,
-            relief="flat",
-            font=("Segoe UI", 9, "bold"),
-            padx=14,
-            pady=5,
-        ).pack(side="left", padx=6)
+    @staticmethod
+    def _set_state(button: tk.Button, enabled: bool) -> None:
+        button.config(state="normal" if enabled else "disabled")
 
-        tk.Button(
-            btn_row,
-            text="Mais Tarde",
-            command=_no,
-            bg=self._panel,
-            fg=self._fg,
-            relief="flat",
-            font=("Segoe UI", 9),
-            padx=14,
-            pady=5,
-        ).pack(side="left", padx=6)
+    def _set_status(self, text: str, color: str) -> None:
+        self._status_lbl.config(text=text, fg=color)
 
     def _set_changelog(self, text: str) -> None:
         self._changelog.config(state="normal")
@@ -533,52 +468,25 @@ class UpdateDialog(tk.Toplevel):
         self._changelog.insert("1.0", text)
         self._changelog.config(state="disabled")
 
-    def _set_progress(self, message: str, percent: float) -> None:
-        with contextlib.suppress(tk.TclError):
-            self._prog_lbl.config(text=message)
-            self._prog_bar["value"] = max(0.0, min(100.0, percent * 100))
-
-    def _set_buttons_busy(self, busy: bool) -> None:
-        state = "disabled" if busy else "normal"
-        with contextlib.suppress(tk.TclError):
-            self._check_btn.config(state=state)
-            self._update_btn.config(state=state)
-
-    def _on_close(self) -> None:
-        self._manager.cancel()
-        self.destroy()
+    def _set_progress(self, message: str, fraction: float) -> None:
+        self._prog_lbl.config(text=message)
+        self._prog_bar.set(fraction)
 
 
 def open_update_dialog(
     parent: tk.Misc,
-    current_version: str,
-    github_token: str = "",
-    auto_check: bool = True,
+    manager: UpdateManager,
     tmgr: Any | None = None,
+    on_restart: Callable[[], None] | None = None,
+    auto_check: bool = True,
 ) -> UpdateDialog:
     """Abre o diálogo de atualização do Codis.
 
-    Exemplo de uso em _app_tools.py ou menu_bar.py::
-
-        from src.updater.dialog import open_update_dialog
-        open_update_dialog(self, APP_VERSION, tmgr=self._tmgr)
-
-    Parâmetros
-    ----------
-    parent:
-        Janela Tk pai.
-    current_version:
-        Versão atualmente instalada.
-    github_token:
-        Token GitHub (opcional, eleva rate limit de 60 para 5000 req/h).
-    auto_check:
-        Verifica automaticamente ao abrir (default True).
-    tmgr:
-        ThemeManager do Codis para aplicar as cores do tema ativo ao diálogo.
+    Args:
+        parent: Janela Tk pai.
+        manager: Gerenciador (use :meth:`UpdateManager.from_config`).
+        tmgr: ThemeManager do Codis.
+        on_restart: Callback de reinício do app.
+        auto_check: Verifica automaticamente ao abrir.
     """
-    manager = UpdateManager(
-        current_version=current_version,
-        github_token=github_token,
-    )
-    dlg = UpdateDialog(parent, manager, auto_check=auto_check, tmgr=tmgr)
-    return dlg
+    return UpdateDialog(parent, manager, auto_check=auto_check, tmgr=tmgr, on_restart=on_restart)

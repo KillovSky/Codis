@@ -1,6 +1,6 @@
-# 🧪 Testes
+# Testes
 
-O Codis possui uma suíte de testes automatizados projetada para rodar completamente **headless** (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. **1.683 casos** em 70 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.
+O Codis possui uma suíte de testes automatizados projetada para rodar completamente **headless** (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. **1.954 casos** em 81 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.
 
 ---
 
@@ -51,45 +51,68 @@ Lista tirada da coleta do pytest. A coluna de módulos mostra os `src.*` que cad
 
 | Arquivo de teste | Módulos exercitados | Casos |
 |---|---|---:|
+| `test_launcher.py` | `src.ui.launcher`, `src.standalone`, `src.pyexec` | 94 |
+| `test_updater.py` | `src.updater`, `src.updater.backup`, `src.updater.result` | 94 |
 | `test_syntax_patterns.py` | `src.syntax.patterns` | 92 |
-| `test_updater.py` | `src.updater`, `src.updater.backup`, `src.updater.result` | 87 |
 | `test_text_transforms.py` | `src.editor.text_transforms` | 79 |
 | `test_collab_ot.py` | `src.collab.ot` | 56 |
 | `test_events_bus.py` | `src.events`, `src.events.bus`, `src.events.kinds` | 54 |
+| `test_updater_integrity.py` | `src.updater.integrity`, `src.updater.assets`, `src.updater.manager` | 52 |
 | `test_snippets.py` | `src.editor.snippets` | 50 |
 | `test_paint_engine.py` | `src.ui` | 49 |
 | `test_constants.py` | `src.constants` | 48 |
 | `test_kui_colors.py` | `src.ui.k_ui._colors` | 46 |
+| `test_plugins.py` | `src.constants`, `src.plugins.api` | 46 |
 | `test_suggest.py` | `src.editor` | 46 |
-| `test_plugins.py` | `src.constants`, `src.plugins.api` | 45 |
 | `test_theme_utils.py` | `src.theme.utils` | 43 |
 | `test_events_pipeline_correlator_window.py` | `src.events.bus`, `src.events.correlator`, `src.events.kinds` | 41 |
 | `test_remote_adapters.py` | `src.ui` | 40 |
+| `test_venv_runtime.py` | `src.pyexec`, `src.venv_runtime`, `src.lsp`, `src.ui` | 40 |
+| `test_fs_ops.py` | `src` | 39 |
 | `test_ia_providers.py` | `src.ia.providers` | 38 |
 | `test_approval_gate.py` | `src.ia.approval_gate` | 37 |
 | `test_lsp_protocol.py` | `src.lsp.protocol` | 37 |
 | `test_terminal_keys.py` | `src.terminal.keys` | 37 |
-| `test_standalone.py` | `src.standalone` | 35 |
+| `test_standalone.py` | `src.standalone` | 36 |
+| `test_system_profile.py` | `src`, `src.ui` | 36 |
+| `test_large_file.py` | `src.editor.large_file` (índice esparso, edições, salvamento por cópia do mmap; com e sem NumPy) | 67 |
+| `test_extcompat_market.py` | `src.extcompat.market`, `src.extcompat.net` (servidor HTTP local) | 19 |
+| `test_extcompat_more_formats.py` | `src.extcompat` (Notepad++, Geany, Kate, GtkSourceView, Helix, Base16, micro, nano, heurístico) | 19 |
+| `test_extcompat_code.py` | `src.extcompat.code` (hosts Node e Python, consentimento, limites, permissões por extensão) | 50 |
+| `test_extcompat_formats.py` | `src.extcompat` (Sublime, JetBrains, Eclipse, Emacs, Pulsar, Brackets, IDLE, Thonny) | 40 |
+| `test_extcompat.py` | `src.constants`, `src.editor.snippets`, `src.extcompat` | 31 |
 | `test_kui_world.py` | `src.ui.k_ui._world` | 30 |
 | `test_i18n.py` | `src.i18n` | 28 |
 | `test_kui_engine.py` | `src.ui.k_ui._colors`, `src.ui.k_ui._perf`, `src.ui.k_ui._engine` | 28 |
+| `test_plugin_runtime.py` | `src.plugins`, `src.plugins.api`, `src.plugins.loader` | 28 |
 | `test_pyexec.py` | `src.terminal.backends`, `src.lsp` | 28 |
 | `test_events_stream.py` | `src.events.bus`, `src.events.kinds` | 27 |
 | `test_doom_embed.py` | `src.ui` | 26 |
+| `test_terminal_internal.py` | `src.terminal`, `src.terminal.internal`, `src.terminal.session` | 26 |
 | `test_theme_preview_panel.py` | `src.theme.base` | 25 |
 | `test_terminal_vt.py` | `src.terminal.palette`, `src.terminal.vt` | 24 |
 | `test_config.py` | `src.constants`, `src.config` | 23 |
+| `test_launcher_actions.py` | `src`, `src.plugins` | 23 |
 | `test_calculator_safe_eval.py` | `src.ui.calculator_panel` | 22 |
+| `test_dep_catalog.py` | `src` | 22 |
 | `test_diff_engine.py` | `src.diff.engine` | 22 |
+| `test_lsp_position_requests.py` | `src.lsp.client` | 22 |
+| `test_plugin_store_fixes.py` | `src.plugins.loader`, `src.plugins.store`, `src.plugins.api` | 22 |
 | `test_theme.py` | `src.theme.base`, `src.theme.manager` | 21 |
 | `test_trash_core.py` | - | 21 |
 | `test_ia_context_builder.py` | `src.ia.context_builder` | 19 |
+| `test_recovery.py` | `src` | 19 |
+| `test_colors.py` | `src.theme.colors`, `src.textfmt` | 18 |
 | `test_ia_pair.py` | `src.ia`, `src.ia.toolbox` | 18 |
 | `test_lint_diag.py` | `src.lint.manager` | 18 |
+| `test_provider_streaming.py` | `src.ia.providers` | 18 |
 | `test_wizard_options.py` | `src.theme.base`, `src.constants` | 18 |
+| `test_toolbox.py` | `src` | 17 |
 | `test_toolbox_security.py` | `src.ia.toolbox` | 17 |
 | `test_kui_perf.py` | `src.ui.k_ui._perf` | 16 |
+| `test_tab_close.py` | `src` | 16 |
 | `test_collab_net.py` | `src.collab.net`, `src.collab.ot`, `src.collab.session` | 15 |
+| `test_fileio.py` | `src` | 15 |
 | `test_ia_session.py` | `src.ia` | 15 |
 | `test_terminal_session.py` | `src.terminal.backends`, `src.terminal.session` | 15 |
 | `test_ia_checkpoints.py` | `src.ia.checkpoints`, `src.ia` | 14 |
@@ -101,29 +124,36 @@ Lista tirada da coleta do pytest. A coluna de módulos mostra os `src.*` que cad
 | `test_terminal_renderer.py` | `src.terminal.backends`, `src.terminal.session`, `src.terminal.view` | 12 |
 | `test_collab_security.py` | `src.ui.collab_panel` | 11 |
 | `test_exit_save.py` | - | 11 |
+| `test_lsp_edits.py` | `src.lsp`, `src.lsp.protocol` | 11 |
+| `test_lsp_initialize.py` | `src.lsp`, `src.lsp.client` | 11 |
 | `test_terminal_panel_logic.py` | `src.ui.terminal` | 11 |
 | `test_terminal_shells.py` | `src.terminal.shells` | 11 |
 | `test_webdev.py` | `src.ui` | 11 |
 | `test_chat_irc.py` | `src.chat.adapters.irc`, `src.chat.models`, `src.chat.session` | 10 |
 | `test_kui_bgrenderer.py` | `src.ui.k_ui._bgrenderer`, `src.ui.k_ui._perf` | 10 |
+| `test_lsp_framing.py` | `src.lsp.framing` | 10 |
 | `test_persistence_utils.py` | `src.ui._persistence_utils` | 10 |
+| `test_version_sync.py` | `tools.appversion`, `tools.sync_version` | 8 |
 | `test_app_embed.py` | `src.ui` | 7 |
 | `test_chat_ws_adapters.py` | `src.chat.models`, `src.chat.session`, `src.chat.adapters.slack` | 6 |
 | `test_ia_provider_races.py` | `src.ia` | 6 |
 | `test_task_manager_helpers.py` | `src.ui.task_manager` | 6 |
 | `test_workspace_trust_enforcement.py` | `src.ia.toolbox` | 6 |
 | `test_chat_mqtt_ws.py` | `src.chat.adapters`, `src.chat.models`, `src.chat.session` | 5 |
+| `test_check_self_calls.py` | `tools.check_self_calls` | 5 |
 | `test_font_safety.py` | - | 5 |
 | `test_chat_http_adapters.py` | `src.chat.models`, `src.chat.session` | 4 |
 | `test_chat_render.py` | `src.ui.chat_render` | 4 |
 | `test_chat_xmpp.py` | `src.chat.models`, `src.chat.session` | 4 |
 | `test_diag_hover_throttle.py` | `src.editor` | 4 |
 | `test_ia_skills.py` | `src.ia.actions` | 4 |
+| `test_lint_output.py` | `src.lint.manager` | 4 |
 | `test_lsp_shutdown.py` | `src.lsp`, `src.lsp.client` | 4 |
 | `test_stall_trace.py` | `src.stall_trace` | 4 |
-| **Total (70 arquivos)** | | **1.683** |
+| `test_doctor.py` | - | 3 |
+| **Total (100 arquivos)** | | **2.466** |
 
-> Os 191 testes de `tests_gui/` (18 arquivos) exigem display real e **não** entram no total acima. `test_chat_mqtt_ws.py` e `test_chat_ws_adapters.py` (11 casos) só rodam com `websockets` instalado; sem ele, o pytest coleta 1.672 casos.
+> Os 328 testes de `tests_gui/` (33 arquivos) exigem display real e **não** entram no total acima. `test_chat_mqtt_ws.py` e `test_chat_ws_adapters.py` (11 casos) só rodam com `websockets` instalado; sem ele, o pytest coleta 2.355 casos.
 
 ---
 
@@ -242,4 +272,9 @@ O CI **falha** se qualquer teste falhar - isso é intencional. Relatórios de co
 - `tests/test_remote_adapters.py` - parsers puros (ls, LIST Unix/IIS, índices Apache/nginx, URLs) e protocolos contra **servidores reais** levantados em threads: `http.server`, `pyftpdlib` (FTP) e `wsgidav`+`cheroot` (WebDAV). São pulados se as bibliotecas não estiverem instaladas (`pip install pyftpdlib wsgidav cheroot`).
 - SSH real é opcional: com um `sshd` local de teste, exporte `CODIS_TEST_SSH="127.0.0.1:2222:usuario:senha"` (a pasta `~/proj` do usuário precisa ter `a.txt`, `2024` e `dir with space/`) antes de rodar o pytest.
 - `tests_gui/test_remote_browser_panel.py` - painel com servidor em memória (respostas fora de ordem, conflito, falha de upload, sync ao salvar) e um teste ponta a ponta com FTP real.
+- `tests_gui/test_update_dialog.py` - diálogo de atualização: botões sempre visíveis (inclusive no tamanho mínimo), tema ttk intacto, modos por tipo de instalação e fluxo de reinício.
+- `tests_gui/test_editor_giant.py` - modo arquivo gigante no editor real: ir para linha, barra de rolagem sobre o arquivo todo, inserir e apagar linhas sem corromper o arquivo e linha enorme que só é truncada na tela.
+- `tests_gui/test_launcher_panel.py` - tela inicial: grade, busca, clique, menu de contexto, rolagem, relayout e temas claro/escuro.
+- `tests_gui/test_plugin_panel.py` - painel de plugins com plugins instalados (regressão do `AttributeError` ao abrir) e `after_alive`.
+- `tests_gui/test_git_panel_status.py` - stash no painel Git com repositório real.
 - `tests_gui/test_ui_scale.py` - escala da interface (sem acúmulo, widgets novos, barras fixas, Treeview).

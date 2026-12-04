@@ -1,4 +1,4 @@
-# 🔍 Linting & LSP
+# Linting & LSP
 
 O Codis possui um sistema de diagnósticos em dois níveis: **Lint Nativo** (executado internamente) e **LSP** (servidor de linguagem externo). Ambos convergem para o mesmo sistema de exibição.
 
@@ -72,10 +72,10 @@ Sem o `stylelint` instalado e acessível em uma dessas duas formas, nenhum diagn
 
 ## Painel de Problemas
 
-O painel de Problemas (`Ctrl+M`) exibe todos os diagnósticos dos arquivos abertos.
+O painel de Problemas (`Ctrl+Shift+M`) exibe todos os diagnósticos dos arquivos abertos.
 
 Cada entrada mostra:
-- **Ícone de severidade:** ✖ (erro) | ⚠ (aviso) | ℹ (info) | 💡 (hint)
+- **Ícone de severidade:** ✖ (erro) | (aviso) | ℹ (info) | (hint)
 - **Mensagem** do diagnóstico
 - **Regra** aplicada (ex: `E501`, `no-unused-vars`)
 - **Fonte** (ex: `pylint`, `eslint`, `LSP`)

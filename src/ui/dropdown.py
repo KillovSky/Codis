@@ -40,7 +40,6 @@ class DropDown(tk.Frame):
         arrow_fg: str | None = None,
         **kw: Any,
     ) -> None:
-        """Inicializa o widget de dropdown customizado."""
         bg = bg or self._resolve("input_bg", parent, "#3c3c52")
         fg = fg or self._resolve("fg", parent, "#cdd6f4")
         sel_bg = sel_bg or self._resolve("sel_bg", parent, "#45475a")
@@ -119,7 +118,7 @@ class DropDown(tk.Frame):
     @staticmethod
     def _resolve(attr: str, widget: tk.Widget, fallback: str) -> str:
         """Walk up widget parents to find a ThemeManager theme colour."""
-        try:
+        with contextlib.suppress(tk.TclError, AttributeError):
             w = widget
             for _ in range(12):
                 tmgr = getattr(w, "_tmgr", None)
@@ -133,8 +132,6 @@ class DropDown(tk.Frame):
                 w = w.master
                 if w is None:
                     break
-        except (tk.TclError, AttributeError):
-            pass
         return fallback
 
     def bind(
@@ -181,11 +178,7 @@ class DropDown(tk.Frame):
         self._var.set(value)
 
     def _toggle(self, _event: Any = None) -> None:
-        """Alterna o estado do componente (ativo/inativo ou visível/oculto).
-
-        Args:
-            _event: Parâmetro da operação.
-        """
+        """Alterna o estado do componente (ativo/inativo ou visível/oculto)."""
         if self._popup and self._popup.winfo_exists():
             self._close_popup()
         else:
@@ -288,11 +281,6 @@ class DropDown(tk.Frame):
             self._listbox.insert("end", v)
 
     def _on_select(self, _event: Any = None) -> None:
-        """Trata o evento 'select'.
-
-        Args:
-            _event: Parâmetro da operação.
-        """
         lb = self._listbox
         if lb is None:
             return
@@ -314,19 +302,9 @@ class DropDown(tk.Frame):
         self._popup = None
 
     def _on_focus_out(self, _event: Any = None) -> None:
-        """Trata o evento 'focus out'.
-
-        Args:
-            _event: Parâmetro da operação.
-        """
         self.after(50, self._check_focus)
 
     def _on_popup_focus_out(self, _event: Any = None) -> None:
-        """Trata o evento 'popup focus out'.
-
-        Args:
-            _event: Parâmetro da operação.
-        """
         self.after(50, self._check_focus)
 
     def _check_focus(self) -> None:
@@ -336,10 +314,8 @@ class DropDown(tk.Frame):
         except tk.TclError:
             focused = None
         if self._popup and self._popup.winfo_exists():
-            try:
+            with contextlib.suppress(tk.TclError):
                 popup_path = str(self._popup)
                 if focused and str(focused).startswith(popup_path):
                     return
-            except tk.TclError:
-                pass
             self._close_popup()

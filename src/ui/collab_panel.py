@@ -45,7 +45,8 @@ from src.collab.net import (
 from src.collab.net import (
     peer_color as _peer_color,
 )
-from src.collab.ot import TextOp, apply_op as _apply_op  # noqa: F401
+from src.collab.ot import TextOp
+from src.collab.ot import apply_op as _apply_op
 from src.collab.session import CollabSession
 from src.collab.tk_adapter import TkTextAdapter
 from src.constants import FONT_MONO, FONT_UI
@@ -254,7 +255,7 @@ class CollabPanel(tk.Frame):
                 self._overlay.refresh()
         except tk.TclError:
             return
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Falha no ciclo de sincronização do colab")
         if self._session is session and self.winfo_exists():
             self._tick_job = self.after(_TICK_MS, self._tick)
@@ -365,7 +366,7 @@ class CollabPanel(tk.Frame):
     def _current_editor(self) -> tk.Text | None:
         try:
             editor = self._get_editor()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("get_editor_widget falhou", exc_info=True)
             return None
         return editor if isinstance(editor, tk.Text) else None
@@ -397,7 +398,7 @@ class CollabPanel(tk.Frame):
             self._host_pass_var.set(password)
 
         max_peers = self._cfg.get("collab_max_peers", 8) if self._cfg else 8
-        server = CollabServer(  # noqa: S104
+        server = CollabServer(
             host="0.0.0.0", port=port,
             max_peers=max_peers if isinstance(max_peers, int) else 8)
         ok, msg = server.start()

@@ -99,6 +99,7 @@ def _get_quick_actions() -> list[tuple[str, str]]:
             items.append((skill.i18n_key, skill.prompt_prefix))
     return items or [("ia.skill_ask", "")]
 
+
 _CONTEXT_OPTIONS: list[tuple[str, str]] = [
     ("ia.ctx_none", "none"),
     ("ia.ctx_file", "file"),
@@ -1208,7 +1209,7 @@ class PainelIA(tk.Frame):
                 return [e for e in self._get_open_editors() if e is not None]
             ed = self._get_editor() if self._get_editor else None
             return [ed] if ed is not None else []
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("listagem de editores falhou", exc_info=True)
             return []
 
@@ -1387,11 +1388,9 @@ class PainelIA(tk.Frame):
             self._cfg.save()
 
     def _update_meter(self) -> None:
-        try:
+        with contextlib.suppress(tk.TclError):
             tokens = self._session.messages_for_model(self._budget()).tokens
             self._lbl_tokens.config(text=f"≈ {tokens:,} / {self._budget():,} tok".replace(",", "."))
-        except tk.TclError:
-            pass
 
     def _has_undo(self) -> bool:
         cps = self._tool_executor.checkpoints
@@ -1427,7 +1426,7 @@ class PainelIA(tk.Frame):
         if rep.conflicts and messagebox.askyesno(
             _t("ia.undo_ai", default="↶ Desfazer IA"),
             _t("ia.undo_conflict", default="Você editou estes arquivos depois da IA:\n\n{files}\n\n"
-                                            "Desfazer mesmo assim e perder as suas alterações neles?",
+               "Desfazer mesmo assim e perder as suas alterações neles?",
                files="\n".join(Path(c).name for c in rep.conflicts[:10])),
             icon="warning", parent=self,
         ):
@@ -1436,13 +1435,6 @@ class PainelIA(tk.Frame):
                 rep = rep2
         self._add_note("↶ " + rep.summary())
         self._update_undo_btn()
-
-    def _on_enter(self, event: tk.Event) -> str:
-        """Trata Enter (envia) e Shift+Enter (nova linha) no campo de entrada."""
-        if not event.state & 0x1:
-            self._send()
-            return "break"
-        return ""
 
     def _send(self) -> None:
         """Valida a entrada e inicia um turno de conversa."""
@@ -1502,7 +1494,7 @@ class PainelIA(tk.Frame):
         def run() -> None:
             try:
                 box["v"] = fn()
-            except BaseException as exc:  # noqa: BLE001
+            except BaseException as exc:
                 box["e"] = exc
             finally:
                 done.set()
@@ -1575,7 +1567,7 @@ class PainelIA(tk.Frame):
                     get_editor=self._get_editor,
                     get_workspace=lambda: Path(ws_key) if ws_key else None,
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.debug("build_context_block falhou silenciosamente", exc_info=True)
                 ctx_block = ""
             user_sys = str(getattr(self._provider, "_cfg", {}).get("sistema", ""))
@@ -1614,7 +1606,7 @@ class PainelIA(tk.Frame):
                 options["_on_tool_call"] = on_tool_call
             self._stream_tick(tid)
             self._send_to_provider(view.messages, on_chunk, on_done, on_error, options)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Falha ao iniciar geração: %s", exc, exc_info=True)
             self._finish_turn(tid, None, str(exc))
 
@@ -1827,7 +1819,7 @@ class PainelIA(tk.Frame):
                     ),
                 )
             except Exception:
-                logger.debug("Suppressed error", exc_info=True)
+                logger.debug("_on_action_logged: erro ignorado", exc_info=True)
 
     def _start_init_project_dialog(self) -> None:
         """Abre diálogo rápido para inicializar um novo projeto via IA."""

@@ -1,4 +1,4 @@
-# 🌟 Recursos Exclusivos
+# Recursos Exclusivos
 
 Esta página documenta os recursos únicos do Codis que o diferenciam de outros editores.
 
@@ -76,8 +76,8 @@ O Zen Mode remove todas as distrações para foco total no código.
 
 ### Ativando
 
-- `Ctrl+K Z`
-- Menu **Ferramentas → 🌌 Zen Mode**
+- `Ctrl+Alt+Z`
+- Menu **Ferramentas → Zen Mode**
 
 ### O Que o Zen Mode Faz
 
@@ -88,7 +88,7 @@ O Zen Mode remove todas as distrações para foco total no código.
 
 ### Saindo do Zen Mode
 
-Pressione `Esc` ou use `Ctrl+K Z` novamente.
+Pressione `Esc` ou use `Ctrl+Alt+Z` novamente.
 
 ---
 
@@ -98,7 +98,7 @@ O **Zen Media** é um player de midia integrado, projetado para criar uma atmosf
 
 ### Configurando
 
-**Ferramentas → 🎵 Zen Media Config...** (ou via Spotlight no K-UI).
+**Ferramentas → Zen Media Config...** (ou via Spotlight no K-UI).
 
 No diálogo de configuração:
 - Adicione arquivos de midia à playlist
@@ -107,7 +107,7 @@ No diálogo de configuração:
 
 ### Zen Player (interface)
 
-Abra com **Workspace → Zen Player** ou `Ctrl+Alt+P`. Funciona dentro e fora do Zen Mode.
+Abra com **Ferramentas → Workspace & Editor → Zen Player**. Funciona dentro e fora do Zen Mode.
 
 | Recurso | Como funciona |
 |---------|---------------|
@@ -212,9 +212,37 @@ Isso dá ao Codis uma aparência nativa integrada, sem necessidade de configura�
 
 ---
 
+## Tela Inicial (Launcher)
+
+Uma área de trabalho para abrir o editor e todas as ferramentas com um clique:
+
+```bash
+python run.py home            # ou --home
+```
+
+- **Recentes:** as últimas pastas e arquivos abertos no editor aparecem no topo, e um clique os abre. O botão direito mostra o item no gerenciador de arquivos ou o remove da lista.
+- **Atalhos:** abrir pasta ou arquivo no editor, **clonar um repositório** (o clone roda em segundo plano e oferece abrir o projeto ao terminar), seu `startup.py`, as pastas de plugins e de configuração e a documentação.
+- **Ferramentas por categoria** (Desenvolvimento, Mídia e arte, Utilitários, Produtividade, Sistema), com ícones desenhados no próprio Codis, então aparecem iguais em qualquer sistema.
+- **Barra de tarefas** com o botão do editor, os atalhos fixados, a descrição do atalho sob o mouse e o relógio. Clique com o botão direito numa ferramenta para **fixar ou remover** da barra (até 8); a escolha fica em `launcher_dock`.
+- **Teclado:** as setas movem a seleção entre os atalhos e `Enter` abre o selecionado. Digite em qualquer lugar (ou `Ctrl+F`) para filtrar por nome, descrição ou comando, sem diferenciar acentos; `Enter` abre o primeiro resultado e `Esc` limpa.
+- **Botão direito** numa ferramenta oferece abrir com uma pasta ou arquivo (Git, Terminal, Busca, Dependências, Servidor local, Lixeira, Editor de imagens, Preview, Fluxograma, Visualizador hex, ZIP, Diff e o próprio editor).
+- Cada ferramenta abre em **outro processo**, então a tela inicial continua aberta enquanto você as usa. O editor abre com `--editor`, que ignora a preferência abaixo; `--editor arquivo:linha` abre o arquivo já na linha indicada.
+- Para começar sempre por ela, use `startup_screen = launcher` em **Configurações → Interface & Layout → Tela ao Iniciar**. Arquivos passados na linha de comando continuam abrindo direto no editor, e **Arquivo → Abrir Tela Inicial** abre a tela a qualquer momento.
+
+### Ferramentas que só existem fora do editor
+
+Estes modos têm janela própria e não dependem do editor:
+
+| Ferramenta | O que faz |
+|------------|-----------|
+| **Codificadores** (`encode`) | Base64 (e URL-safe), URL, HTML, hexadecimal, hashes (MD5, SHA-1/256/512, SHA3, BLAKE2) e decodificação de JWT. A conversão acompanha a digitação; a assinatura do JWT **não** é verificada. |
+| **Geradores** (`generate`) | UUID v4 e v7, senhas (com `secrets`, escolha de grupos e estimativa de entropia), lorem ipsum e conversão de timestamps (segundos, milissegundos e datas ISO). |
+| **Visualizador hex** (`hex`) | Abre qualquer arquivo por páginas, com *ir para* (decimal ou `0x`) e busca por texto ou bytes, sem carregar o arquivo inteiro. Somente leitura. |
+| **Servidor local** (`serve`) | Serve uma pasta em `127.0.0.1` com recarga automática da página e renderiza Markdown. Lista as páginas da pasta e abre no navegador. |
+
 ## Modos Standalone
 
-O Codis oferece **29 modos standalone** (mais 4 aliases) que permitem abrir qualquer painel isoladamente, sem carregar o editor completo. São úteis para scripts de automação, launchers de sistema e uso rápido de ferramentas específicas.
+O Codis oferece **41 modos standalone** (mais 4 aliases) que permitem abrir qualquer painel isoladamente, sem carregar o editor completo. São úteis para scripts de automação, launchers de sistema e uso rápido de ferramentas específicas.
 
 Cada modo standalone carrega apenas o subconjunto mínimo de dependências necessário: tema, i18n, configuração e o painel em questão. Fechar a janela encerra o processo.
 
@@ -268,6 +296,17 @@ O `run.py` normaliza automaticamente `python run.py sql` para `python run.py --s
 | `--plugins` | - | Gerenciador de Plugins | - |
 | `--ssh` | - | Conexão SSH / SFTP Remota | - |
 | `--archive` | - | Visualizador de ZIP / RAR / 7z | `[file]` |
+| `--encode` | - | Codificadores: Base64, URL, HTML, hex, hashes e JWT | - |
+| `--generate` | - | Geradores: UUID, senhas, lorem ipsum e timestamps | - |
+| `--hex` | - | Visualizador hexadecimal de arquivos | `[file]` |
+| `--serve` | - | Servidor local com recarga automática | `[dir]` |
+| `--search` | - | Busca de texto ou regex em todos os arquivos de uma pasta | `[dir]` |
+| `--deps` | - | Grafo de dependências de um projeto Python | `[dir]` |
+| `--trash` | - | Lixeira do Codis: recupera arquivos apagados | `[dir]` |
+| `--time` | - | Tempo de código por dia e projeto | - |
+| `--performance` | - | Configuração do modo desempenho | - |
+| `--settings` | - | Janela de Configurações | - |
+| `--new-project` | - | Novo projeto a partir de templates | - |
 
 ### Exemplos Práticos
 

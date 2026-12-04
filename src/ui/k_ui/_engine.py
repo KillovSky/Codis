@@ -293,10 +293,6 @@ class KEngine(tk.Canvas):
         self._gen_solar_system()
         self._tick()
 
-    def _oval(self, x1, y1, x2, y2, **kw) -> None:
-        """create_oval com coords garantidamente int - evita crash no Tkinter 3.14/Windows."""
-        self.create_oval(_ci(x1), _ci(y1), _ci(x2), _ci(y2), **kw)
-
     def set_reactive_metrics(
         self,
         *,
@@ -307,7 +303,6 @@ class KEngine(tk.Canvas):
         open_files=None,
         chars_per_min=0,
     ):
-        """Define 'reactive metrics'."""
         self._metric_size_kb = max(0.0, file_size_kb)
         self._metric_errors = max(0, errors)
         self._metric_warnings = max(0, warnings)
@@ -339,11 +334,6 @@ class KEngine(tk.Canvas):
             self._ss_particles.clear()
 
     def _on_resize(self, _):
-        """Trata o evento 'resize'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if self._resize_job:
             with contextlib.suppress(tk.TclError):
                 self.after_cancel(self._resize_job)
@@ -1024,7 +1014,7 @@ class KEngine(tk.Canvas):
             if _cb:
                 _fp = pl["filepath"]
                 self._hover_tip.register_circle(
-                    cx, cy, r + 22, "kui.planet_tip", on_click=lambda fp=_fp: _cb(fp)
+                    cx, cy, r + 22, "kui.planet_tip", on_click=lambda fp=_fp, cb=_cb: cb(fp)
                 )
             else:
                 self._hover_tip.register_circle(
@@ -2930,12 +2920,6 @@ class KEngine(tk.Canvas):
         return False
 
     def _draw_flash(self, W, H):
-        """Executa a operação 'draw flash'.
-
-        Args:
-            W: Parâmetro da operação.
-            H: Parâmetro da operação.
-        """
         colors = ["#ff0000", "#ff7700", "#ffff00",
                   "#00ff00", "#0077ff", "#7700ff"]
         step = max(1, W // len(colors))
@@ -5217,7 +5201,6 @@ class KWelcome(KEngine):
         on_recent=None,
         recent=None,
     ):
-        """Inicializa a tela de boas-vindas da KUI."""
         super().__init__(parent, dark=dark, profile=profile)
         self._pw2 = _pal(dark)
         self._on_new = on_new
@@ -5233,11 +5216,6 @@ class KWelcome(KEngine):
         self.bind("<Configure>", self._on_ws_conf)
 
     def _on_ws_conf(self, _):
-        """Trata o evento 'ws conf'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if not self._built:
             self._built = True
             self.after(80, self._build_glass)
@@ -5245,7 +5223,6 @@ class KWelcome(KEngine):
             self._repos()
 
     def _build_glass(self):
-        """Constrói a seção 'glass' do componente."""
         if not self.winfo_exists():
             return
         p = self._pw2

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 from typing import Any
@@ -47,8 +48,8 @@ class AsyncAdapter(Adapter):
                 for t in asyncio.all_tasks(loop):
                     t.cancel()
                 loop.run_until_complete(asyncio.sleep(0))
-            except Exception:  # noqa: BLE001
-                pass
+            except (RuntimeError, OSError):
+                pass  # laço já encerrado ou fechado: nada a limpar
             loop.close()
             self._loop = None
 
@@ -58,10 +59,8 @@ class AsyncAdapter(Adapter):
     def _close(self) -> None:
         loop, ws = self._loop, self._ws
         if loop and ws and not loop.is_closed():
-            try:
+            with contextlib.suppress(RuntimeError):
                 asyncio.run_coroutine_threadsafe(ws.close(), loop)
-            except RuntimeError:
-                pass
 
     def _ws_send(self, payload: str, timeout: float = 10) -> None:
         loop, ws = self._loop, self._ws

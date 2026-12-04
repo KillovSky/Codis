@@ -25,6 +25,7 @@ from tkinter import messagebox, simpledialog
 from typing import Any
 
 from src.i18n import _t
+from src.theme.colors import hex_to_rgb, rgb_to_hex
 from src.ui import paint_engine as pe
 
 logger = logging.getLogger("Codis.Paint")
@@ -58,7 +59,7 @@ def load_font(size: int) -> Any:
 
 
 def hex_bg(h: str) -> tuple[int, int, int]:
-    return pe.hex_to_rgb(h)
+    return hex_to_rgb(h)
 
 
 class PaintCanvas(tk.Canvas):
@@ -522,7 +523,7 @@ class PaintCanvas(tk.Canvas):
         w, h = self.doc.size
         if 0 <= ix < w and 0 <= iy < h:
             r, g, b, a = self.doc.image.getpixel((ix, iy))
-            self._status_cb(f"({ix}, {iy})  {pe.rgb_to_hex(r, g, b)}  α={a}")
+            self._status_cb(f"({ix}, {iy})  {rgb_to_hex(r, g, b)}  α={a}")
         else:
             self._status_cb(f"({ix}, {iy}) - fora da imagem")
 
@@ -547,7 +548,7 @@ class PaintCanvas(tk.Canvas):
         self.commit_float()
         self.doc.begin()
         aa = tool != "pixel"
-        self._stroke = {"tool": tool, "rgb": pe.hex_to_rgb(color), "aa": aa}
+        self._stroke = {"tool": tool, "rgb": hex_to_rgb(color), "aa": aa}
         if tool in STROKE_TOOLS:
             self._mask = pe.new_stroke_mask(self.doc)
         self._stroke_to(fx, fy, first=True)
@@ -580,7 +581,7 @@ class PaintCanvas(tk.Canvas):
         try:
             self.doc.begin()
             global_mode = bool(ev is not None and ev.state & 0x4)
-            pe.flood_fill(self.doc, x, y, pe.hex_to_rgb(color), self._opacity, self._tolerance, not global_mode)
+            pe.flood_fill(self.doc, x, y, hex_to_rgb(color), self._opacity, self._tolerance, not global_mode)
             self.doc.commit()
         finally:
             self.config(cursor="fleur" if self._space else "crosshair")
@@ -588,7 +589,7 @@ class PaintCanvas(tk.Canvas):
 
     def _eyedrop(self, x: int, y: int, primary: bool) -> None:
         r, g, b, _a = self.doc.image.getpixel((x, y))
-        color = pe.rgb_to_hex(r, g, b)
+        color = rgb_to_hex(r, g, b)
         if primary:
             self._color = color
         else:
@@ -630,7 +631,7 @@ class PaintCanvas(tk.Canvas):
             return
         self.commit_float()
         self.doc.begin()
-        pe.draw_shape(self.doc, self._tool, [(x0, y0), (cx, cy)], pe.hex_to_rgb(color), self._opacity, self._size,
+        pe.draw_shape(self.doc, self._tool, [(x0, y0), (cx, cy)], hex_to_rgb(color), self._opacity, self._size,
                       self._fill_shapes)
         self.doc.commit()
         self.flush()
@@ -655,7 +656,7 @@ class PaintCanvas(tk.Canvas):
         if len(pts) < 3:
             return
         self.doc.begin()
-        pe.draw_shape(self.doc, "polygon", pts, pe.hex_to_rgb(self._color), self._opacity, self._size,
+        pe.draw_shape(self.doc, "polygon", pts, hex_to_rgb(self._color), self._opacity, self._size,
                       self._fill_shapes)
         self.doc.commit()
         self.flush()
@@ -668,7 +669,7 @@ class PaintCanvas(tk.Canvas):
         self.commit_float()
         font = load_font(max(8, self._size * 4))
         probe = ImageDraw.Draw(Image.new("L", (1, 1)))
-        l, t, r, b = probe.multiline_textbbox((0, 0), text, font=font)
+        _, _, r, b = probe.multiline_textbbox((0, 0), text, font=font)
         w, h = self.doc.size
         box = pe.clip_box((x, y, x + r + 2, y + b + 2), w, h)
         if box is None:
@@ -677,7 +678,7 @@ class PaintCanvas(tk.Canvas):
         self.doc.touch(box)
         patch = Image.new("L", (box[2] - box[0], box[3] - box[1]), 0)
         ImageDraw.Draw(patch).multiline_text((0, 0), text, fill=255, font=font)
-        pe.composite_patch(self.doc, patch, box, pe.hex_to_rgb(color), self._opacity)
+        pe.composite_patch(self.doc, patch, box, hex_to_rgb(color), self._opacity)
         self.doc.commit()
         self.flush()
 
@@ -732,7 +733,7 @@ class PaintCanvas(tk.Canvas):
         self.doc.begin()
         self.doc.touch(box)
         img = self.doc.image.crop(box)
-        self.doc.image.paste(Image.new("RGBA", img.size, (*pe.hex_to_rgb(self._color2), 255)), (box[0], box[1]))
+        self.doc.image.paste(Image.new("RGBA", img.size, (*hex_to_rgb(self._color2), 255)), (box[0], box[1]))
         self.doc.mark(box)
         self._float = {"img": img, "x": box[0], "y": box[1]}
         self._selection = (box[0], box[1], box[2], box[3])
@@ -847,7 +848,7 @@ class PaintCanvas(tk.Canvas):
                 self.doc.begin()
                 self.doc.touch(box)
                 self.doc.image.paste(Image.new("RGBA", (box[2] - box[0], box[3] - box[1]),
-                                               (*pe.hex_to_rgb(self._color2), 255)), (box[0], box[1]))
+                                               (*hex_to_rgb(self._color2), 255)), (box[0], box[1]))
                 self.doc.mark(box)
                 self.doc.commit()
             self._selection = None
@@ -878,7 +879,7 @@ class PaintCanvas(tk.Canvas):
             from PIL import ImageGrab  # type: ignore
             got = ImageGrab.grabclipboard()
             return got if isinstance(got, Image.Image) else None
-        except Exception:  # noqa: BLE001
+        except Exception:
             return None
 
     def cancel_operation(self) -> None:
@@ -950,7 +951,7 @@ class PaintCanvas(tk.Canvas):
             with Image.open(path) as src:
                 src.load()
                 img = ImageOps.exif_transpose(src).convert("RGBA")
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not quiet:
                 messagebox.showerror(_t("paint.open_error", "Erro ao abrir"), str(exc))
             return False
@@ -978,7 +979,7 @@ class PaintCanvas(tk.Canvas):
             self.doc.mark_saved()
             self._notify_change()
             return True
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             if not quiet:
                 messagebox.showerror(_t("paint.save_error", "Erro ao salvar"), str(exc))
             logger.warning("falha ao salvar %s: %s", path, exc)

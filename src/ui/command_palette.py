@@ -380,12 +380,10 @@ class CommandPalette(tk.Toplevel):
         query = self._var.get()
 
         if query.startswith(":"):
-            try:
+            with contextlib.suppress(ValueError):
                 line = int(query[1:])
                 if self._goto_line_callback:
                     self._goto_line_callback(line)
-            except ValueError:
-                pass
             self.destroy()
             return
 
@@ -432,7 +430,7 @@ class CommandPalette(tk.Toplevel):
         self._render_rows()
         if new < len(self._row_widgets):
             row = self._row_widgets[new]
-            try:
+            with contextlib.suppress(tk.TclError):
                 row.update_idletasks()
                 y = row.winfo_y()
                 h = row.winfo_height()
@@ -441,8 +439,6 @@ class CommandPalette(tk.Toplevel):
                 total_h = region[3] if region else 1
                 frac = max(0.0, min(1.0, (y + h / 2 - ch / 2) / total_h))
                 self._list_canvas.yview_moveto(frac)
-            except tk.TclError:
-                pass
         self._update_desc(new)
 
     def _update_desc(self, pos: int) -> None:

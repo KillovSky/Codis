@@ -187,16 +187,15 @@ class CosmosWorld:
             sx, sy = sun
             self._ring(sx, sy, 8, 1.8, "quantum", life=0.8, decay=0.03)
             self.emit("dim")
-        elif name == "keystroke":
-            if self.t - self._key_t > 2.5:
-                self._key_t = self.t
-                sx, sy = sun
-                for _ in range(self.rng.randint(1, 2)):
-                    a = self.rng.uniform(0, _TAU)
-                    sp = self.rng.uniform(1.6, 2.8)
-                    self._add(Fx("wind", sx + math.cos(a) * 10, sy + math.sin(a) * 10,
-                                 vx=math.cos(a) * sp, vy=math.sin(a) * sp, r=1.6,
-                                 life=1.0, decay=0.014, col="accent2"))
+        elif name == "keystroke" and self.t - self._key_t > 2.5:
+            self._key_t = self.t
+            sx, sy = sun
+            for _ in range(self.rng.randint(1, 2)):
+                a = self.rng.uniform(0, _TAU)
+                sp = self.rng.uniform(1.6, 2.8)
+                self._add(Fx("wind", sx + math.cos(a) * 10, sy + math.sin(a) * 10,
+                             vx=math.cos(a) * sp, vy=math.sin(a) * sp, r=1.6,
+                             life=1.0, decay=0.014, col="accent2"))
 
     def step(self, eng: Any, dt: float, W: int, H: int) -> None:
         """Avança as interações um frame (``dt`` em frames de referência)."""

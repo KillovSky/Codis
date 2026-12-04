@@ -20,6 +20,7 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
+from src import proc_registry
 from src.config import ConfigManager
 from src.constants import FONT_MONO, FONT_SIZE, FONT_UI
 from src.i18n import _t
@@ -57,7 +58,7 @@ class DebugPanel(tk.Frame):
 
         Args:
             parent: Widget pai Tkinter.
-            config: Instância de ConfigManager.
+            cfg: Instância de ConfigManager.
         """
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
@@ -97,13 +98,13 @@ class DebugPanel(tk.Frame):
 
         self._toolbar_btns: dict[str, tk.Label] = {}
         for icon, _tip, key in (
-            ("▶", "Run (F5)", "run"),
+            ("▶", "Run", "run"),
             ("⏹", "Stop", "stop"),
             ("↻", "Restart", "restart"),
-            ("⤵", "Step Into (F11)", "step_in"),
-            ("⤴", "Step Over (F10)", "step_over"),
-            ("⤴⤴", "Step Out (Shift+F11)", "step_out"),
-            ("⏩", "Continue (F5)", "continue"),
+            ("⤵", "Step Into", "step_in"),
+            ("⤴", "Step Over", "step_over"),
+            ("⤴⤴", "Step Out", "step_out"),
+            ("⏩", "Continue", "continue"),
         ):
             btn = tk.Label(
                 tb,
@@ -307,11 +308,6 @@ class DebugPanel(tk.Frame):
         self._bp_lb.bind("<BackSpace>", self._remove_breakpoint)
 
     def _toolbar_action(self, key: str) -> None:
-        """Executa a operação 'toolbar action'.
-
-        Args:
-            key: Chave de identificação.
-        """
         if key == "run":
             self._run_file()
         elif key == "stop":
@@ -454,6 +450,7 @@ class DebugPanel(tk.Frame):
                 bufsize=0,
                 creationflags=flags,
             )
+            proc_registry.track(self._proc, "debug", "depurador")
         except OSError as exc:
             self._console_print(f"[Error: {exc}]\n", "err")
             return
@@ -557,11 +554,9 @@ class DebugPanel(tk.Frame):
         bps = []
         for i in range(self._bp_lb.size()):
             item = self._bp_lb.get(i).strip()
-            try:
+            with contextlib.suppress(ValueError, IndexError):
                 line = int(item.split(":")[-1])
                 bps.append(line)
-            except (ValueError, IndexError):
-                pass
         return bps
 
     def _attach_dap_session(self, port: int, path: str, bps: list[int]) -> None:
@@ -747,6 +742,7 @@ class DebugPanel(tk.Frame):
                 bufsize=0,
                 creationflags=flags,
             )
+            proc_registry.track(self._proc, "debug", "debugpy")
         except OSError as exc:
             self._console_print(f"[Error: {exc}]\n", "err")
             return False
@@ -754,11 +750,6 @@ class DebugPanel(tk.Frame):
         return True
 
     def _read_proc_output(self, proc: subprocess.Popen) -> None:
-        """Executa a operação 'read proc output'.
-
-        Args:
-            proc: Parâmetro da operação.
-        """
         q: queue.Queue[tuple] = queue.Queue()
 
         def _reader(stream: Any, kind: str) -> None:
@@ -779,12 +770,6 @@ class DebugPanel(tk.Frame):
         self._drain_proc(q, proc)
 
     def _drain_proc(self, q: queue.Queue, proc: subprocess.Popen) -> None:
-        """Executa a operação 'drain proc'.
-
-        Args:
-            q: Parâmetro da operação.
-            proc: Parâmetro da operação.
-        """
         if not self._alive:
             return
         try:
@@ -793,7 +778,7 @@ class DebugPanel(tk.Frame):
         except tk.TclError:
             return
 
-        try:
+        with contextlib.suppress(queue.Empty):
             for _ in range(100):
                 kind, data = q.get_nowait()
                 if kind.startswith("eof_"):
@@ -817,8 +802,6 @@ class DebugPanel(tk.Frame):
                     )
                     tag = "err" if kind == "err" else ""
                     self._console_print(text, tag)
-        except queue.Empty:
-            pass
 
         self.after(30, lambda: self._drain_proc(q, proc))
 
@@ -839,22 +822,10 @@ class DebugPanel(tk.Frame):
         self._set_status("⬤ Idle", None)
 
     def _set_status(self, text: str, color: str | None) -> None:
-        """Define o valor de 'status'.
-
-        Args:
-            text: Dado textual a processar.
-            color: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         self._status_lbl.config(text=f"  {text}", fg=color or t.fg_muted)
 
     def _console_print(self, text: str, tag: str = "") -> None:
-        """Executa a operação 'console print'.
-
-        Args:
-            text: Dado textual a processar.
-            tag: Parâmetro da operação.
-        """
         self._console.config(state="normal")
         self._console.insert("end", text, (tag,) if tag else ())
         self._console.see("end")
@@ -868,9 +839,6 @@ class DebugPanel(tk.Frame):
         DAP) - REPL real, com acesso às variáveis do programa depurado.
         Caso contrário, cai para um REPL local sandboxed (sem relação com
         o processo em execução).
-
-        Args:
-            _e: Parâmetro da operação.
         """
         expr = self._eval_var.get().strip()
         if not expr:
@@ -936,11 +904,6 @@ class DebugPanel(tk.Frame):
         self._vars_text.config(state="disabled")
 
     def _add_watch(self, _e: Any = None) -> None:
-        """Executa a operação 'add watch'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         dlg = tk.Toplevel(self)
         dlg.title("Add Watch")
@@ -997,11 +960,6 @@ class DebugPanel(tk.Frame):
             b.bind("<Button-1>", lambda _, c=cmd: c())
 
     def _remove_watch(self, _e: Any = None) -> None:
-        """Executa a operação 'remove watch'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         sel = self._watch_lb.curselection()
         if sel:
             self._watch_exprs.pop(sel[0])
@@ -1053,11 +1011,6 @@ class DebugPanel(tk.Frame):
             threading.Thread(target=_work, daemon=True).start()
 
     def _remove_breakpoint(self, _e: Any = None) -> None:
-        """Executa a operação 'remove breakpoint'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         sel = self._bp_lb.curselection()
         if sel:
             self._bp_lb.delete(sel[0])

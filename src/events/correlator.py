@@ -63,7 +63,6 @@ class EventCorrelator:
         *,
         reset_on_miss: bool = True,
     ) -> None:
-        """Inicializa o correlacionador de eventos."""
         self._window_s = window_ms / 1000.0
         self._match_handler: MatchHandler | None = match_handler
         self._reset_on_miss = reset_on_miss

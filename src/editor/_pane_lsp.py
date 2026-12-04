@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -41,8 +42,7 @@ from src.constants import (
     VIEWPORT_SHIFT,
     VIEWPORT_TRIGGER,
 )
-from src.editor.save_hooks import notify_saved as _notify_saved
-from src.editor._pane_utils import _BinaryDialog, _lsp_uri_to_path
+from src.editor._pane_utils import SaveDeclined, _BinaryDialog, _lsp_uri_to_path
 from src.editor.kdocs import (
     JSDocParser,
     KDocsParser,
@@ -51,7 +51,10 @@ from src.editor.kdocs import (
     kdocs_annotation_to_sections,
     lsp_hover_to_sections,
 )
+from src.editor.save_hooks import notify_saved as _notify_saved
+from src.fileio import write_atomic
 from src.i18n import _t
+from src.lsp.edits import normalize_workspace_edit, sort_for_apply, utf16_to_index
 from src.ui.file_timeline import FileTimeline
 
 try:
@@ -72,12 +75,25 @@ __all__ = ["_PaneLSPMixin"]
 _MOTION_MIN_INTERVAL_S = 0.03
 
 
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Os dois caminhos apontam para o mesmo arquivo (tolera maiúsculas no Windows e links)."""
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
 class _PaneLSPMixin:
     """Mixin com toda a lógica LSP, hover e navegação do EditorPane.
 
     Não instanciar diretamente - usado via herança múltipla por EditorPane.
     Todos os atributos de instância são inicializados por EditorPane.__init__.
     """
+
+    # Ligados pelo app: formatação e itens de menu de contexto vindos de plugins.
+    format_provider: Callable[[Any], str | None] | None = None
+    context_provider: Callable[[str, Any], list[tuple[str, Callable[[], None]]]] | None = None
 
     _diag_motion_t = 0.0
     _diag_tip_line: int | None = None
@@ -86,11 +102,6 @@ class _PaneLSPMixin:
     _diag_index: dict[int, list] = {}
 
     def _hide_hover(self, _: Any = None) -> None:
-        """Executa a operação 'hide hover'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if self._hover_job:
             with contextlib.suppress(tk.TclError):
                 self.after_cancel(self._hover_job)
@@ -316,20 +327,17 @@ class _PaneLSPMixin:
         """Constrói o callback LSP que mescla seções remotas com as locais."""
         sep = self._src_sep
 
+        def _show_local():
+            """Mostra só as seções locais (o LSP não trouxe nada utilizável)."""
+            if self._last_hover_word != hover_key:
+                self._close_balloon()
+                self._get_balloon().show(self.text, sx, sy, local_sections)
+                self._last_hover_word = hover_key
+                self._last_hover_line = hover_line
+
         def _lsp_cb(result):
             if not result:
                 if local_sections:
-
-                    def _show_local():
-                        if self._last_hover_word != hover_key:
-                            self._close_balloon()
-                            balloon = self._get_balloon()
-                            balloon.show(
-                                self.text, sx, sy, local_sections
-                            )
-                            self._last_hover_word = hover_key
-                            self._last_hover_line = hover_line
-
                     self.after(0, _show_local)
                 return
 
@@ -357,18 +365,7 @@ class _PaneLSPMixin:
 
             if not md or not md.strip():
                 if local_sections:
-
-                    def _show_local2():
-                        if self._last_hover_word != hover_key:
-                            self._close_balloon()
-                            balloon = self._get_balloon()
-                            balloon.show(
-                                self.text, sx, sy, local_sections
-                            )
-                            self._last_hover_word = hover_key
-                            self._last_hover_line = hover_line
-
-                    self.after(0, _show_local2)
+                    self.after(0, _show_local)
                 return
 
             lsp_sections = lsp_hover_to_sections(word, md)
@@ -397,7 +394,7 @@ class _PaneLSPMixin:
         Exibe uma única bolha com seções separadas por origem - sem sobrescrita.
         Ctrl ao mover o mouse pina o balloon (não fecha automaticamente).
         """
-        try:
+        with contextlib.suppress(tk.TclError, AttributeError):
             if self.text.tag_ranges(tk.SEL) and self.text.tag_ranges("sel"):
                 return
 
@@ -458,8 +455,6 @@ class _PaneLSPMixin:
                     self._lsp_mgr.hover(
                         self.path, self.lang, line - 1, col, cb)
 
-        except (tk.TclError, AttributeError):
-            pass
 
     def _cancel_hide(self) -> None:
         """Cancela o agendamento de ocultação do hover balloon."""
@@ -474,16 +469,11 @@ class _PaneLSPMixin:
         self._hide_job = self.after(500, self._hide_hover)
 
     def _make_auto_pair(self, opener: str) -> Callable:
-        """Executa 'make auto pair' e retorna o resultado.
-
-        Args:
-            opener: Parâmetro da operação.
-        """
         closer = AUTO_CLOSE[opener]
 
         def handler(_e: tk.Event) -> str | None:
             """Insere o par de delimitadores, envolve seleção ou avança o cursor se já fechado."""
-            try:
+            with contextlib.suppress(tk.TclError):
                 if self.text.tag_ranges(tk.SEL):
                     sel_text = self.text.get(tk.SEL_FIRST, tk.SEL_LAST)
                     self.text.delete(tk.SEL_FIRST, tk.SEL_LAST)
@@ -499,18 +489,11 @@ class _PaneLSPMixin:
                     return None
                 self.text.insert(tk.INSERT, opener + closer)
                 self.text.mark_set(tk.INSERT, f"{tk.INSERT}-1c")
-            except tk.TclError:
-                pass
             return "break"
 
         return handler
 
     def _show_context_menu(self, _e: tk.Event) -> None:
-        """Executa a operação 'show context menu'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         menu = tk.Menu(
             self,
@@ -562,6 +545,11 @@ class _PaneLSPMixin:
         menu.add_command(
             label=_t("edit.context_goto_line"), command=self.goto_line_dialog
         )
+        plugin_items = self.context_provider("editor", None) if self.context_provider else []
+        if plugin_items:
+            menu.add_separator()
+            for label, action in plugin_items:
+                menu.add_command(label=label, command=action)
         menu.add_separator()
 
         word = self.get_word_at_cursor()
@@ -772,7 +760,6 @@ class _PaneLSPMixin:
                             x for x in self._diags if x.fix and x.rule == d.rule
                         ]
                         if len(same_rule) > 1:
-                            _rule = d.rule
                             _same = same_rule
                             menu.add_command(
                                 label=f"🔧  Corrigir todas: {d.rule} ({len(same_rule)})",
@@ -807,7 +794,7 @@ class _PaneLSPMixin:
             fixed = LintManager.apply_eslint_fix(content, diag.fix)
             if fixed != content:
                 self.set_content(fixed)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             import logging
 
             logging.getLogger("Codis").warning("_apply_single_fix: %s", exc)
@@ -830,7 +817,7 @@ class _PaneLSPMixin:
                 self.path, content, diags)
             if fixed != content:
                 self.set_content(fixed)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             import logging
 
             logging.getLogger("Codis").warning("_apply_fix_list: %s", exc)
@@ -956,7 +943,6 @@ class _PaneLSPMixin:
 
     def _hide_diag_tip(self, _e=None) -> None:
         """Oculta o tooltip de diagnóstico do linter."""
-        import contextlib
 
         if self._diag_tip_job:
             with contextlib.suppress(tk.TclError):
@@ -1160,29 +1146,25 @@ class _PaneLSPMixin:
     def _reveal_in_explorer(self) -> None:
         """Abre o explorador de arquivos do sistema com o arquivo selecionado."""
         if self.path:
-            try:
+            with contextlib.suppress(OSError):
                 if sys.platform == "win32":
                     subprocess.Popen(["explorer", "/select,", str(self.path)])
                 elif sys.platform == "darwin":
                     subprocess.Popen(["open", "-R", str(self.path)])
                 else:
                     subprocess.Popen(["xdg-open", str(self.path.parent)])
-            except OSError:
-                pass
 
     def _update_cursor(self) -> None:
         """Atualiza o cursor visual de acordo com o modo LSP ativo."""
-        try:
+        with contextlib.suppress(tk.TclError):
             idx = self.text.index(tk.INSERT)
             ln, col = map(int, idx.split("."))
             self.gutter.set_current_line(ln)
-            self._on_cursor(ln, col + 1)
+            self._on_cursor(ln + (self._viewport_start if self._is_giant_mode else 0), col + 1)
 
             with contextlib.suppress(tk.TclError):
                 if self.inline_blame and self._blame_enabled:
                     self.inline_blame.notify_cursor_moved()
-        except tk.TclError:
-            pass
 
     def _on_marked_lines_change(self, lines: set[int]) -> None:
         """Chamado quando o conjunto de linhas marcadas no gutter muda."""
@@ -1225,20 +1207,13 @@ class _PaneLSPMixin:
     def _multicursor_delete_col(self, col: int = 0) -> None:
         """Remove o caractere na coluna col de cada linha marcada."""
         for ln in sorted(self._multicursor_lines, reverse=True):
-            try:
+            with contextlib.suppress(tk.TclError):
                 ch = self.text.get(f"{ln}.{col}", f"{ln}.{col + 1}")
                 if ch and ch != "\n":
                     self.text.delete(f"{ln}.{col}", f"{ln}.{col + 1}")
-            except tk.TclError:
-                pass
 
     def _on_modified(self, _e: Any = None) -> None:
-        """Trata o evento 'modified'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.edit_modified():
                 if not self.modified:
                     self.modified = True
@@ -1249,8 +1224,6 @@ class _PaneLSPMixin:
                 self.text.edit_modified(False)
                 if getattr(self, "ligature_engine", None):
                     self.ligature_engine.on_change()
-        except tk.TclError:
-            pass
 
     def load(self, path: Path) -> bool:
         """Carrega um arquivo no editor usando a estratégia adequada ao tamanho.
@@ -1520,6 +1493,7 @@ class _PaneLSPMixin:
             content = self._decode_bytes(raw)
             if raw.startswith(b"\xef\xbb\xbf"):
                 self.encoding = "UTF-8 BOM"
+            del raw
             content, self.eol = self._normalize_eol(content)
             content, _n_rem, _n_trunc = self._sanitize_for_display(content)
             self._last_saved_content = content
@@ -1636,8 +1610,9 @@ class _PaneLSPMixin:
                 content[i: i + CHUNK] for i in range(0, len(content), CHUNK)
             ]
             self._load_total = len(self._load_chunks)
+            self._load_mb = len(content) / (1024 * 1024)
             self._on_title(path.name, False)
-            del content, raw
+            del content
             self.after_idle(self._insert_chunk, 0)
             return True
 
@@ -1649,23 +1624,28 @@ class _PaneLSPMixin:
             return False
 
     def _insert_chunk(self, idx: int) -> None:
-        """Insere um chunk de texto e agenda o próximo via after_idle."""
+        """Insere fatias do texto por ~12 ms e agenda a continuação, deixando a interface respirar."""
         if not self._is_loading:
+            return
+        chunks = self._load_chunks
+        deadline = time.perf_counter() + 0.012
+        try:
+            while idx < self._load_total:
+                self.text.insert("end", chunks[idx])
+                chunks[idx] = ""
+                idx += 1
+                if time.perf_counter() >= deadline:
+                    break
+        except tk.TclError:
             return
         if idx >= self._load_total:
             self._on_tier1_load_complete()
             return
-        try:
-            self.text.insert("end", self._load_chunks[idx])
-        except tk.TclError:
-            return
-        pct = int((idx + 1) / max(1, self._load_total) * 100)
-        total_chars = sum(len(c) for c in self._load_chunks)
-        mb = total_chars / (1024 * 1024)
+        pct = int(idx / max(1, self._load_total) * 100)
         self._update_loading_overlay(
-            f"\u23f3  Abrindo arquivo grande ({mb:.1f} MB)\u2026  {pct}%"
+            f"\u23f3  Abrindo arquivo grande ({self._load_mb:.1f} MB)\u2026  {pct}%"
         )
-        self.after_idle(self._insert_chunk, idx + 1)
+        self.after_idle(self._insert_chunk, idx)
 
     def _on_tier1_load_complete(self) -> None:
         """Finaliza o carregamento tier-1: atualiza UI e notifica o bus de eventos."""
@@ -1728,17 +1708,31 @@ class _PaneLSPMixin:
         enc_for_vfb = (
             self.encoding.lower().replace(" bom", "").replace("utf-8-sig", "utf-8")
         )
+        self._vfb_total = None
+        self._window_len = 0
         self._vfb = VirtualFileBuffer(
             path=path,
             encoding=enc_for_vfb,
             eol=self.eol,
             on_ready=self._on_vfb_ready,
         )
+        self.after(40, self._poll_vfb)
         return True
 
     def _on_vfb_ready(self, total_lines: int) -> None:
-        """Callback da thread VFB - agenda continuação no thread principal."""
-        self.after(0, lambda: self._giant_init_complete(total_lines))
+        """Chamado pela thread de indexação: só guarda o resultado, pois o Tk não pode ser tocado daqui."""
+        self._vfb_total = total_lines
+
+    def _poll_vfb(self) -> None:
+        """Na thread principal: espera o índice ficar pronto e então monta a primeira janela."""
+        if self._vfb is None:
+            return
+        total, self._vfb_total = self._vfb_total, None
+        if total is None:
+            with contextlib.suppress(tk.TclError):
+                self.after(40, self._poll_vfb)
+            return
+        self._giant_init_complete(total)
 
     def _giant_init_complete(self, total_lines: int) -> None:
         """Executado no thread principal quando o índice VFB fica pronto."""
@@ -1753,8 +1747,12 @@ class _PaneLSPMixin:
             self._is_giant_mode = False
             return
 
+        if vfb.detected_eol:
+            self.eol = vfb.detected_eol  # o byte-sniff do cabeçalho não enxerga o arquivo todo
         lines_to_load = min(VIEWPORT_LINES, total_lines)
         initial_lines = vfb.get_lines(0, lines_to_load)
+        self._window_len = len(initial_lines)
+        self.gutter.line_offset, self.gutter.line_total = 0, total_lines
         content = "\n".join(initial_lines)
         content, _n_rem, _n_trunc = self._sanitize_for_display(content)
         self._sanitize_stats = (_n_rem, _n_trunc)
@@ -1789,62 +1787,103 @@ class _PaneLSPMixin:
         self._vp_shift_job = self.after(
             120, lambda: self._do_viewport_shift(direction))
 
-    def _do_viewport_shift(self, direction: int) -> None:
-        """Executa o shift de viewport: persiste edições e recarrega novo intervalo."""
-        self._vp_shift_job = None
+    def _display_line(self, line: str) -> str:
+        """Como uma linha do arquivo aparece no widget (a sanitização de exibição, linha a linha)."""
+        return self._sanitize_for_display(line)[0]
+
+    def _flush_window(self) -> None:
+        """Passa ao buffer virtual o que foi editado na janela exibida."""
         vfb = self._vfb
         if vfb is None or not vfb.is_ready:
             return
+        with contextlib.suppress(tk.TclError):
+            lines = self.text.get("1.0", "end-1c").split("\n")
+            vfb.flush_widget_edits(lines, self._viewport_start, self._window_len, self._display_line)
 
+    def _show_window(self, new_start: int, top_line: int | None = None) -> None:
+        """Carrega no widget a janela que começa em ``new_start`` (base 0, linha absoluta).
+
+        ``top_line`` é a linha absoluta que deve ficar no topo da tela; sem ela a tela continua
+        mostrando o mesmo trecho de antes. Quem chama já gravou as edições com ``_flush_window``.
+        """
+        vfb = self._vfb
+        if vfb is None or not vfb.is_ready:
+            return
         total = vfb.total_lines
         old_start = self._viewport_start
-
-        if direction > 0:
-            new_start = min(old_start + VIEWPORT_SHIFT,
-                            max(0, total - VIEWPORT_LINES))
-        else:
-            new_start = max(0, old_start - VIEWPORT_SHIFT)
-
-        if new_start == old_start:
-            return
-
+        new_start = max(0, min(new_start, max(0, total - VIEWPORT_LINES)))
         try:
-            raw_w = self.text.get("1.0", "end-1c")
-            w_lines = raw_w.split("\n")
-            vfb.flush_widget_edits(w_lines, old_start)
-        except tk.TclError:
-            pass
+            cur_rel, cur_col = map(int, self.text.index(tk.INSERT).split("."))
+            if top_line is None:
+                top_line = old_start + int(self.text.index("@0,0").split(".")[0]) - 1
+        except (tk.TclError, ValueError):
+            cur_rel, cur_col = 1, 0
+            top_line = top_line if top_line is not None else old_start
+        cur_abs = old_start + cur_rel - 1
 
-        try:
-            cur_idx = self.text.index(tk.INSERT)
-            cur_rel = int(cur_idx.split(".")[0])
-            cur_col = cur_idx.split(".")[1]
-        except (tk.TclError, ValueError, IndexError):
-            cur_rel, cur_col = 1, "0"
-
-        end_line = min(new_start + VIEWPORT_LINES, total)
-        new_lines = vfb.get_lines(new_start, end_line)
-        new_content = "\n".join(new_lines)
-        new_content, _, _ = self._sanitize_for_display(new_content)
-
+        lines = vfb.get_lines(new_start, min(new_start + VIEWPORT_LINES, total))
+        content, _, _ = self._sanitize_for_display("\n".join(lines))
         self.text.config(state="normal")
         self.text.delete("1.0", "end")
-        self.text.insert("1.0", new_content)
+        self.text.insert("1.0", content)
         self._viewport_start = new_start
+        self._window_len = len(lines)
 
-        shift_delta = new_start - old_start
-        new_rel = max(1, cur_rel - shift_delta)
+        top_rel = max(1, min(top_line - new_start + 1, max(1, len(lines))))
+        cur_rel = max(1, min(cur_abs - new_start + 1, max(1, len(lines))))
         with contextlib.suppress(tk.TclError):
-            self.text.mark_set(tk.INSERT, f"{new_rel}.{cur_col}")
-            self.text.see(tk.INSERT)
+            self.text.mark_set(tk.INSERT, f"{cur_rel}.{cur_col}")
+            self.text.yview(f"{top_rel}.0")
 
+        self.gutter.line_offset, self.gutter.line_total = new_start, total
+        self.gutter._update_width()
         self.gutter._schedule_redraw()
         self._update_giant_status()
-
         if vfb.has_edits() and not self.modified:
             self.modified = True
             name = self.path.name if self.path else _t("ui.tab_untitled")
             self._on_title(name, True)
+
+    def _do_viewport_shift(self, direction: int) -> None:
+        """Desloca a janela virtual em ``VIEWPORT_SHIFT`` linhas, persistindo as edições antes."""
+        self._vp_shift_job = None
+        vfb = self._vfb
+        if vfb is None or not vfb.is_ready:
+            return
+        self._flush_window()
+        total = vfb.total_lines
+        old_start = self._viewport_start
+        if direction > 0:
+            new_start = min(old_start + VIEWPORT_SHIFT, max(0, total - VIEWPORT_LINES))
+        else:
+            new_start = max(0, old_start - VIEWPORT_SHIFT)
+        if new_start != old_start:
+            self._show_window(new_start)
+
+    def _giant_local_line(self, line: int) -> int:
+        """Número (base 1) da linha absoluta ``line`` dentro do widget, carregando outra janela se preciso."""
+        vfb = self._vfb
+        total = vfb.total_lines
+        line = max(1, min(line, total))
+        first, last = self._viewport_start + 1, self._viewport_start + self._window_len
+        margin = int(VIEWPORT_LINES * VIEWPORT_TRIGGER)
+        low = first if self._viewport_start == 0 else first + margin
+        high = last if last >= total else last - margin
+        if not low <= line <= high:
+            self._flush_window()
+            self._show_window(line - 1 - VIEWPORT_LINES // 2, top_line=max(0, line - 1 - 8))
+        return line - self._viewport_start
+
+    def _yview_dispatch(self, *args: str) -> None:
+        """Comando da barra de rolagem: no modo gigante, ``moveto`` vale para o arquivo inteiro."""
+        vfb = self._vfb
+        if self._is_giant_mode and vfb is not None and vfb.is_ready and args and args[0] == "moveto":
+            line = int(float(args[1]) * vfb.total_lines) + 1
+            local = self._giant_local_line(line)
+            with contextlib.suppress(tk.TclError):
+                self.text.yview(f"{local}.0")
+            return
+        self.text.yview(*args)
 
     def _sync_scroll_y(self, first: str, last: str) -> None:
         """Sincroniza scrollbar, gutter e minimapa.
@@ -1937,11 +1976,24 @@ class _PaneLSPMixin:
         )
         if not p:
             return False
-        self.path = Path(p)
+        self.set_path(Path(p))
+        return self._write(self.path)
+
+    def set_path(self, path: Path) -> None:
+        """Passa a editar o arquivo em ``path`` (salvar como ou arquivo renomeado fora do editor).
+
+        Atualiza a linguagem pela extensão, o realce, o autocompletar e o vigia de alterações
+        externas, para que um próximo salvamento vá ao caminho novo e não recrie o antigo.
+        """
+        self.path = Path(path)
         self.lang = EXT_LANG.get(self.path.suffix.lower(), "text")
         self.hl.set_lang(self.lang)
         self.autocomplete.set_lang(self.lang)
-        return self._write(self.path)
+        with contextlib.suppress(Exception):
+            if getattr(self, "file_watcher", None):
+                self.file_watcher.watch(self.path)
+        with contextlib.suppress(Exception):
+            self._on_title(self.path.name, self.modified)
 
     def revert(self) -> None:
         """Reverte para o último conteúdo salvo."""
@@ -1968,16 +2020,10 @@ class _PaneLSPMixin:
             trim = bool(self._cfg.get("trim_trailing_whitespace"))
             fnl = bool(self._cfg.get("insert_final_newline"))
             eol = self.eol
-            enc = self._cfg.get("encoding", "utf-8") or "utf-8"
+            enc = self._save_codec()[0]
 
             if self._is_giant_mode and self._vfb is not None and self._vfb.is_ready:
-                try:
-                    raw_w = self.text.get("1.0", "end-1c")
-                    w_lines = raw_w.split("\n")
-                    self._vfb.flush_widget_edits(w_lines, self._viewport_start)
-                except tk.TclError:
-                    pass
-
+                self._flush_window()
                 self._vfb.save_to_path(
                     dest=path,
                     eol=eol,
@@ -2013,14 +2059,7 @@ class _PaneLSPMixin:
             if eol != "\n":
                 file_content = file_content.replace("\n", eol)
 
-            tmp = path.with_suffix(path.suffix + ".codis_tmp")
-            try:
-                tmp.write_text(file_content, encoding=enc)
-                tmp.replace(path)
-            except OSError:
-                with contextlib.suppress(OSError):
-                    tmp.unlink()
-                path.write_text(file_content, encoding=enc)
+            write_atomic(path, self._encode_for_save(file_content))
 
             self._last_saved_content = content
             self.text.edit_modified(False)
@@ -2041,8 +2080,10 @@ class _PaneLSPMixin:
             _notify_saved(path)
             return True
 
-        except OSError as exc:
-            messagebox.showerror(_t("err.file_save"), _t(
+        except SaveDeclined:
+            return False
+        except (OSError, UnicodeError) as exc:
+            messagebox.showerror(_t("err.title"), _t(
                 "err.file_save", err=str(exc)))
             return False
         finally:
@@ -2067,10 +2108,12 @@ class _PaneLSPMixin:
             return self._lint_mgr.format_python(content)
         return None
 
-    def format_document(self) -> None:
-        """Formata o documento atual."""
+    def format_document(self, override: str | None = None) -> None:
+        """Formata o documento atual; ``override`` é o texto já formatado por um plugin."""
         content = self.text.get("1.0", "end-1c")
-        formatted = self._format_content(content)
+        if override is None and self.format_provider is not None:
+            override = self.format_provider(self)
+        formatted = override if override is not None else self._format_content(content)
         if formatted and formatted.rstrip("\n") != content.rstrip("\n"):
             pos = self.text.index(tk.INSERT)
             self.text.delete("1.0", "end")
@@ -2092,7 +2135,7 @@ class _PaneLSPMixin:
         if not comment:
             self._toggle_block_comment()
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 start = int(self.text.index(
                     tk.SEL_FIRST).split(".", maxsplit=1)[0])
@@ -2129,12 +2172,10 @@ class _PaneLSPMixin:
 
                 self.text.delete(f"{ln}.0", f"{ln}.end")
                 self.text.insert(f"{ln}.0", new)
-        except tk.TclError:
-            pass
 
     def _toggle_block_comment(self) -> None:
         """Alterna comentário de bloco para CSS/HTML."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 sel = self.text.get(tk.SEL_FIRST, tk.SEL_LAST)
                 if sel.startswith("/*") and sel.endswith("*/"):
@@ -2143,32 +2184,26 @@ class _PaneLSPMixin:
                     new = f"/* {sel} */"
                 self.text.delete(tk.SEL_FIRST, tk.SEL_LAST)
                 self.text.insert(tk.INSERT, new)
-        except tk.TclError:
-            pass
 
     def duplicate_line(self) -> None:
         """Duplica a linha atual (Ctrl+D)."""
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             ln = pos.split(".", maxsplit=1)[0]
             line = self.text.get(f"{ln}.0", f"{ln}.end")
             self.text.insert(f"{ln}.end", "\n" + line)
-        except tk.TclError:
-            pass
 
     def delete_line(self) -> None:
         """Deleta a linha atual."""
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             ln = pos.split(".", maxsplit=1)[0]
 
             self.text.delete(f"{ln}.0", f"{int(ln) + 1}.0")
-        except tk.TclError:
-            pass
 
     def move_line(self, direction: int) -> None:
         """Move a linha para cima (-1) ou para baixo (+1)."""
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             ln = int(pos.split(".", maxsplit=1)[0])
             col = pos.split(".", maxsplit=1)[1]
@@ -2188,48 +2223,40 @@ class _PaneLSPMixin:
             self.text.delete(f"{other_ln}.0", f"{other_ln}.end")
             self.text.insert(f"{other_ln}.0", curr_line)
             self.text.mark_set(tk.INSERT, f"{other_ln}.{col}")
-        except tk.TclError:
-            pass
 
     def select_line(self) -> None:
         """Seleciona a linha atual."""
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             ln = pos.split(".", maxsplit=1)[0]
             self.text.tag_remove(tk.SEL, "1.0", "end")
             self.text.tag_add(tk.SEL, f"{ln}.0", f"{ln}.end+1c")
             self.text.mark_set(tk.INSERT, f"{ln}.end")
-        except tk.TclError:
-            pass
 
     def delete_word_left(self) -> str:
         """Ctrl+Backspace: apaga a palavra à esquerda."""
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             line = self.text.get(f"{pos} linestart", pos)
             m = re.search(r"(\w+|\W+)\s*$", line)
             if m:
                 start = f"{pos} - {len(m.group())}c"
                 self.text.delete(start, pos)
-        except tk.TclError:
-            pass
         return "break"
 
     def delete_word_right(self) -> str:
         """Ctrl+Delete: apaga a palavra à direita."""
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             rest = self.text.get(pos, f"{pos} lineend")
             m = re.match(r"\s*(\w+|\W+)", rest)
             if m:
                 self.text.delete(pos, f"{pos} + {len(m.group())}c")
-        except tk.TclError:
-            pass
         return "break"
 
     def sort_lines(self, reverse: bool = False) -> None:
         """Ordena as linhas selecionadas."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 start = self.text.index(tk.SEL_FIRST).split(".", maxsplit=1)[0]
                 end = self.text.index(tk.SEL_LAST).split(".", maxsplit=1)[0]
@@ -2245,22 +2272,18 @@ class _PaneLSPMixin:
             for i, ln in enumerate(range(s_ln, e_ln + 1)):
                 self.text.delete(f"{ln}.0", f"{ln}.end")
                 self.text.insert(f"{ln}.0", lines[i])
-        except tk.TclError:
-            pass
 
     def join_lines(self) -> None:
         """Une a linha atual com a próxima."""
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             ln = int(pos.split(".", maxsplit=1)[0])
             self.text.delete(f"{ln}.end", f"{ln + 1}.0")
             self.text.insert(f"{ln}.end", " ")
-        except tk.TclError:
-            pass
 
     def transform_case(self, mode: str) -> None:
         """Transforma a seleção: upper, lower, title, camel, snake, kebab, pascal, constant."""
-        try:
+        with contextlib.suppress(tk.TclError):
             with contextlib.suppress(ImportError):
                 from src.editor.text_transforms import apply_transform
 
@@ -2286,8 +2309,6 @@ class _PaneLSPMixin:
                     return
                 self.text.delete(tk.SEL_FIRST, tk.SEL_LAST)
                 self.text.insert(tk.INSERT, new)
-        except tk.TclError:
-            pass
 
     def trim_trailing_whitespace(self) -> None:
         """Remove espaços/tabs do final de cada linha.
@@ -2298,7 +2319,7 @@ class _PaneLSPMixin:
         if self._is_giant_mode:
             self._show_context_info("Espaços finais serão removidos ao salvar")
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             content = self.text.get("1.0", "end-1c")
             lines = content.split("\n")
             new_content = "\n".join(l_.rstrip() for l_ in lines)
@@ -2308,8 +2329,6 @@ class _PaneLSPMixin:
                 self.text.insert("1.0", new_content)
                 with contextlib.suppress(tk.TclError):
                     self.text.mark_set(tk.INSERT, pos)
-        except tk.TclError:
-            pass
 
     def zoom(self, delta: int) -> None:
         """Aumenta (+1) ou diminui (-1) o tamanho da fonte (Ctrl+= / Ctrl+-)."""
@@ -2349,14 +2368,14 @@ class _PaneLSPMixin:
 
     def goto_line(self, line: int, col: int = 0) -> None:
         """Posiciona o cursor na linha e coluna especificadas, garantindo visibilidade."""
-        try:
+        if self._is_giant_mode and self._vfb is not None and self._vfb.is_ready:
+            line = self._giant_local_line(line)
+        with contextlib.suppress(tk.TclError):
             idx = f"{line}.{col}"
             self.text.mark_set(tk.INSERT, idx)
             self.text.see(idx)
             self.hl.hl_current_line()
             self._update_cursor()
-        except tk.TclError:
-            pass
 
     def goto_line_dialog(self) -> None:
         """Abre diálogo para o usuário digitar um número de linha e navega até ela."""
@@ -2366,7 +2385,7 @@ class _PaneLSPMixin:
             parent=self,
         )
         if result:
-            try:
+            with contextlib.suppress(ValueError):
                 if ":" in result:
                     ln, col = map(int, result.split(":", 1))
                 elif "," in result:
@@ -2374,20 +2393,16 @@ class _PaneLSPMixin:
                 else:
                     ln, col = int(result), 0
                 self.goto_line(ln, col)
-            except ValueError:
-                pass
 
     def get_word_at_cursor(self) -> str:
         """Retorna a palavra sob o cursor."""
-        try:
+        with contextlib.suppress(tk.TclError, ValueError):
             pos = self.text.index(tk.INSERT)
             line = self.text.get(f"{pos} linestart", f"{pos} lineend")
             col = int(pos.split(".", maxsplit=1)[1])
             for m in re.finditer(r"\b\w+\b", line):
                 if m.start() <= col <= m.end():
                     return m.group()
-        except (tk.TclError, ValueError):
-            pass
         return ""
 
     @property
@@ -2542,7 +2557,7 @@ class _PaneLSPMixin:
         """Localiza todas as referências via LSP (Shift+F12)."""
         if not self._lsp_mgr or not self.path:
             return
-        try:
+        with contextlib.suppress(tk.TclError, ValueError):
             idx = self.text.index(tk.INSERT)
             line = int(idx.split(".", maxsplit=1)[0]) - 1
             col = int(idx.split(".", maxsplit=1)[1])
@@ -2565,12 +2580,10 @@ class _PaneLSPMixin:
                         return
                     linhas: list[str] = []
                     for r in refs if isinstance(refs, list) else []:
-                        try:
+                        with contextlib.suppress(ValueError, AttributeError, KeyError):
                             uri, tline = lsp_loc_pair(r)
                             tpath = _lsp_uri_to_path(uri)
                             linhas.append(f"{tpath}:{tline}")
-                        except (ValueError, AttributeError, KeyError):
-                            pass
                     msg = "\n".join(linhas[:50])
                     if len(refs) > 50:
                         msg += f"\n...e mais {len(refs) - 50}"
@@ -2582,8 +2595,6 @@ class _PaneLSPMixin:
 
             _thr.Thread(target=_do_request, daemon=True,
                         name="lsp-find-refs").start()
-        except (tk.TclError, ValueError):
-            pass
 
     def lsp_rename_symbol(self) -> None:
         """Renomeia o símbolo via LSP (F6)."""
@@ -2594,67 +2605,85 @@ class _PaneLSPMixin:
         )
         if not new_name:
             return
-        try:
+        with contextlib.suppress(tk.TclError, ValueError):
             idx = self.text.index(tk.INSERT)
             line = int(idx.split(".", maxsplit=1)[0]) - 1
             col = int(idx.split(".", maxsplit=1)[1])
 
             def _rename_cb(workspace_edit):
-                if not workspace_edit:
-                    return
-                with contextlib.suppress(tk.TclError):
-                    changes = (
-                        workspace_edit.get("changes")
-                        or workspace_edit.get("documentChanges")
-                        or {}
-                    )
-                    if isinstance(changes, list):
-                        for ch in changes:
-                            edits = ch.get("edits", [])
-                            uri = ch.get("textDocument", {}).get("uri", "")
-                            self._apply_text_edits(uri, edits)
-                    elif isinstance(changes, dict):
-                        for uri, edits in changes.items():
-                            self._apply_text_edits(uri, edits)
+                # O callback chega na thread do LSP; o Tk só pode ser tocado pela thread da interface.
+                with contextlib.suppress(tk.TclError, RuntimeError):
+                    self.after(0, lambda: self.apply_workspace_edit(workspace_edit))
 
             self._lsp_mgr.rename(
                 self.path, self.lang, line, col, new_name, callback=_rename_cb
             )
-        except (tk.TclError, ValueError):
-            pass
-
-    @staticmethod
-    def _apply_text_edits(uri: str, edits: list) -> None:
-        """Aplica edições de texto LSP ao editor correspondente."""
 
     def apply_lsp_edits(self, edits: list) -> None:
-        """Aplica uma lista de TextEdit (objetos ou dicts) ao conteúdo do editor."""
-        try:
+        """Aplica uma lista de TextEdit (objetos ou dicts) ao conteúdo do editor.
 
-            def _line(e: object) -> int:
-                if hasattr(e, "range"):
-                    return e.range.start.line
-                return e.get("range", {}).get("start", {}).get("line", 0)
-
-            sorted_edits = sorted(edits, key=_line, reverse=True)
+        Tudo vira um único passo de desfazer, as edições são aplicadas de trás para frente
+        e as colunas (UTF-16 no LSP) são convertidas para a contagem de caracteres do Tk.
+        """
+        ordered = sort_for_apply(edits)
+        if not ordered:
+            return
+        with contextlib.suppress(tk.TclError, AttributeError, TypeError):
             self.text.config(state="normal")
-            for edit in sorted_edits:
-                if hasattr(edit, "range"):
-                    rng = edit.range
-                    new_text = edit.new_text
-                    sl, sc = rng.start.line + 1, rng.start.character
-                    el, ec = rng.end.line + 1, rng.end.character
-                else:
-                    rng = edit.get("range", {})
-                    new_text = edit.get("newText", "")
-                    st = rng.get("start", {})
-                    en = rng.get("end", {})
-                    sl, sc = st.get("line", 0) + 1, st.get("character", 0)
-                    el, ec = en.get("line", 0) + 1, en.get("character", 0)
-                self.text.delete(f"{sl}.{sc}", f"{el}.{ec}")
-                self.text.insert(f"{sl}.{sc}", new_text)
-        except (tk.TclError, AttributeError, TypeError):
-            pass
+            utf16_index = self._tk_indexes_in_utf16()
+            auto = self.text.cget("autoseparators")
+            self.text.config(autoseparators=False)  # senão o Tk quebra o lote em vários passos
+            self.text.edit_separator()
+            last_line = int(self.text.index("end-1c").split(".")[0])
+            for start_line, start_col, end_line, end_col, new_text in ordered:
+                s_line = min(start_line + 1, last_line)
+                e_line = min(end_line + 1, last_line)
+                s_col = self._lsp_col(s_line, start_col, utf16_index)
+                e_col = self._lsp_col(e_line, end_col, utf16_index)
+                self.text.delete(f"{s_line}.{s_col}", f"{e_line}.{e_col}")
+                self.text.insert(f"{s_line}.{s_col}", new_text)
+            self.text.edit_separator()
+            self.text.config(autoseparators=auto)
+
+    def _tk_indexes_in_utf16(self) -> bool:
+        """O Tk deste sistema conta um emoji como 2 posições de índice (como o LSP) ou como 1?
+
+        Depende do build do Tcl/Tk (``TCL_UTF_MAX``), então é medido em vez de presumido.
+        """
+        probe = tk.Text(self)
+        try:
+            probe.insert("1.0", "\U0001f600")
+            return probe.index("1.end") != "1.1"
+        finally:
+            probe.destroy()
+
+    def _lsp_col(self, line: int, units: int, utf16_index: bool) -> int:
+        """Coluna do LSP (unidades UTF-16) convertida para o índice de coluna do Tk."""
+        if utf16_index:
+            return max(0, units)
+        return utf16_to_index(self.text.get(f"{line}.0", f"{line}.end"), units)
+
+    def apply_workspace_edit(self, workspace_edit: Any) -> int:
+        """Aplica um ``WorkspaceEdit`` (dict ou objeto): este arquivo aqui, os outros pelo app.
+
+        Devolve quantos arquivos foram alterados. Sem o callback do app (editor isolado),
+        só o arquivo deste editor é alterado.
+        """
+        changed = 0
+        for uri, edits in normalize_workspace_edit(workspace_edit).items():
+            target = _lsp_uri_to_path(uri)
+            if self.path and _same_file(target, self.path):
+                self.apply_lsp_edits(edits)
+                changed += 1
+                continue
+            cb = getattr(self, "_workspace_edit_cb", None)
+            if cb is not None and cb(target, edits):
+                changed += 1
+        return changed
+
+    def set_workspace_edit_callback(self, cb) -> None:
+        """Define quem aplica edições em outros arquivos: ``cb(path, edits) -> bool``."""
+        self._workspace_edit_cb = cb
 
     def _lsp_cursor_pos(self) -> tuple[int, int]:
         """Retorna (line_0based, col) da posição atual do cursor."""
@@ -2689,7 +2718,7 @@ class _PaneLSPMixin:
 
         if not self._lsp_mgr or not self.path:
             return
-        try:
+        with contextlib.suppress(tk.TclError, ValueError):
             line, col = self._lsp_cursor_pos()
             client = self._lsp_mgr.client_for(self.lang)
             if not client:
@@ -2708,8 +2737,6 @@ class _PaneLSPMixin:
                     method(self.path, line, col, _cb)
 
             self._lsp_run_in_bg(_run, bg_tag)
-        except (tk.TclError, ValueError):
-            pass
 
     def lsp_goto_declaration(self) -> None:
         """Vai para a declaração do símbolo via LSP."""
@@ -2725,7 +2752,7 @@ class _PaneLSPMixin:
 
         if not self._lsp_mgr or not self.path:
             return
-        try:
+        with contextlib.suppress(tk.TclError, ValueError):
             line, col = self._lsp_cursor_pos()
             client = self._lsp_mgr.client_for(self.lang)
             if not client:
@@ -2751,14 +2778,12 @@ class _PaneLSPMixin:
                     client.goto_implementation(self.path, line, col, _cb)
 
             self._lsp_run_in_bg(_run, "lsp-goto-impl")
-        except (tk.TclError, ValueError):
-            pass
 
     def lsp_code_action(self) -> None:
         """Mostra code actions (quick fix, refactor...) via LSP para a posição atual."""
         if not self._lsp_mgr or not self.path:
             return
-        try:
+        with contextlib.suppress(tk.TclError, ValueError):
             line, col = self._lsp_cursor_pos()
             client = self._lsp_mgr.client_for(self.lang)
             if not client:
@@ -2788,8 +2813,6 @@ class _PaneLSPMixin:
                 client.code_action(self.path, rng, [], _cb)
 
             self._lsp_run_in_bg(_run, "lsp-code-action")
-        except (tk.TclError, ValueError):
-            pass
 
     def _show_code_actions_popup(self, actions: list) -> None:
         """Exibe menu popup com as code actions disponíveis."""
@@ -2817,29 +2840,17 @@ class _PaneLSPMixin:
                 self._apply_code_action(a)
 
             menu.add_command(label=label, command=_apply)
-        try:
+        with contextlib.suppress(tk.TclError):
             x = self.winfo_rootx() + self.text.winfo_x()
             y = self.winfo_rooty() + self.text.winfo_y()
             menu.tk_popup(x + 20, y + 20)
-        except tk.TclError:
-            pass
 
     def _apply_code_action(self, action) -> None:
         """Aplica o WorkspaceEdit de uma code action, ou executa seu command."""
         try:
             edit = action.edit if hasattr(action, "edit") else None
             if edit:
-                doc_changes = getattr(edit, "document_changes", []) or []
-                for ch in doc_changes:
-                    if not isinstance(ch, dict):
-                        continue
-                    uri = ch.get("textDocument", {}).get("uri", "")
-                    edits = ch.get("edits", [])
-                    if uri and str(self.path) in uri:
-                        self.apply_lsp_edits(edits)
-                for uri, text_edits in (getattr(edit, "changes", None) or {}).items():
-                    if str(self.path) in uri:
-                        self.apply_lsp_edits(text_edits)
+                self.apply_workspace_edit(edit)
             cmd = action.command if hasattr(action, "command") else None
             if cmd and self._lsp_mgr:
                 command_id = (
@@ -2854,75 +2865,27 @@ class _PaneLSPMixin:
                 )
                 self._lsp_mgr.execute_command(self.lang, command_id, arguments)
         except Exception:
-            logger.debug("Suppressed error", exc_info=True)
+            logger.debug("_apply_code_action: erro ignorado", exc_info=True)
 
     def lsp_incoming_calls(self) -> None:
         """Solicita ao servidor LSP as chamadas de entrada do símbolo sob o cursor."""
-        if not self._lsp_mgr or not self.path:
-            return
-        try:
-            line, col = self._lsp_cursor_pos()
-            client = self._lsp_mgr.client_for(self.lang)
-            if not client:
-                return
-
-            def _run() -> None:
-                if not self._lsp_wait_client(client):
-                    return
-
-                def _on_items(items: list) -> None:
-                    if not items:
-                        self.after(
-                            0,
-                            lambda: messagebox.showinfo(
-                                "Call Hierarchy", "Nenhum resultado."
-                            ),
-                        )
-                        return
-                    item = items[0]
-
-                    def _on_calls(calls: list) -> None:
-                        if not calls:
-                            self.after(
-                                0,
-                                lambda: messagebox.showinfo(
-                                    "Incoming Calls", "Nenhuma chamada encontrada."
-                                ),
-                            )
-                            return
-                        lines: list[str] = []
-                        for c in calls[:50]:
-                            ci = c.item if hasattr(c, "item") else {}
-                            name = (
-                                ci.name if hasattr(
-                                    ci, "name") else ci.get("name", "?")
-                            )
-                            uri = ci.uri if hasattr(
-                                ci, "uri") else ci.get("uri", "")
-                            tpath = _lsp_uri_to_path(uri)
-                            lines.append(f"{name}  ({tpath})")
-                        self.after(
-                            0, lambda m="\n".join(
-                                lines): self._show_refs_popup(m)
-                        )
-
-                    client.incoming_calls(item, _on_calls)
-
-                client.prepare_call_hierarchy(self.path, line, col, _on_items)
-
-            self._lsp_run_in_bg(_run, "lsp-incoming-calls")
-        except (tk.TclError, ValueError):
-            pass
+        self._lsp_call_hierarchy(incoming=True)
 
     def lsp_outgoing_calls(self) -> None:
         """Solicita ao servidor LSP as chamadas de saída do símbolo sob o cursor."""
+        self._lsp_call_hierarchy(incoming=False)
+
+    def _lsp_call_hierarchy(self, incoming: bool) -> None:
+        """Prepara a hierarquia de chamadas no cursor e mostra as de entrada ou de saída."""
         if not self._lsp_mgr or not self.path:
             return
-        try:
+        title = "Incoming Calls" if incoming else "Outgoing Calls"
+        with contextlib.suppress(tk.TclError, ValueError):
             line, col = self._lsp_cursor_pos()
             client = self._lsp_mgr.client_for(self.lang)
             if not client:
                 return
+            request = client.incoming_calls if incoming else client.outgoing_calls
 
             def _run() -> None:
                 if not self._lsp_wait_client(client):
@@ -2931,46 +2894,31 @@ class _PaneLSPMixin:
                 def _on_items(items: list) -> None:
                     if not items:
                         self.after(
-                            0,
-                            lambda: messagebox.showinfo(
-                                "Call Hierarchy", "Nenhum resultado."
-                            ),
+                            0, lambda: messagebox.showinfo("Call Hierarchy", "Nenhum resultado.")
                         )
                         return
-                    item = items[0]
 
                     def _on_calls(calls: list) -> None:
                         if not calls:
                             self.after(
                                 0,
-                                lambda: messagebox.showinfo(
-                                    "Outgoing Calls", "Nenhuma chamada encontrada."
-                                ),
+                                lambda: messagebox.showinfo(title, "Nenhuma chamada encontrada."),
                             )
                             return
                         lines: list[str] = []
                         for c in calls[:50]:
                             ci = c.item if hasattr(c, "item") else {}
-                            name = (
-                                ci.name if hasattr(
-                                    ci, "name") else ci.get("name", "?")
-                            )
-                            uri = ci.uri if hasattr(
-                                ci, "uri") else ci.get("uri", "")
-                            tpath = _lsp_uri_to_path(uri)
-                            lines.append(f"{name}  ({tpath})")
-                        self.after(
-                            0, lambda m="\n".join(
-                                lines): self._show_refs_popup(m)
-                        )
+                            name = ci.name if hasattr(ci, "name") else ci.get("name", "?")
+                            uri = ci.uri if hasattr(ci, "uri") else ci.get("uri", "")
+                            lines.append(f"{name}  ({_lsp_uri_to_path(uri)})")
+                        summary = "\n".join(lines)
+                        self.after(0, lambda: self._show_refs_popup(summary))
 
-                    client.outgoing_calls(item, _on_calls)
+                    request(items[0], _on_calls)
 
                 client.prepare_call_hierarchy(self.path, line, col, _on_items)
 
-            self._lsp_run_in_bg(_run, "lsp-outgoing-calls")
-        except (tk.TclError, ValueError):
-            pass
+            self._lsp_run_in_bg(_run, "lsp-incoming-calls" if incoming else "lsp-outgoing-calls")
 
     def _goto_location(self, target_path: Path, target_line: int) -> None:
         """Despacha para o callback externo se definido, caso contrário não faz nada."""

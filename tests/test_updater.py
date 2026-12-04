@@ -9,9 +9,8 @@ Todos os testes são offline - nenhuma chamada real ao GitHub é feita.
 
 from __future__ import annotations
 
-import io
+import hashlib
 import threading
-import zipfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -19,37 +18,22 @@ import pytest
 
 from src.updater import UpdateChannel, UpdateManager, UpdateMode, UpdateResult
 from src.updater.backup import BackupManager
+from src.updater.integrity import git_blob_sha1
+from src.updater.manager import is_newer, version_tuple
 from src.updater.result import ReleaseInfo, UpdateStatus
-
-
-def _make_release_payload(**overrides) -> dict:
-    """Payload mínimo válido de uma release do GitHub."""
-    base = {
-        "tag_name": "v2.0.0",
-        "name": "Codis 2.0.0",
-        "body": "Notas da release",
-        "html_url": "https://github.com/KillovSky/Codis/releases/tag/v2.0.0",
-        "published_at": "2026-01-01T00:00:00Z",
-        "assets": [],
-        "zipball_url": "https://api.github.com/repos/KillovSky/Codis/zipball/v2.0.0",
-        "tarball_url": "https://api.github.com/repos/KillovSky/Codis/tarball/v2.0.0",
-    }
-    base.update(overrides)
-    return base
-
-
-def _make_release(**overrides) -> ReleaseInfo:
-    return ReleaseInfo.from_api(_make_release_payload(**overrides))
-
-
-def _make_zip_bytes(files: dict[str, str] | None = None) -> bytes:
-    """Cria um ZIP em memória com arquivos opcionais."""
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        zf.mkdir("repo-root/")
-        for name, content in (files or {"src/main.py": "# main"}).items():
-            zf.writestr(f"repo-root/{name}", content)
-    return buf.getvalue()
+from tests.updater_fakes import (
+    NEW_FILE,
+    FakeGitHub,
+)
+from tests.updater_fakes import (
+    make_release as _make_release,
+)
+from tests.updater_fakes import (
+    make_release_payload as _make_release_payload,
+)
+from tests.updater_fakes import (
+    make_zip_bytes as _make_zip_bytes,
+)
 
 
 @pytest.fixture()
@@ -62,14 +46,21 @@ def app_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture()
-def mock_channel() -> MagicMock:
-    """Canal mockado que retorna uma release por padrão."""
+def gh() -> FakeGitHub:
+    server = FakeGitHub()
+    server.add_asset("Codis-v2.0.0-source.zip", _make_zip_bytes())
+    return server
+
+
+@pytest.fixture()
+def mock_channel(gh: FakeGitHub) -> MagicMock:
+    """Canal mockado que serve a release de ``gh`` (com checksums)."""
     ch = MagicMock(spec=UpdateChannel)
-    ch.fetch_latest_release.return_value = _make_release()
-    ch.fetch_release_by_tag.return_value = _make_release()
+    ch.fetch_latest_release.side_effect = lambda: gh.release()
+    ch.fetch_release_by_tag.side_effect = lambda tag: gh.release(tag)
     ch.fetch_changed_files.return_value = []
-    ch.download_bytes.return_value = _make_zip_bytes()
-    ch.download_file.return_value = b"# arquivo novo\n"
+    ch.download_to_file.side_effect = gh.download_to_file
+    ch.download_file.side_effect = gh.download_file
     return ch
 
 
@@ -167,19 +158,13 @@ class TestVersionTuple:
 
     @staticmethod
     def _vt(v: str) -> tuple:
-        return UpdateManager._version_tuple(v)
+        return version_tuple(v)
 
     def test_simple_comparison(self):
         assert self._vt("2.0.0") > self._vt("1.9.9")
 
     def test_equal_versions(self):
         assert self._vt("1.0.0") == self._vt("1.0.0")
-
-    def test_minor_version_bump(self):
-        assert self._vt("1.1.0") > self._vt("1.0.9")
-
-    def test_patch_version_bump(self):
-        assert self._vt("1.0.1") > self._vt("1.0.0")
 
     def test_strips_v_prefix(self):
         assert self._vt("v1.2.3") == self._vt("1.2.3")
@@ -191,23 +176,21 @@ class TestVersionTuple:
     def test_major_wins(self):
         assert self._vt("2.0.0") > self._vt("1.99.99")
 
-
-class TestFmtBytes:
-    @staticmethod
-    def _f(n: int) -> str:
-        return UpdateManager._fmt_bytes(n)
-
-    def test_bytes_range(self):
-        assert "B" in self._f(500)
-
-    def test_kilobytes_range(self):
-        assert "KB" in self._f(2048)
-
-    def test_megabytes_range(self):
-        assert "MB" in self._f(2 * 1024 * 1024)
-
-    def test_gigabytes_range(self):
-        assert "GB" in self._f(2 * 1024**3)
+    @pytest.mark.parametrize(
+        ("candidate", "installed", "expected"),
+        [
+            ("1.0.2", "1.0.1", True),
+            ("1.0.1", "1.0.1", False),
+            ("1.0.0", "1.0.1", False),
+            ("1.0", "1.0.0", False),
+            ("1.0.0", "1.0", False),
+            ("1.0.1", "1.0", True),
+            ("v2.0.0", "1.9.9", True),
+            ("1.10.0", "1.9.0", True),
+        ],
+    )
+    def test_is_newer_aligns_components(self, candidate, installed, expected):
+        assert is_newer(candidate, installed) is expected
 
 
 class TestIsProtected:
@@ -239,6 +222,7 @@ class TestCheck:
         assert result.current_version == "1.0.0"
 
     def test_returns_up_to_date_when_same(self, app_dir, mock_channel):
+        mock_channel.fetch_latest_release.side_effect = None
         mock_channel.fetch_latest_release.return_value = _make_release(
             tag_name="v1.0.0"
         )
@@ -247,6 +231,7 @@ class TestCheck:
         assert result.status == UpdateStatus.UP_TO_DATE
 
     def test_returns_up_to_date_when_older_release(self, app_dir, mock_channel):
+        mock_channel.fetch_latest_release.side_effect = None
         mock_channel.fetch_latest_release.return_value = _make_release(
             tag_name="v0.9.0"
         )
@@ -293,9 +278,7 @@ class TestUpdateSmart:
                 "filename": "src/new_module.py",
                 "status": "added",
                 "raw_url": "https://raw.github.com/x",
-                "sha": "abc",
-                "additions": 5,
-                "deletions": 0,
+                "sha": git_blob_sha1(NEW_FILE),
             }
         ]
         result = manager.update(UpdateMode.SMART, dry_run=True)
@@ -308,9 +291,7 @@ class TestUpdateSmart:
                 "filename": "src/foo.py",
                 "status": "modified",
                 "raw_url": "https://raw.github.com/x",
-                "sha": "abc",
-                "additions": 1,
-                "deletions": 0,
+                "sha": git_blob_sha1(NEW_FILE),
             }
         ]
         result = manager.update(UpdateMode.SMART, dry_run=True)
@@ -321,9 +302,9 @@ class TestUpdateSmart:
         manager._channel.fetch_changed_files.side_effect = RuntimeError(
             "compare failed"
         )
-        manager._channel.download_bytes.return_value = _make_zip_bytes()
         result = manager.update(UpdateMode.SMART)
         assert result.ok
+        assert result.mode == UpdateMode.ZIP
 
     def test_smart_skips_protected_files(self, manager, app_dir):
         manager._channel.fetch_changed_files.return_value = [
@@ -331,9 +312,7 @@ class TestUpdateSmart:
                 "filename": "config.json",
                 "status": "modified",
                 "raw_url": "https://raw.github.com/config",
-                "sha": "abc",
-                "additions": 1,
-                "deletions": 0,
+                "sha": git_blob_sha1(NEW_FILE),
             }
         ]
         result = manager.update(UpdateMode.SMART)
@@ -352,9 +331,7 @@ class TestUpdateSmart:
                 "filename": "src/big_file.py",
                 "status": "modified",
                 "raw_url": "https://raw.github.com/x",
-                "sha": "abc",
-                "additions": 10,
-                "deletions": 0,
+                "sha": git_blob_sha1(NEW_FILE),
             }
         ]
 
@@ -380,40 +357,42 @@ class TestUpdateZip:
         assert "[dry-run]" in result.message
 
     def test_zip_error_when_no_zip_url(self, manager):
+        manager._channel.fetch_latest_release.side_effect = None
         manager._channel.fetch_latest_release.return_value = ReleaseInfo.from_api(
             _make_release_payload(zipball_url="", assets=[])
         )
         result = manager.update(UpdateMode.ZIP)
         assert result.status == UpdateStatus.ERROR
 
-    def test_zip_respects_protected_files(self, manager, app_dir):
+    def test_zip_respects_protected_files(self, manager, app_dir, gh):
         """config.json existente não deve ser sobrescrito pelo ZIP."""
         (app_dir /
          "config.json").write_text('{"key": "original"}', encoding="utf-8")
-        manager._channel.download_bytes.return_value = _make_zip_bytes(
-            {"config.json": '{"key": "overwritten"}'}
+        gh.add_asset(
+            "Codis-v2.0.0-source.zip",
+            _make_zip_bytes({"config.json": '{"key": "overwritten"}'}),
         )
         manager.update(UpdateMode.ZIP)
         content = (app_dir / "config.json").read_text(encoding="utf-8")
         assert "original" in content
 
-    def test_zip_files_updated_not_empty_on_success(self, manager):
-        manager._channel.download_bytes.return_value = _make_zip_bytes(
-            {"src/module.py": "# module"}
-        )
+    def test_zip_files_updated_not_empty_on_success(self, manager, gh):
+        gh.add_asset("Codis-v2.0.0-source.zip", _make_zip_bytes({"src/module.py": "# module"}))
         result = manager.update(UpdateMode.ZIP)
         assert result.ok
         assert len(result.files_updated) > 0
 
     def test_zip_up_to_date_returns_early(self, app_dir, mock_channel):
         """Se já está na versão mais recente, ZIP não deve rodar."""
+        mock_channel.fetch_latest_release.side_effect = None
         mock_channel.fetch_latest_release.return_value = _make_release(
             tag_name="v1.0.0"
         )
+        mock_channel.fetch_latest_release.side_effect = None
         mgr = UpdateManager("1.0.0", app_dir=app_dir, channel=mock_channel)
         result = mgr.update(UpdateMode.ZIP)
         assert result.status == UpdateStatus.UP_TO_DATE
-        mock_channel.download_bytes.assert_not_called()
+        mock_channel.download_to_file.assert_not_called()
 
 
 class TestUpdateReinstall:
@@ -439,15 +418,17 @@ class TestUpdateReinstall:
 
 
 class TestUpdateForce:
-    def test_force_runs_even_when_up_to_date(self, app_dir, mock_channel):
+    def test_force_runs_even_when_up_to_date(self, app_dir, mock_channel, gh):
         """FORCE deve ignorar a checagem de versão."""
+        mock_channel.fetch_latest_release.side_effect = None
         mock_channel.fetch_latest_release.return_value = _make_release(
             tag_name="v1.0.0"
         )
+        mock_channel.fetch_latest_release.side_effect = lambda: gh.release("v1.0.0")
         mgr = UpdateManager("1.0.0", app_dir=app_dir, channel=mock_channel)
         result = mgr.update(UpdateMode.FORCE)
         assert result.ok
-        mock_channel.download_bytes.assert_called()
+        mock_channel.download_to_file.assert_called()
 
     def test_force_dry_run(self, manager):
         result = manager.update(UpdateMode.FORCE, dry_run=True)
@@ -456,8 +437,6 @@ class TestUpdateForce:
 
 class TestTargetTag:
     def test_target_tag_fetches_specific_release(self, manager, mock_channel):
-        specific = _make_release(tag_name="v1.5.0")
-        mock_channel.fetch_release_by_tag.return_value = specific
         result = manager.update(UpdateMode.ZIP, target_tag="v1.5.0")
         mock_channel.fetch_release_by_tag.assert_called_once_with("v1.5.0")
         assert result.ok
@@ -670,31 +649,62 @@ class TestUpdateChannelHeaders:
         assert len(files) == 1
         assert files[0]["filename"] == "src/foo.py"
 
-    def test_download_bytes_returns_content(self):
-        ch = self._channel()
-        fake_resp = MagicMock()
-        fake_resp.__enter__ = lambda s: s
-        fake_resp.__exit__ = MagicMock(return_value=False)
-        fake_resp.headers.get.return_value = "5"
-        fake_resp.read.side_effect = [b"hello", b""]
-        with patch("urllib.request.urlopen", return_value=fake_resp):
-            data = ch.download_bytes("https://example.com/file.zip")
-        assert data == b"hello"
+    @staticmethod
+    def _response(chunks: list[bytes], length: int | None) -> MagicMock:
+        resp = MagicMock()
+        resp.__enter__ = lambda s: s
+        resp.__exit__ = MagicMock(return_value=False)
+        resp.headers.get.return_value = str(length) if length is not None else "0"
+        resp.read.side_effect = [*chunks, b""]
+        return resp
 
-    def test_download_bytes_calls_progress(self):
+    def test_download_to_file_streams_and_hashes(self, tmp_path):
         ch = self._channel()
         calls: list = []
-        fake_resp = MagicMock()
-        fake_resp.__enter__ = lambda s: s
-        fake_resp.__exit__ = MagicMock(return_value=False)
-        fake_resp.headers.get.return_value = "5"
-        fake_resp.read.side_effect = [b"hello", b""]
-        with patch("urllib.request.urlopen", return_value=fake_resp):
-            ch.download_bytes(
-                "https://example.com/file.zip",
-                progress_cb=lambda done, total: calls.append((done, total)),
+        dest = tmp_path / "f.bin"
+        resp = self._response([b"hel", b"lo"], 5)
+        with patch("urllib.request.urlopen", return_value=resp):
+            digest = ch.download_to_file(
+                "https://example.com/f.bin", dest, lambda d, t: calls.append((d, t))
             )
-        assert len(calls) > 0
+        assert dest.read_bytes() == b"hello"
+        assert digest == hashlib.sha256(b"hello").hexdigest()
+        assert calls == [(3, 5), (5, 5)]
+
+    def test_download_to_file_rejects_incomplete_body(self, tmp_path):
+        ch = self._channel()
+        resp = self._response([b"hel"], 5)
+        with patch("urllib.request.urlopen", return_value=resp), pytest.raises(
+            RuntimeError, match="incompleto"
+        ):
+            ch.download_to_file("https://example.com/f.bin", tmp_path / "f.bin")
+
+    def test_download_enforces_size_limit(self, tmp_path):
+        ch = self._channel()
+        resp = self._response([b"x" * 10], 10)
+        with patch("urllib.request.urlopen", return_value=resp), pytest.raises(
+            RuntimeError, match="tamanho máximo"
+        ):
+            ch.download_to_file("https://example.com/f", tmp_path / "f", max_bytes=5)
+
+    def test_download_refuses_non_https(self, tmp_path):
+        with pytest.raises(ValueError):
+            self._channel().download_to_file("http://example.com/f", tmp_path / "f")
+
+    def test_download_file_returns_bytes(self):
+        ch = self._channel()
+        with patch("urllib.request.urlopen", return_value=self._response([b"abc"], 3)):
+            assert ch.download_file("https://example.com/SHA256SUMS.txt") == b"abc"
+
+    def test_from_slug(self):
+        ch = UpdateChannel.from_slug("dono/repo", token="t")
+        assert (ch._owner, ch._repo, ch._token) == ("dono", "repo", "t")
+        assert UpdateChannel.from_slug("")._repo == "Codis"
+        assert UpdateChannel.from_slug("../x/y")._repo == "Codis"
+
+    def test_rejects_unsafe_repository_names(self):
+        with pytest.raises(ValueError):
+            UpdateChannel(owner="a/b", repo="c")
 
 
 class TestOverwriteFromDir:

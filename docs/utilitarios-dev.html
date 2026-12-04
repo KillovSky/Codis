@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-formatador-variáveis-de-ambiente-e-grafo-de-dependências">🛠️ Formatador, Variáveis de Ambiente e Grafo de Dependências<a class="anchor" href="#-formatador-variáveis-de-ambiente-e-grafo-de-dependências" aria-label="Link para esta seção">#</a></h1>
+<h1 id="formatador-variáveis-de-ambiente-e-grafo-de-dependências">Formatador, Variáveis de Ambiente e Grafo de Dependências<a class="anchor" href="#formatador-variáveis-de-ambiente-e-grafo-de-dependências" aria-label="Link para esta seção">#</a></h1>
 <p>Esta página cobre três utilitários de desenvolvimento que ficam na categoria <strong>Ferramentas → Utilitários de Desenvolvimento</strong>: o Formatador/Validador de dados estruturados, o Gerenciador de Variáveis de Ambiente e o Visualizador de Grafo de Dependências.</p>
 <blockquote>
 <p>Os demais utilitários dessa mesma categoria - Color Picker, Regex Playground, SQL Studio, REST Client, Diff Viewer, Code Stats e Flowchart - já estão documentados em <a href="recursos-avancados.html">Recursos Avançados</a>.</p>
@@ -135,7 +137,7 @@
 </tr>
 <tr>
 <td><strong>Converter</strong></td>
-<td>Converte entre formatos: JSON ↔ YAML ↔ TOML</td>
+<td>Converte entre formatos: JSON YAML TOML</td>
 </tr>
 <tr>
 <td><strong>Comparar</strong></td>
@@ -153,7 +155,7 @@
 </ol>
 <p>A árvore de estrutura (painel lateral) permite explorar o documento de forma hierárquica, útil para JSON/YAML profundamente aninhados.</p>
 <hr />
-<h2 id="-gerenciador-de-variáveis-de-ambiente-srcuienv_managerpy">⚙ Gerenciador de Variáveis de Ambiente (<code>src/ui/env_manager.py</code>)<a class="anchor" href="#-gerenciador-de-variáveis-de-ambiente-srcuienv_managerpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="gerenciador-de-variáveis-de-ambiente-srcuienv_managerpy">Gerenciador de Variáveis de Ambiente (<code>src/ui/env_manager.py</code>)<a class="anchor" href="#gerenciador-de-variáveis-de-ambiente-srcuienv_managerpy" aria-label="Link para esta seção">#</a></h2>
 <p>Atalho: <strong>Ferramentas → Utilitários de Desenvolvimento → Variáveis de Env</strong>.</p>
 <p>A janela tem três abas:</p>
 <div class="table-wrap"><table>
@@ -182,7 +184,7 @@
 <ul>
 <li>Visualizar todas as variáveis do processo atual (<code>os.environ</code>)</li>
 <li>Adicionar, editar ou remover variáveis para a sessão corrente (afeta apenas o processo do Codis, não o sistema)</li>
-<li><strong>Perfis <code>.env</code></strong>: criar, importar e exportar arquivos <code>.env</code> completos, e aplicá-los à sessão atual</li>
+<li><strong>Perfis <code>.env</code></strong>: criar, importar e exportar arquivos <code>.env</code> completos, e aplicá-los à sessão atual. O nome do perfil não pode conter <code>/</code> nem <code>\</code>, um perfil que já existe não é substituído sem confirmação (a resposta padrão é &quot;Não&quot;) e os perfis são criados com permissão restrita ao seu usuário (<code>0600</code> no Linux e no macOS), já que costumam guardar segredos</li>
 <li>Pesquisa e filtro por nome de variável</li>
 <li><strong>Geração de snippets</strong> prontos em <code>export VAR=valor</code> (bash), <code>setx VAR valor</code> (cmd) e <code>$env:VAR = &quot;valor&quot;</code> (PowerShell)</li>
 <li><strong>Diff entre o env atual e um perfil salvo</strong> - útil para descobrir rapidamente o que mudou entre ambientes (ex.: comparar <code>.env.production</code> com o ambiente local)</li>
@@ -190,7 +192,7 @@
 <h3 id="parsing-de-env">Parsing de <code>.env</code><a class="anchor" href="#parsing-de-env" aria-label="Link para esta seção">#</a></h3>
 <p>O parser interno (<code>_parse_env_file</code>) lê o formato <code>.env</code> simples (<code>CHAVE=valor</code> por linha, com suporte a comentários <code>#</code> e linhas vazias ignoradas).</p>
 <hr />
-<h2 id="-dependency-graph-srcuidependency_graphpy">🔗 Dependency Graph (<code>src/ui/dependency_graph.py</code>)<a class="anchor" href="#-dependency-graph-srcuidependency_graphpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="dependency-graph-srcuidependency_graphpy">Dependency Graph (<code>src/ui/dependency_graph.py</code>)<a class="anchor" href="#dependency-graph-srcuidependency_graphpy" aria-label="Link para esta seção">#</a></h2>
 <p>Atalho: <strong>Ferramentas → Utilitários de Desenvolvimento → Grafo de Deps</strong>.</p>
 <p>Analisa os imports de arquivos Python no workspace e renderiza um grafo interativo de dependências, desenhado inteiramente em <code>Canvas</code> Tkinter - sem nenhuma biblioteca de grafos externa.</p>
 <h3 id="como-funciona">Como funciona<a class="anchor" href="#como-funciona" aria-label="Link para esta seção">#</a></h3>
@@ -248,10 +250,10 @@
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#--formatador-de-dados-srcuiformatter_panelpy">{ } Formatador de Dados (src/ui/formatter_panel.py)</a></li><li class="l3"><a href="#formatos-suportados">Formatos suportados</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l3"><a href="#fluxo-típico">Fluxo típico</a></li><li class="l2"><a href="#-gerenciador-de-variáveis-de-ambiente-srcuienv_managerpy">Gerenciador de Variáveis de Ambiente (src/ui/env_manager.py)</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l3"><a href="#parsing-de-env">Parsing de .env</a></li><li class="l2"><a href="#-dependency-graph-srcuidependency_graphpy">Dependency Graph (src/ui/dependency_graph.py)</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l3"><a href="#funcionalidades-adicionais">Funcionalidades adicionais</a></li></ul>
+    <ul><li class="l2"><a href="#--formatador-de-dados-srcuiformatter_panelpy">{ } Formatador de Dados (src/ui/formatter_panel.py)</a></li><li class="l3"><a href="#formatos-suportados">Formatos suportados</a></li><li class="l3"><a href="#funcionalidades">Funcionalidades</a></li><li class="l3"><a href="#fluxo-típico">Fluxo típico</a></li><li class="l2"><a href="#gerenciador-de-variáveis-de-ambiente-srcuienv_managerpy">Gerenciador de Variáveis de Ambiente (src/ui/env_manager.py)</a></li><li class="l3"><a href="#funcionalidades-1">Funcionalidades</a></li><li class="l3"><a href="#parsing-de-env">Parsing de .env</a></li><li class="l2"><a href="#dependency-graph-srcuidependency_graphpy">Dependency Graph (src/ui/dependency_graph.py)</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l3"><a href="#funcionalidades-adicionais">Funcionalidades adicionais</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-**[📖 Início](Home)**
+**[Início](Home)**
 
 
 **Começando**
@@ -48,6 +48,7 @@
 **Para quem desenvolve**
 
 - [Plugins](plugins)
+- [Script de Inicialização](script-de-inicializacao)
 - [Arquitetura](arquitetura)
 - [Builds & CI/CD](builds)
 - [Atualizador](updater)

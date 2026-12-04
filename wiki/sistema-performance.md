@@ -1,12 +1,12 @@
-# ⚙️ Sistema, Performance & Pacotes
+# Sistema, Performance & Pacotes
 
 Esta página cobre as ferramentas de **Ferramentas → Sistema & Processos**: Gerenciador de Pacotes Pip, Gerenciador de Processos e Modo Performance - além do Cursor Customizável e do Explorador de Arquivos Remotos, que vivem em outras partes do menu mas são, na essência, ferramentas de sistema. Também inclui uma seção técnica sobre a arquitetura de performance do editor, metas, benchmarks e como diagnosticar lentidão.
 
 ---
 
-## 📦 Gerenciador de Pacotes Pip (`src/ui/pip_manager.py`)
+## Gerenciador de Pacotes Pip (`src/ui/pip_manager.py`)
 
-Atalho: **Ferramentas → Sistema & Processos → 📦 Gerenciador Pip**.
+Atalho: **Ferramentas → Sistema & Processos → Gerenciador Pip**.
 
 Interface gráfica completa para `pip`, organizada em quatro abas:
 
@@ -14,7 +14,7 @@ Interface gráfica completa para `pip`, organizada em quatro abas:
 |---|---|
 | **Instalados** | Cards visuais por pacote: versão, licença, links do projeto, badge de status |
 | **PyPI** | Busca de pacotes no PyPI com cards ricos (descrição, autor, contagem de downloads, botão de instalar direto) |
-| **Ambientes** | Lista, cria e ativa ambientes virtuais (`venv`) |
+| **Ambientes** | Lista, cria e ativa ambientes virtuais (`venv`); o ativo passa a ser o ambiente em que o próprio Codis roda |
 | **Outdated** | Lista pacotes com atualização disponível, com opção de atualização em massa |
 
 ### Funcionalidades
@@ -23,12 +23,13 @@ Interface gráfica completa para `pip`, organizada em quatro abas:
 - Instalar, atualizar e desinstalar pacotes com barra de progresso
 - Exportar e importar `requirements.txt` diretamente da interface
 - Criação de novo ambiente virtual sem sair do Codis
+- **O venv ativo é o ambiente do Codis:** ao criar um venv o Codis pergunta se deve usá-lo; **▶ Usar** e o seletor *Ambiente* também o adotam. Pip, LSP, code runner e terminal passam a usar o Python dele na hora, e os módulos do Codis (inclusive no executável compilado) vêm do venv depois de reiniciar - uma faixa com o botão **Reiniciar agora** avisa quando é preciso. Detalhes em *Troubleshooting → Codis compilado*.
 
 ---
 
-## 🖥️ Gerenciador de Processos (`src/ui/process_manager.py`)
+## Gerenciador de Processos (`src/ui/process_manager.py`)
 
-Atalho: `Ctrl+Alt+M` ou **Ferramentas → Sistema & Processos → Gerenciador de Processos**.
+Atalho: `Ctrl+Alt+X` ou **Ferramentas → Sistema & Processos → Gerenciador de Processos**.
 
 Duas abas:
 
@@ -50,7 +51,7 @@ Duas abas:
 
 ---
 
-## 🚀 Modo Performance (`src/ui/performance_panel.py`)
+## Modo Performance (`src/ui/performance_panel.py`)
 
 Atalho: **Ferramentas → Sistema & Processos → Modo Performance**.
 
@@ -75,7 +76,7 @@ O botão **Aplicar Agora** permite acionar manualmente o modo performance mesmo 
 
 ---
 
-## 📊 Performance Técnica, Benchmarks e Diagnóstico
+## Performance Técnica, Benchmarks e Diagnóstico
 
 Seção voltada a quem quer entender *como* o Codis atinge sua performance e como diagnosticar lentidão - não é sobre um painel específico, mas sobre a arquitetura de performance do editor como um todo.
 
@@ -85,7 +86,7 @@ Seção voltada a quem quer entender *como* o Codis atinge sua performance e com
 |---|---|---|
 | Tempo de inicialização (cold start) | < 1.5s | Da execução de `python run.py` até a janela visível |
 | Abertura de arquivo (< 1 MB) | < 100ms | Do clique até o texto renderizado |
-| Abertura de arquivo grande (1–10 MB) | < 500ms | Com modo de arquivo grande ativado |
+| Abertura de arquivo grande (3–50 MB) | < 1s | Sem pausa do laço de eventos acima de 100 ms |
 | Syntax highlight (< 500 linhas) | < 16ms | Por frame (60fps) |
 | Autocomplete (primeira sugestão) | < 200ms | Com LSP ativo |
 | Busca global (projeto 10k arquivos) | < 2s | Com indexação em cache |
@@ -118,15 +119,36 @@ Resultados das threads são agendados de volta na thread principal via `root.aft
 | File tree refresh | Debounce | 200ms |
 | Busca incremental | Debounce | 150ms |
 
-### Modo Arquivo Grande
+### Arquivos grandes e gigantes
 
-Arquivos com mais de **500 KB** ou **10.000 linhas** ativam automaticamente o modo de arquivo grande (`src/editor/large_file.py`):
+O editor escolhe a estratégia pelo tamanho do arquivo (`src/editor/_pane_lsp.py`, `src/editor/large_file.py`):
 
-- Syntax highlighting **desativado** (o Tkinter Tag system não escala para centenas de milhares de tags).
-- Minimap em modo **low-res** (1 pixel por linha em vez de renderização completa).
-- Code folding, Inline blame e Inlay hints **desativados**.
+| Tamanho | Estratégia |
+|---|---|
+| até 3 MB | Carga normal, com todos os recursos |
+| 3 MB a 50 MB | **Modo arquivo grande**: o texto vai inteiro para o `tk.Text`, inserido em fatias de ~12 ms para a interface não travar |
+| 50 MB ou mais | **Modo arquivo gigante**: o arquivo fica mapeado em memória (`mmap`) e o widget recebe só uma janela de 2.000 linhas |
 
-O arquivo ainda é completamente editável - apenas as features visuais pesadas são suspensas.
+No modo grande ficam **desligados** o realce de sintaxe (o sistema de tags do Tk não escala para centenas de milhares de tags), o folding, o sticky scroll, o complexity lens, o inline blame, os inlay hints e o color preview, e o minimapa usa baixa resolução. O autocompletar indexa só o trecho em volta do cursor e as dicas inteligentes rodam só a de tamanho. O arquivo continua totalmente editável.
+
+No modo gigante:
+
+- O índice guarda o deslocamento de **uma linha a cada 64** (8 bytes por 64 linhas). Um arquivo com 3,4 milhões de linhas ocupa cerca de 0,4 MB de índice, contra mais de 250 MB com um deslocamento por linha. Com o NumPy instalado a varredura é vetorizada (cerca de 1 GB/s); sem ele cai em `bytes.find`.
+- A barra de rolagem, o **Ir para linha** e a numeração do gutter valem para o arquivo inteiro; só a janela exibida fica no widget.
+- O texto é uma lista de pedaços (linhas do arquivo original ou linhas novas), então inserir e apagar linhas desloca as seguintes sem copiar o arquivo. Uma linha que só aparece truncada ou sem caracteres invisíveis na tela (a sanitização de exibição) não conta como editada e é gravada como estava.
+- Salvar copia do mmap, em blocos, tudo o que não mudou, sem decodificar, quando o arquivo inteiro já usa a quebra de linha escolhida e a codificação não muda. Só as linhas novas passam pelo Python. A quebra de linha é detectada no arquivo todo, e não nos primeiros bytes.
+- Depois de salvar o mmap é solto (o Windows não substitui um arquivo mapeado) e o resultado é reindexado.
+
+Medições com um arquivo de código de linhas curtas, em uma máquina de 1 núcleo (maior pausa do laço de eventos durante a abertura):
+
+| Arquivo | Abertura | Maior pausa | Salvar |
+|---|---|---|---|
+| 21 MB | 3,2 s, pausa de 3,1 s | 0,12 s, pausa de 44 ms | 0,10 s |
+| 47 MB | 0,85 s, pausa de 584 ms | 0,27 s, pausa de 97 ms | 0,28 s |
+| 125 MB (gigante) | - | 0,15 s, pausa de 15 ms | 0,41 s |
+| 268 MB (gigante) | - | 0,18 s, pausa de 14 ms | 0,85 s |
+
+Digitar, rolar e apertar Enter em um arquivo de 45 MB não passam de 30 ms. Os principais ganhos vieram de três pontos que varriam o documento inteiro: o gutter consultava o Tk linha por linha até o fim do arquivo a cada redesenho, o folding relia o texto todo a cada pausa na digitação e o complexity lens analisava o arquivo inteiro com `ast`.
 
 ### Cache de Syntax Highlighting
 
@@ -200,7 +222,7 @@ Em **Configurações → Performance**, o usuário pode ajustar:
 
 ---
 
-## 🖱️ Cursor Customizável (`src/ui/cursor_manager.py`)
+## Cursor Customizável (`src/ui/cursor_manager.py`)
 
 Acesso: integrado ao seletor de tema/aparência (categoria **Cursor** dentro de [Configurações](configuracoes.md)).
 
@@ -221,7 +243,7 @@ Substitui o ponteiro do mouse do sistema por um cursor de software: emoji, texto
 
 ---
 
-## 🌐 Explorador de Arquivos Remotos (`src/ui/remote_browser.py`)
+## Explorador de Arquivos Remotos (`src/ui/remote_browser.py`)
 
 Suporta múltiplos protocolos de acesso remoto a arquivos em uma única interface unificada:
 

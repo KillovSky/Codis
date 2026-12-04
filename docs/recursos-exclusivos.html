@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-recursos-exclusivos">🌟 Recursos Exclusivos<a class="anchor" href="#-recursos-exclusivos" aria-label="Link para esta seção">#</a></h1>
+<h1 id="recursos-exclusivos">Recursos Exclusivos<a class="anchor" href="#recursos-exclusivos" aria-label="Link para esta seção">#</a></h1>
 <p>Esta página documenta os recursos únicos do Codis que o diferenciam de outros editores.</p>
 <hr />
 <h2 id="vim-mode">Vim Mode<a class="anchor" href="#vim-mode" aria-label="Link para esta seção">#</a></h2>
@@ -274,8 +276,8 @@
 <p>O Zen Mode remove todas as distrações para foco total no código.</p>
 <h3 id="ativando">Ativando<a class="anchor" href="#ativando" aria-label="Link para esta seção">#</a></h3>
 <ul>
-<li><code>Ctrl+K Z</code></li>
-<li>Menu <strong>Ferramentas → 🌌 Zen Mode</strong></li>
+<li><code>Ctrl+Alt+Z</code></li>
+<li>Menu <strong>Ferramentas → Zen Mode</strong></li>
 </ul>
 <h3 id="o-que-o-zen-mode-faz">O Que o Zen Mode Faz<a class="anchor" href="#o-que-o-zen-mode-faz" aria-label="Link para esta seção">#</a></h3>
 <ul>
@@ -285,12 +287,12 @@
 <li>Inicia o <strong>Zen Media Player</strong> automaticamente (se playlist configurada e <code>zen_media_autoplay: true</code>)</li>
 </ul>
 <h3 id="saindo-do-zen-mode">Saindo do Zen Mode<a class="anchor" href="#saindo-do-zen-mode" aria-label="Link para esta seção">#</a></h3>
-<p>Pressione <code>Esc</code> ou use <code>Ctrl+K Z</code> novamente.</p>
+<p>Pressione <code>Esc</code> ou use <code>Ctrl+Alt+Z</code> novamente.</p>
 <hr />
 <h2 id="zen-media-player">Zen Media Player<a class="anchor" href="#zen-media-player" aria-label="Link para esta seção">#</a></h2>
 <p>O <strong>Zen Media</strong> é um player de midia integrado, projetado para criar uma atmosfera imersiva durante sessões de código.</p>
 <h3 id="configurando">Configurando<a class="anchor" href="#configurando" aria-label="Link para esta seção">#</a></h3>
-<p><strong>Ferramentas → 🎵 Zen Media Config...</strong> (ou via Spotlight no K-UI).</p>
+<p><strong>Ferramentas → Zen Media Config...</strong> (ou via Spotlight no K-UI).</p>
 <p>No diálogo de configuração:</p>
 <ul>
 <li>Adicione arquivos de midia à playlist</li>
@@ -298,7 +300,7 @@
 <li>Ajuste volume e modo de repetição</li>
 </ul>
 <h3 id="zen-player-interface">Zen Player (interface)<a class="anchor" href="#zen-player-interface" aria-label="Link para esta seção">#</a></h3>
-<p>Abra com <strong>Workspace → Zen Player</strong> ou <code>Ctrl+Alt+P</code>. Funciona dentro e fora do Zen Mode.</p>
+<p>Abra com <strong>Ferramentas → Workspace &amp; Editor → Zen Player</strong>. Funciona dentro e fora do Zen Mode.</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -433,8 +435,50 @@ Os easter eggs são gerenciados pela classe `EasterEggManager` (`src/ui/easter_e
 <h2 id="novas-janelas">Novas Janelas<a class="anchor" href="#novas-janelas" aria-label="Link para esta seção">#</a></h2>
 <p><strong>Arquivo → Nova Janela</strong> lança uma nova instância independente do Codis no mesmo processo Python (<code>python -m src</code>). Múltiplas instâncias são totalmente independentes e compartilham apenas as configurações em <code>config.json</code>.</p>
 <hr />
+<h2 id="tela-inicial-launcher">Tela Inicial (Launcher)<a class="anchor" href="#tela-inicial-launcher" aria-label="Link para esta seção">#</a></h2>
+<p>Uma área de trabalho para abrir o editor e todas as ferramentas com um clique:</p>
+<pre><code class="language-bash">python run.py home            # ou --home
+</code></pre>
+<ul>
+<li><strong>Recentes:</strong> as últimas pastas e arquivos abertos no editor aparecem no topo, e um clique os abre. O botão direito mostra o item no gerenciador de arquivos ou o remove da lista.</li>
+<li><strong>Atalhos:</strong> abrir pasta ou arquivo no editor, <strong>clonar um repositório</strong> (o clone roda em segundo plano e oferece abrir o projeto ao terminar), seu <code>startup.py</code>, as pastas de plugins e de configuração e a documentação.</li>
+<li><strong>Ferramentas por categoria</strong> (Desenvolvimento, Mídia e arte, Utilitários, Produtividade, Sistema), com ícones desenhados no próprio Codis, então aparecem iguais em qualquer sistema.</li>
+<li><strong>Barra de tarefas</strong> com o botão do editor, os atalhos fixados, a descrição do atalho sob o mouse e o relógio. Clique com o botão direito numa ferramenta para <strong>fixar ou remover</strong> da barra (até 8); a escolha fica em <code>launcher_dock</code>.</li>
+<li><strong>Teclado:</strong> as setas movem a seleção entre os atalhos e <code>Enter</code> abre o selecionado. Digite em qualquer lugar (ou <code>Ctrl+F</code>) para filtrar por nome, descrição ou comando, sem diferenciar acentos; <code>Enter</code> abre o primeiro resultado e <code>Esc</code> limpa.</li>
+<li><strong>Botão direito</strong> numa ferramenta oferece abrir com uma pasta ou arquivo (Git, Terminal, Busca, Dependências, Servidor local, Lixeira, Editor de imagens, Preview, Fluxograma, Visualizador hex, ZIP, Diff e o próprio editor).</li>
+<li>Cada ferramenta abre em <strong>outro processo</strong>, então a tela inicial continua aberta enquanto você as usa. O editor abre com <code>--editor</code>, que ignora a preferência abaixo; <code>--editor arquivo:linha</code> abre o arquivo já na linha indicada.</li>
+<li>Para começar sempre por ela, use <code>startup_screen = launcher</code> em <strong>Configurações → Interface &amp; Layout → Tela ao Iniciar</strong>. Arquivos passados na linha de comando continuam abrindo direto no editor, e <strong>Arquivo → Abrir Tela Inicial</strong> abre a tela a qualquer momento.</li>
+</ul>
+<h3 id="ferramentas-que-só-existem-fora-do-editor">Ferramentas que só existem fora do editor<a class="anchor" href="#ferramentas-que-só-existem-fora-do-editor" aria-label="Link para esta seção">#</a></h3>
+<p>Estes modos têm janela própria e não dependem do editor:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Ferramenta</th>
+<th>O que faz</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Codificadores</strong> (<code>encode</code>)</td>
+<td>Base64 (e URL-safe), URL, HTML, hexadecimal, hashes (MD5, SHA-1/256/512, SHA3, BLAKE2) e decodificação de JWT. A conversão acompanha a digitação; a assinatura do JWT <strong>não</strong> é verificada.</td>
+</tr>
+<tr>
+<td><strong>Geradores</strong> (<code>generate</code>)</td>
+<td>UUID v4 e v7, senhas (com <code>secrets</code>, escolha de grupos e estimativa de entropia), lorem ipsum e conversão de timestamps (segundos, milissegundos e datas ISO).</td>
+</tr>
+<tr>
+<td><strong>Visualizador hex</strong> (<code>hex</code>)</td>
+<td>Abre qualquer arquivo por páginas, com <em>ir para</em> (decimal ou <code>0x</code>) e busca por texto ou bytes, sem carregar o arquivo inteiro. Somente leitura.</td>
+</tr>
+<tr>
+<td><strong>Servidor local</strong> (<code>serve</code>)</td>
+<td>Serve uma pasta em <code>127.0.0.1</code> com recarga automática da página e renderiza Markdown. Lista as páginas da pasta e abre no navegador.</td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="modos-standalone">Modos Standalone<a class="anchor" href="#modos-standalone" aria-label="Link para esta seção">#</a></h2>
-<p>O Codis oferece <strong>29 modos standalone</strong> (mais 4 aliases) que permitem abrir qualquer painel isoladamente, sem carregar o editor completo. São úteis para scripts de automação, launchers de sistema e uso rápido de ferramentas específicas.</p>
+<p>O Codis oferece <strong>41 modos standalone</strong> (mais 4 aliases) que permitem abrir qualquer painel isoladamente, sem carregar o editor completo. São úteis para scripts de automação, launchers de sistema e uso rápido de ferramentas específicas.</p>
 <p>Cada modo standalone carrega apenas o subconjunto mínimo de dependências necessário: tema, i18n, configuração e o painel em questão. Fechar a janela encerra o processo.</p>
 <h3 id="como-usar">Como Usar<a class="anchor" href="#como-usar" aria-label="Link para esta seção">#</a></h3>
 <pre><code class="language-bash"># Subcomandos diretos (preferido - sem hífens)
@@ -634,6 +678,72 @@ python run.py --help
 <td>Visualizador de ZIP / RAR / 7z</td>
 <td><code>[file]</code></td>
 </tr>
+<tr>
+<td><code>--encode</code></td>
+<td>-</td>
+<td>Codificadores: Base64, URL, HTML, hex, hashes e JWT</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>--generate</code></td>
+<td>-</td>
+<td>Geradores: UUID, senhas, lorem ipsum e timestamps</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>--hex</code></td>
+<td>-</td>
+<td>Visualizador hexadecimal de arquivos</td>
+<td><code>[file]</code></td>
+</tr>
+<tr>
+<td><code>--serve</code></td>
+<td>-</td>
+<td>Servidor local com recarga automática</td>
+<td><code>[dir]</code></td>
+</tr>
+<tr>
+<td><code>--search</code></td>
+<td>-</td>
+<td>Busca de texto ou regex em todos os arquivos de uma pasta</td>
+<td><code>[dir]</code></td>
+</tr>
+<tr>
+<td><code>--deps</code></td>
+<td>-</td>
+<td>Grafo de dependências de um projeto Python</td>
+<td><code>[dir]</code></td>
+</tr>
+<tr>
+<td><code>--trash</code></td>
+<td>-</td>
+<td>Lixeira do Codis: recupera arquivos apagados</td>
+<td><code>[dir]</code></td>
+</tr>
+<tr>
+<td><code>--time</code></td>
+<td>-</td>
+<td>Tempo de código por dia e projeto</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>--performance</code></td>
+<td>-</td>
+<td>Configuração do modo desempenho</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>--settings</code></td>
+<td>-</td>
+<td>Janela de Configurações</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>--new-project</code></td>
+<td>-</td>
+<td>Novo projeto a partir de templates</td>
+<td>-</td>
+</tr>
 </tbody>
 </table></div>
 <h3 id="exemplos-práticos">Exemplos Práticos<a class="anchor" href="#exemplos-práticos" aria-label="Link para esta seção">#</a></h3>
@@ -672,10 +782,10 @@ python run.py stats src/
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#vim-mode">Vim Mode</a></li><li class="l3"><a href="#ativando-o-vim-mode">Ativando o Vim Mode</a></li><li class="l3"><a href="#o-que-acontece-ao-ativar">O Que Acontece ao Ativar</a></li><li class="l3"><a href="#modos-implementados">Modos Implementados</a></li><li class="l3"><a href="#comandos-normal">Comandos NORMAL</a></li><li class="l3"><a href="#comandos-command-">Comandos COMMAND (:)</a></li><li class="l3"><a href="#saindo-do-vim-mode">Saindo do Vim Mode</a></li><li class="l2"><a href="#zen-mode">Zen Mode</a></li><li class="l3"><a href="#ativando">Ativando</a></li><li class="l3"><a href="#o-que-o-zen-mode-faz">O Que o Zen Mode Faz</a></li><li class="l3"><a href="#saindo-do-zen-mode">Saindo do Zen Mode</a></li><li class="l2"><a href="#zen-media-player">Zen Media Player</a></li><li class="l3"><a href="#configurando">Configurando</a></li><li class="l3"><a href="#zen-player-interface">Zen Player (interface)</a></li><li class="l3"><a href="#componentes">Componentes</a></li><li class="l3"><a href="#fluxo">Fluxo</a></li><li class="l2"><a href="#focus-mode">Focus Mode</a></li><li class="l3"><a href="#ativando-1">Ativando</a></li><li class="l2"><a href="#easter-eggs">Easter Eggs</a></li><li class="l2"><a href="#modo-somente-leitura">Modo Somente Leitura</a></li><li class="l2"><a href="#modo-sobrescrita">Modo Sobrescrita</a></li><li class="l2"><a href="#propriedade-exclusiva-histórico-de-colagem-clipboard-ring">Propriedade Exclusiva: Histórico de Colagem (Clipboard Ring)</a></li><li class="l2"><a href="#barra-de-título-nativa-colorida-windows-11">Barra de Título Nativa Colorida (Windows 11)</a></li><li class="l2"><a href="#novas-janelas">Novas Janelas</a></li><li class="l2"><a href="#modos-standalone">Modos Standalone</a></li><li class="l3"><a href="#como-usar">Como Usar</a></li><li class="l3"><a href="#lista-completa-de-modos">Lista Completa de Modos</a></li><li class="l3"><a href="#exemplos-práticos">Exemplos Práticos</a></li><li class="l2"><a href="#reinício-do-processo">Reinício do Processo</a></li></ul>
+    <ul><li class="l2"><a href="#vim-mode">Vim Mode</a></li><li class="l3"><a href="#ativando-o-vim-mode">Ativando o Vim Mode</a></li><li class="l3"><a href="#o-que-acontece-ao-ativar">O Que Acontece ao Ativar</a></li><li class="l3"><a href="#modos-implementados">Modos Implementados</a></li><li class="l3"><a href="#comandos-normal">Comandos NORMAL</a></li><li class="l3"><a href="#comandos-command-">Comandos COMMAND (:)</a></li><li class="l3"><a href="#saindo-do-vim-mode">Saindo do Vim Mode</a></li><li class="l2"><a href="#zen-mode">Zen Mode</a></li><li class="l3"><a href="#ativando">Ativando</a></li><li class="l3"><a href="#o-que-o-zen-mode-faz">O Que o Zen Mode Faz</a></li><li class="l3"><a href="#saindo-do-zen-mode">Saindo do Zen Mode</a></li><li class="l2"><a href="#zen-media-player">Zen Media Player</a></li><li class="l3"><a href="#configurando">Configurando</a></li><li class="l3"><a href="#zen-player-interface">Zen Player (interface)</a></li><li class="l3"><a href="#componentes">Componentes</a></li><li class="l3"><a href="#fluxo">Fluxo</a></li><li class="l2"><a href="#focus-mode">Focus Mode</a></li><li class="l3"><a href="#ativando-1">Ativando</a></li><li class="l2"><a href="#easter-eggs">Easter Eggs</a></li><li class="l2"><a href="#modo-somente-leitura">Modo Somente Leitura</a></li><li class="l2"><a href="#modo-sobrescrita">Modo Sobrescrita</a></li><li class="l2"><a href="#propriedade-exclusiva-histórico-de-colagem-clipboard-ring">Propriedade Exclusiva: Histórico de Colagem (Clipboard Ring)</a></li><li class="l2"><a href="#barra-de-título-nativa-colorida-windows-11">Barra de Título Nativa Colorida (Windows 11)</a></li><li class="l2"><a href="#novas-janelas">Novas Janelas</a></li><li class="l2"><a href="#tela-inicial-launcher">Tela Inicial (Launcher)</a></li><li class="l3"><a href="#ferramentas-que-só-existem-fora-do-editor">Ferramentas que só existem fora do editor</a></li><li class="l2"><a href="#modos-standalone">Modos Standalone</a></li><li class="l3"><a href="#como-usar">Como Usar</a></li><li class="l3"><a href="#lista-completa-de-modos">Lista Completa de Modos</a></li><li class="l3"><a href="#exemplos-práticos">Exemplos Práticos</a></li><li class="l2"><a href="#reinício-do-processo">Reinício do Processo</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

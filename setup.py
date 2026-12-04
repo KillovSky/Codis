@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-import re
+import sys
 from pathlib import Path
 
 from setuptools import find_packages, setup
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "tools"))
+from appversion import app_version
 
 
 def _read(filename: str) -> str:
@@ -13,19 +16,7 @@ def _read(filename: str) -> str:
     return Path(filename).read_text(encoding="utf-8")
 
 
-def _find_version() -> str:
-    """Extrai a versão declarada em src/constants.py sem importar o pacote."""
-    match = re.search(
-        r'^APP_VERSION\s*=\s*["\']([^"\']+)["\']',
-        _read("src/constants.py"),
-        re.MULTILINE,
-    )
-    if match:
-        return match.group(1)
-    raise RuntimeError("APP_VERSION não encontrado em src/constants.py")
-
-
-VERSION = _find_version()
+VERSION = app_version()
 LONG_DESCRIPTION = _read("README.md")
 DESCRIPTION = (
     "Editor de código moderno, 100% Python + Tkinter - "
@@ -49,6 +40,7 @@ setup(
     },
     packages=find_packages(
         exclude=["tests*", "docs*", "wiki*", "build*", "dist*"]),
+    py_modules=["run"],
     include_package_data=True,
     python_requires=">=3.12",
     install_requires=[],
@@ -108,11 +100,5 @@ setup(
         "syntax-highlighting",
         "lsp",
     ],
-    package_data={
-        "": [
-            "src/locales/*.json",
-            "wiki/*.md",
-            "assets/*",
-        ],
-    },
+    package_data={"src": ["locales/*.json"]},
 )

@@ -23,19 +23,12 @@ from src.constants import (
     SNIPPETS_DIR,
     THEMES_DIR,
 )
+from src.dpi import apply_windows_dpi_fix
 from src.syntax.patterns import _compile_all_patterns
 from src.theme.base import _define_themes
 from src.theme.manager import ThemeManager, _patch_all_themes, _patch_theme
 from src.ui.thread_safe_tk import install as _install_thread_safe_tk
 from src.ui.wizard import FirstRunWizard
-
-if sys.platform == "win32":
-    try:
-        from ctypes import windll as _WINDLL
-    except ImportError:
-        _WINDLL = None
-else:
-    _WINDLL = None
 
 logger = logging.getLogger("Codis")
 
@@ -83,25 +76,18 @@ def _patch_combobox_dropdown() -> None:
     _ttk.Combobox.__init__ = _patched_init
 
 
-def _apply_windows_dpi_fix(root: tk.Tk) -> None:
-    """Ajusta DPI awareness e escala da UI no Windows.
+def split_path_line(arg: str) -> tuple[Path, int]:
+    """Separa ``arquivo:linha`` em ``(caminho, linha)``; sem linha, ``0``.
 
-    Sem efeito em outras plataformas. Usa ``SetProcessDpiAwareness`` via
-    ``ctypes`` (quando disponível) e ajusta ``tk scaling`` ao DPI real do monitor
-    (antes era fixo em 1.5, o que deixava a UI enorme em telas pequenas).
-    A escala escolhida pelo usuário é aplicada depois por ``UIScaler``.
-
-    Args:
-        root: Janela raiz Tkinter, usada para aplicar o ``tk scaling``.
+    Um caminho que existe como foi escrito vale por inteiro (``C:\\x`` e nomes com ``:`` no Linux).
     """
-    if sys.platform != "win32":
-        return
-    if _WINDLL is not None:
-        with contextlib.suppress(OSError, AttributeError):
-            _WINDLL.shcore.SetProcessDpiAwareness(1)
-    with contextlib.suppress(tk.TclError):
-        dpi = float(root.winfo_fpixels("1i"))
-        root.tk.call("tk", "scaling", max(1.0, min(4.0, dpi / 72.0)))
+    whole = Path(arg)
+    if whole.exists():
+        return whole, 0
+    head, sep, tail = arg.rpartition(":")
+    if sep and tail.isdigit() and head:
+        return Path(head), int(tail)
+    return whole, 0
 
 
 def _open_cli_args(app: CodisApp) -> None:
@@ -111,12 +97,14 @@ def _open_cli_args(app: CodisApp) -> None:
     Caminhos inexistentes são silenciosamente ignorados.
     """
     for arg in sys.argv[1:]:
-        path = Path(arg)
+        path, line = split_path_line(arg)
         if not path.exists():
             continue
         with contextlib.suppress(OSError, RuntimeError):
             if path.is_dir():
                 app.set_workspace(path)
+            elif line:
+                app._open_file_at_line(path, line)
             else:
                 app.open_file(path)
 
@@ -189,7 +177,7 @@ def main() -> None:
         )
         root.withdraw()
 
-    _apply_windows_dpi_fix(root)
+    apply_windows_dpi_fix(root)
 
     cfg = ConfigManager()
     tmgr = ThemeManager(cfg.get("theme", "fluent_dark"))

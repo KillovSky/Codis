@@ -17,9 +17,17 @@ Defesa em camadas
    profundidade de spawn.
 3. :func:`guard_startup`, chamado na entrada do app: ``freeze_support`` para
    ``multiprocessing``; recusa iniciar a interface quando a profundidade de
-   spawn estoura; e, se o executável for chamado como interpretador
+   spawn estoura; adota o ambiente virtual escolhido (ver
+   :mod:`src.venv_runtime`); e, se o executável for chamado como interpretador
    (``Codis -m modulo`` / ``Codis -c codigo``), comporta-se como tal em vez de
    abrir a interface.
+
+Ambiente virtual
+----------------
+Quando um venv foi adotado (flag ``--venv``, ``CODIS_VENV``, escolha salva no
+Gerenciador Pip ou ``VIRTUAL_ENV``), :func:`python_executable` devolve o
+``python`` dele em vez do Python do sistema, e os módulos dele passam à frente
+dos embutidos no executável.
 """
 
 from __future__ import annotations
@@ -32,8 +40,10 @@ import runpy
 import shutil
 import subprocess
 import sys
+import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 ENV_DEPTH = "CODIS_SPAWN_DEPTH"
 ENV_PYTHON = "CODIS_PYTHON"
@@ -55,7 +65,8 @@ def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
 
 
-def _samefile(a: str, b: str) -> bool:
+def same_file(a: str | os.PathLike[str], b: str | os.PathLike[str]) -> bool:
+    """``True`` se ``a`` e ``b`` são o mesmo arquivo (segue links; tolera caminhos inexistentes)."""
     try:
         return os.path.samefile(a, b)
     except OSError:
@@ -64,7 +75,7 @@ def _samefile(a: str, b: str) -> bool:
 
 def is_self(path: str) -> bool:
     """``True`` se ``path`` é o próprio executável do Codis."""
-    return _samefile(path, sys.executable)
+    return same_file(path, sys.executable)
 
 
 def current_depth(env: Mapping[str, str] | None = None) -> int:
@@ -132,7 +143,7 @@ def _probe(cmd: Sequence[str]) -> str | None:
     env = child_env()
     env[ENV_DEPTH] = str(MAX_DEPTH)
     try:
-        r = subprocess.run(  # noqa: S603
+        r = subprocess.run(
             [*cmd, "-c", _PROBE_CODE],
             capture_output=True,
             text=True,
@@ -231,6 +242,10 @@ def no_python_message() -> str:
 def python_executable(preferred: str | None = None) -> str:
     """Caminho de um Python real para subprocessos.
 
+    Ordem: ``preferred`` explícito; o venv adotado como ambiente do Codis
+    (:mod:`src.venv_runtime`); o próprio interpretador (código-fonte); o Python
+    do sistema (compilado).
+
     Args:
         preferred: Python explícito (ex.: de um venv). Nunca é o Codis.
 
@@ -241,6 +256,11 @@ def python_executable(preferred: str | None = None) -> str:
         if is_self(preferred):
             raise NoPythonError(no_python_message())
         return _fix_pythonw(preferred)
+    from src import venv_runtime
+
+    adopted = venv_runtime.env_python()
+    if adopted and not is_self(adopted):
+        return _fix_pythonw(adopted)
     if not is_frozen():
         return _fix_pythonw(sys.executable)
     found = _system_python()
@@ -271,18 +291,58 @@ def script_command(script: str | Path) -> list[str]:
         raise
 
 
+def spawn_codis(args: Sequence[str] = ()) -> subprocess.Popen[bytes]:
+    """Inicia outro processo do Codis (nova janela ou modo standalone) sem bloquear o chamador.
+
+    O processo novo é independente: fica em outra sessão/grupo e continua aberto se o
+    que o iniciou fechar. Como a abertura é uma ação do usuário, o contador de
+    profundidade recomeça do zero (o limite existe para cascatas automáticas).
+    Uma thread espera o término só para recolher o processo e não deixar zumbis.
+
+    Args:
+        args: Argumentos do Codis, como ``["--sql"]`` ou ``["--editor", "/projeto"]``.
+    """
+    env = child_env()
+    env.pop(ENV_DEPTH, None)
+    if not is_frozen():
+        # ``python -m src`` só acha o pacote a partir da raiz do projeto; o cwd do chamador pode ser outro.
+        root = str(Path(__file__).resolve().parent.parent)
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (root, env.get("PYTHONPATH", "")) if p)
+    options: dict[str, Any] = {}
+    if sys.platform != "win32":
+        options["stdin"] = subprocess.DEVNULL
+    if sys.platform == "win32":
+        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        options["start_new_session"] = True
+    process = subprocess.Popen([*new_window_command(), *args], env=env, **options)
+    threading.Thread(target=process.wait, daemon=True, name="codis-reaper").start()
+    return process
+
+
+def _venv_launch_args() -> list[str]:
+    """``--venv X`` quando o venv adotado veio da linha de comando (a flag é consumida)."""
+    from src import venv_runtime
+
+    return venv_runtime.launch_args()
+
+
 def restart_command() -> list[str]:
-    """Comando para reiniciar o Codis (corrige ``[exe] + sys.argv`` duplicando o exe)."""
+    """Comando para reiniciar o Codis (sem repetir o executável em ``sys.argv``).
+
+    Reinicia sempre o editor (``--editor``): quem reinicia é o editor, e sem a flag a
+    preferência ``startup_screen = launcher`` o trocaria pela tela inicial.
+    """
     if is_frozen():
-        return [sys.executable, *sys.argv[1:]]
-    return [sys.executable, *sys.argv]
+        return [sys.executable, *_venv_launch_args(), "--editor", *sys.argv[1:]]
+    return [sys.executable, sys.argv[0], *_venv_launch_args(), "--editor", *sys.argv[1:]]
 
 
 def new_window_command() -> list[str]:
     """Comando para abrir uma nova janela do Codis."""
     if is_frozen():
-        return [sys.executable]
-    return [sys.executable, "-m", "src"]
+        return [sys.executable, *_venv_launch_args()]
+    return [sys.executable, "-m", "src", *_venv_launch_args()]
 
 
 def _emulate_interpreter(argv: list[str]) -> None:
@@ -297,7 +357,7 @@ def _emulate_interpreter(argv: list[str]) -> None:
     if flag == "-c" and len(args) >= 2:
         sys.argv = ["-c", *args[2:]]
         code = compile(args[1], "<string>", "exec")
-        exec(code, {"__name__": "__main__", "__builtins__": __builtins__})  # noqa: S102
+        exec(code, {"__name__": "__main__", "__builtins__": __builtins__})
         raise SystemExit(0)
     if flag == "-m" and len(args) >= 2:
         module = args[1]
@@ -315,6 +375,7 @@ def _emulate_interpreter(argv: list[str]) -> None:
 def guard_startup(argv: Sequence[str] | None = None) -> None:
     """Chamar no início do ponto de entrada, antes de criar qualquer janela."""
     multiprocessing.freeze_support()
+    uses_sys_argv = argv is None or argv is sys.argv
     argv = list(sys.argv if argv is None else argv)
     if current_depth() >= MAX_DEPTH:
         sys.stderr.write(
@@ -322,10 +383,12 @@ def guard_startup(argv: Sequence[str] | None = None) -> None:
             f"{current_depth()}); abortando para evitar uma cascata de janelas.\n"
         )
         raise SystemExit(3)
+    from src import venv_runtime
+
+    argv = venv_runtime.startup(sys.argv if uses_sys_argv else argv)
     if is_frozen() and len(argv) > 1:
         probe = list(argv[1:])
         while probe and probe[0] in _SKIP_FLAGS:
             probe = probe[1:]
         if probe and probe[0] in _INTERPRETER_FLAGS:
             _emulate_interpreter(argv)
-

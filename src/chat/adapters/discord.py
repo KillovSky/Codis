@@ -77,7 +77,7 @@ class DiscordAdapter(AsyncAdapter):
                         raise ConnectionError("Discord pediu para reconectar")
                     elif op == 0:
                         self._dispatch(t, d)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 code = getattr(getattr(exc, "rcvd", None), "code", None)
                 if code in _FATAL_CLOSE:
                     raise AdapterFatal(f"Discord: {_FATAL_CLOSE[code]} (código {code})") from exc

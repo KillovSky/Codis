@@ -22,6 +22,7 @@ Performance:
 from __future__ import annotations
 
 import contextlib
+import keyword
 import logging
 import re
 import tkinter as tk
@@ -49,43 +50,8 @@ _RE_CLASS_DEF = re.compile(
 )
 _RE_WORD = re.compile(r"\b[A-Za-z_]\w*\b")
 
-_KEYWORDS: frozenset[str] = frozenset(
+_KEYWORDS: frozenset[str] = frozenset(keyword.kwlist) | frozenset(
     {
-        "and",
-        "as",
-        "assert",
-        "async",
-        "await",
-        "break",
-        "class",
-        "continue",
-        "def",
-        "del",
-        "elif",
-        "else",
-        "except",
-        "finally",
-        "for",
-        "from",
-        "global",
-        "if",
-        "import",
-        "in",
-        "is",
-        "lambda",
-        "nonlocal",
-        "not",
-        "or",
-        "pass",
-        "raise",
-        "return",
-        "try",
-        "while",
-        "with",
-        "yield",
-        "True",
-        "False",
-        "None",
         "self",
         "cls",
         "const",
@@ -720,5 +686,6 @@ class MiniMap(tk.Canvas):
         frac = max(0.0, min(1.0, y / ch))
         with contextlib.suppress(tk.TclError):
             self._txt_ref.yview_moveto(frac)
+
 
 _alpha_blend = alpha_blend_hex

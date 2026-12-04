@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from appversion import app_codename, app_version
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -72,9 +74,8 @@ def collect_tests() -> dict:
 
 def facts(with_tests: bool = True) -> dict:
     f: dict = {}
-    const = _read("src/constants.py")
-    f["version"] = re.search(r'APP_VERSION = "([^"]+)"', const).group(1)
-    f["codename"] = re.search(r'APP_CODENAME = "([^"]+)"', const).group(1)
+    f["version"] = app_version()
+    f["codename"] = app_codename()
     base = _read("src/theme/base.py")
     th = re.findall(r'name="([a-z0-9_]+)",\s*\n\s*dark=(True|False)', base)
     f["themes"] = len(th)

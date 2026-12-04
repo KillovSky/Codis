@@ -60,7 +60,8 @@ class SlackAdapter(AsyncAdapter):
         auth = self._check(self._api("auth.test"), "auth.test")
         self._uid, self._me = auth.get("user_id", ""), auth.get("user", "")
         self._users[self._uid] = self._me
-        self._chan_name.clear(); self._chan_id.clear()
+        self._chan_name.clear()
+        self._chan_id.clear()
         cursor = ""
         while True:
             data = self._api("conversations.list", {"types": "public_channel,private_channel",
@@ -86,7 +87,7 @@ class SlackAdapter(AsyncAdapter):
                 url = d["url"]
             else:
                 self.ev.info("*server*", f"Slack: RTM indisponível ({d.get('error')}); usando polling a cada "
-                                         f"{int(self.poll_interval)}s. Para tempo real use um App Token (xapp-).")
+                             f"{int(self.poll_interval)}s. Para tempo real use um App Token (xapp-).")
         if url and HAS_WS:
             self._url, self._env = url, enveloped
             super()._session_once()

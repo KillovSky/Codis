@@ -20,7 +20,7 @@ if _ON:
         import psutil
 
         _BOOT = max(0.0, time.time() - psutil.Process().create_time())
-    except Exception:  # noqa: BLE001
+    except Exception:
         _BOOT = 0.0
 
 

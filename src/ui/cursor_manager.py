@@ -376,19 +376,15 @@ class CursorManager:
 
     def _restore_system_cursor(self) -> None:
         saved = getattr(self, "_original_cursors", {})
-        try:
+        with contextlib.suppress(tk.TclError):
             if saved:
                 for widget_path, orig in saved.items():
-                    try:
+                    with contextlib.suppress(tk.TclError, KeyError):
                         w = self._root.nametowidget(widget_path)
                         w.config(cursor=orig)
-                    except (tk.TclError, KeyError):
-                        pass
                 self._original_cursors = {}
             else:
                 self._root.config(cursor="")
-        except tk.TclError:
-            pass
 
     def _set_cursor_recursive(self, widget: tk.Widget, cursor: str) -> None:
         """Aplica *cursor* em *widget* e em todos os seus descendentes."""
@@ -432,7 +428,7 @@ class CursorPickerPanel(tk.Frame):
         self._tmgr = tmgr
         self._build(t)
 
-    def _build(self, t) -> None:  # noqa: PLR0912
+    def _build(self, t) -> None:
         for child in self.winfo_children():
             with contextlib.suppress(tk.TclError):
                 child.destroy()

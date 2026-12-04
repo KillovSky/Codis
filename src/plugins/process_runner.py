@@ -21,7 +21,6 @@ import contextlib
 import json
 import logging
 import multiprocessing
-import os
 import queue
 import threading
 import time
@@ -72,7 +71,6 @@ def _plugin_worker(
         """API de plugin segura para uso em processo isolado."""
 
         def __init__(self) -> None:
-            """Inicializa o proxy de API para o contexto de execução de plugin."""
             self._call_id = 0
 
         def append_output(self, text: str, channel: str = "Plugin") -> None:
@@ -145,15 +143,15 @@ def _plugin_worker(
         _send({"type": "exit", "code": 1})
         return
 
+    parent = multiprocessing.parent_process()
     try:
         while True:
             try:
                 raw = in_queue.get(timeout=1.0)
             except queue.Empty:
-                try:
-                    os.getppid()
-                except OSError:
+                if parent is not None and not parent.is_alive():
                     break
+                _send({"type": "heartbeat"})
                 continue
 
             try:

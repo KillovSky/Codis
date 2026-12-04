@@ -7,9 +7,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from src.ui import app_embed as ae  # noqa: E402
-from src.ui import window_embed as we  # noqa: E402
-from test_doom_embed import FakeCalls  # noqa: E402
+from test_doom_embed import FakeCalls
+
+from src.ui import app_embed as ae
+from src.ui import window_embed as we
 
 
 class Calls(FakeCalls):

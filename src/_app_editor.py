@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 from src.constants import EXT_LANG
 from src.editor.multi_cursor import MultiCursorManager
 from src.editor.pane import EditorPane
+from src.fs_ops import remap_path
 from src.i18n import _t
 from src.theme.base import THEME_ORDER
 from src.ui.code_runner import CodeRunnerDialog
@@ -66,21 +67,17 @@ class _AppEditorMixin:
         """
         w = self._root.focus_get()
         if isinstance(w, tk.Text):
-            try:
+            with contextlib.suppress(tk.TclError):
                 sel = w.selection_get()
                 if sel:
                     self._record_clipboard(sel)
-            except tk.TclError:
-                pass
             return None
         if isinstance(w, (tk.Entry, ttk.Entry)):
-            try:
+            with contextlib.suppress(tk.TclError):
                 sel = w.selection_get()
                 self._root.clipboard_clear()
                 self._root.clipboard_append(sel)
                 self._record_clipboard(sel)
-            except tk.TclError:
-                pass
             return "break"
 
         self._copy()
@@ -95,22 +92,18 @@ class _AppEditorMixin:
         """
         w = self._root.focus_get()
         if isinstance(w, tk.Text):
-            try:
+            with contextlib.suppress(tk.TclError):
                 sel = w.selection_get()
                 if sel:
                     self._record_clipboard(sel)
-            except tk.TclError:
-                pass
             return None
         if isinstance(w, (tk.Entry, ttk.Entry)):
-            try:
+            with contextlib.suppress(tk.TclError):
                 sel = w.selection_get()
                 self._root.clipboard_clear()
                 self._root.clipboard_append(sel)
                 self._record_clipboard(sel)
                 w.delete(tk.SEL_FIRST, tk.SEL_LAST)
-            except tk.TclError:
-                pass
             return "break"
         self._cut()
         return "break"
@@ -126,11 +119,9 @@ class _AppEditorMixin:
         if isinstance(w, tk.Text):
             return None
         if isinstance(w, (tk.Entry, ttk.Entry)):
-            try:
+            with contextlib.suppress(tk.TclError):
                 text = self._root.clipboard_get()
                 w.insert(tk.INSERT, text)
-            except tk.TclError:
-                pass
             return "break"
         self._paste()
         return "break"
@@ -298,17 +289,38 @@ class _AppEditorMixin:
                 level="ok",
             )
 
-    def _bind_key(self, key: str, cmd_id: str) -> None:
-        """
-        Registra um atalho de teclado para um comando de plugin.
+    def _bind_key(self, key: str, cmd_id: str, when: Callable[[], bool] | None = None) -> None:
+        """Vincula ``key`` ao comando ``cmd_id`` (usado pela API de plugins).
 
-        Chamado pelo PluginAPI.
+        Um único tratador por sequência consulta a tabela de atalhos; assim o vínculo
+        não sobrescreve outros e pode ser desfeito sem mexer no Tk.
         """
-        cmd_info = self._command_registry.get(cmd_id)
-        if cmd_info:
-            _, handler = cmd_info
+        self._plugin_keymap.setdefault(key, []).append((cmd_id, when))
+        if key not in self._plugin_key_bound:
+            self._plugin_key_bound.add(key)
             with contextlib.suppress(tk.TclError):
-                self._root.bind(key, lambda _, h=handler: h())
+                self._root.bind(key, lambda _e, k=key: self._dispatch_plugin_key(k), add="+")
+
+    def _unbind_key(self, key: str, cmd_id: str) -> None:
+        """Desfaz um vínculo criado por :meth:`_bind_key`."""
+        entries = self._plugin_keymap.get(key, [])
+        self._plugin_keymap[key] = [item for item in entries if item[0] != cmd_id]
+
+    def _dispatch_plugin_key(self, key: str) -> str | None:
+        """Executa o comando mais recente vinculado a ``key`` cujo ``when`` permite."""
+        for cmd_id, when in reversed(self._plugin_keymap.get(key, [])):
+            if when is not None:
+                try:
+                    if not when():
+                        continue
+                except Exception:
+                    continue
+            info = self._commands.get(cmd_id)
+            if info is None or not info.available():
+                continue
+            self._commands.run(cmd_id)
+            return "break"
+        return None
 
     def _show_settings(self) -> None:
         """Abre a janela flutuante de configurações."""
@@ -518,6 +530,15 @@ class _AppEditorMixin:
                 self._plugin_panels: dict[str, tk.Widget] = {}
             self._plugin_panels[panel_id] = widget
 
+    def _unregister_plugin_panel(self, panel_id: str) -> None:
+        """Remove o painel de um plugin da barra de atividades e da sidebar."""
+        widget = getattr(self, "_plugin_panels", {}).pop(panel_id, None)
+        with contextlib.suppress(tk.TclError, AttributeError):
+            self._actbar.remove_plugin_item(panel_id)
+        if widget is not None:
+            with contextlib.suppress(tk.TclError):
+                widget.destroy()
+
     def _active_editor(self) -> EditorPane | None:
         """Alias estável de ``_e()`` exposto como callable para componentes externos.
 
@@ -571,6 +592,7 @@ class _AppEditorMixin:
                 if self._lsp_mgr:
                     new_e.set_lsp_manager(self._lsp_mgr)
                 new_e.set_goto_callback(self._open_file_at_line)
+                new_e.set_workspace_edit_callback(self._apply_edits_to_path)
                 self._wire_breakpoint_sync(new_e)
                 old_path = getattr(e, "path", None)
                 if old_path:
@@ -598,7 +620,7 @@ class _AppEditorMixin:
             inferred = EXT_LANG.get(e.path.suffix.lower(), "text")
             if inferred != "text":
                 e.lang = inferred
-                with __import__("contextlib").suppress(Exception):
+                with contextlib.suppress(Exception):
                     e.hl.set_lang(inferred)
         self._status.set_lang(e.lang)
         self._status.set_encoding(e.encoding)
@@ -675,10 +697,14 @@ class _AppEditorMixin:
                 self._smart_tips.analyse(
                     e.get_content(), e.lang, e.path, delay_ms=1500)
 
-    def _close_tab(self, idx: int) -> None:
-        """Fecha a aba de índice `idx`, perguntando para salvar se necessário."""
+    def _close_tab(self, idx: int) -> bool:
+        """Fecha a aba de índice `idx`, perguntando para salvar se necessário.
+
+        Devolve ``False`` se a aba continuou aberta (o usuário cancelou ou o salvamento
+        falhou), para que quem fecha várias abas pare em vez de insistir.
+        """
         if idx < 0 or idx >= len(self._editors):
-            return
+            return False
         e = self._editors[idx]
         if e.modified:
             name = e.path.name if e.path else _t("ui.tab_untitled")
@@ -688,9 +714,9 @@ class _AppEditorMixin:
                 parent=self._root,
             )
             if ans is None:
-                return
-            if ans:
-                e.save()
+                return False
+            if ans and not e.save():
+                return False
 
         self._fire_hook("file_close", e.path)
         closed_path = str(e.path) if e.path else ""
@@ -731,11 +757,31 @@ class _AppEditorMixin:
             self._status.set_lang("text")
             with contextlib.suppress(tk.TclError):
                 self._breadcrumb.set_path(None)
-            return
+            return True
 
         new_idx = min(idx, len(self._editors) - 1)
         self._active_idx = -1
         self._select_tab(new_idx)
+        return True
+
+    def _on_tree_path_renamed(self, old: Path, new: Path) -> None:
+        """Um arquivo ou pasta foi renomeado/movido no explorador: ajusta as abas abertas.
+
+        Sem isso, a aba continuaria apontando para o caminho antigo e o próximo salvamento
+        recriaria o arquivo velho ao lado do renomeado.
+        """
+        for idx, editor in enumerate(self._editors):
+            if not editor.path:
+                continue
+            mapped = remap_path(editor.path, old, new)
+            if mapped is None:
+                continue
+            with contextlib.suppress(Exception):
+                editor.set_path(mapped)
+            with contextlib.suppress(Exception):
+                self._tabbar.update_tab(idx, mapped.name, editor.modified)
+        with contextlib.suppress(Exception):
+            self._update_title()
 
     def _close_active_tab(self) -> None:
         """Fecha a aba ativa."""
@@ -745,7 +791,8 @@ class _AppEditorMixin:
     def _close_all_tabs(self) -> None:
         """Fecha todas as abas abertas."""
         while self._editors:
-            self._close_tab(0)
+            if not self._close_tab(0):
+                break
 
     def _schedule_gc(self, delay_ms: int = 400) -> None:
         """Agenda um ``gc.collect()`` fora do caminho crítico da interface.
@@ -760,8 +807,11 @@ class _AppEditorMixin:
         def _run() -> None:
             import gc
 
+            from src import memtrim
+
             self._gc_job = None
             gc.collect()
+            memtrim.trim_allocator_async()
 
         self._gc_job = self._root.after(delay_ms, _run)
 
@@ -849,6 +899,7 @@ class _AppEditorMixin:
         if self._lsp_mgr:
             e.set_lsp_manager(self._lsp_mgr)
         e.set_goto_callback(self._open_file_at_line)
+        e.set_workspace_edit_callback(self._apply_edits_to_path)
         self._wire_breakpoint_sync(e)
         self._editors.append(e)
         tab_idx = len(self._editors) - 1
@@ -1036,9 +1087,13 @@ class _AppEditorMixin:
 
     def _set_workspace(self, path: Path) -> None:
         """Define o workspace atual e notifica os componentes."""
+        previous = self._workspace
+        if previous is not None and previous != path:
+            self._fire_hook("workspace_close", previous)
         self._workspace = path
         self._apply_workspace_trust(path)
         self._file_tree.set_root(path)
+        self._fire_hook("workspace_set", path)
 
         with contextlib.suppress(tk.TclError):
             if (
@@ -1128,6 +1183,8 @@ class _AppEditorMixin:
         """Salva o arquivo ativo. Retorna True se bem‑sucedido."""
         e = self._active_editor()
         if e:
+            if self._fire_hook("before_save", e.path, cancellable=True):
+                return False
             ok = e.save()
             if ok:
                 self._fire_hook("file_save", e.path)
@@ -1176,7 +1233,7 @@ class _AppEditorMixin:
             if e.modified:
                 try:
                     ok = e.save() is not False
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("Falha ao salvar '%s': %s", e.path, exc)
                     ok = False
                 if not ok:

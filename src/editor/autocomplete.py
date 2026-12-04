@@ -27,6 +27,7 @@ from src.constants import (
 from src.editor.snippets import SnippetEngine
 from src.editor.suggest import SuggestionEngine, analyze
 from src.theme.manager import ThemeManager
+from src.ui.tkbind import bind_add, unbind_one
 
 logger = logging.getLogger("Codis")
 
@@ -50,7 +51,6 @@ class IgnoreRules:
     """
 
     def __init__(self, root: Path) -> None:
-        """Inicializa as regras de exclusão de autocompletar a partir de padrões glob."""
         self.root = root
         self.patterns: list[tuple[str, bool, bool]] = []
 
@@ -196,11 +196,10 @@ class AutocompletePopup:
         self._query_pos: str | None = None
 
         self._root_win = self._get_root_window()
+        self._unmap_bind: str | None = None
         if self._root_win is not None:
-            self._root_win.bind(
-                "<Unmap>", lambda _: self._on_root_unmap(), add=True)
-            self._root_win.bind(
-                "<Map>", lambda _: self._on_root_map(), add=True)
+            self._unmap_bind = bind_add(
+                self._root_win, "<Unmap>", lambda _: self._on_root_unmap())
 
     def _get_root_window(self) -> tk.Tk | None:
         """Retorna a janela raiz Tk a partir do widget pai."""
@@ -216,7 +215,6 @@ class AutocompletePopup:
 
     def _on_root_unmap(self) -> None:
         """Esconde todos os popups flutuantes quando a janela principal é minimizada."""
-        import contextlib
 
         if self._popup and self._popup.winfo_exists():
             with contextlib.suppress(Exception):
@@ -225,13 +223,22 @@ class AutocompletePopup:
             with contextlib.suppress(Exception):
                 self._hover_win.withdraw()
 
-    def _on_root_map(self) -> None:
-        """Sem-op: não restaura popups automaticamente ao restaurar a janela.
+    def destroy(self) -> None:
+        """Remove o binding da janela raiz e destrói as janelas flutuantes.
 
-        O autocomplete reaparece naturalmente na próxima vez que o usuário
-        digitar. Tentar restaurar aqui causaria popups órfãos visíveis sem
-        contexto de digitação.
+        Sem isso, cada aba aberta deixava um handler na raiz (e o painel inteiro
+        preso a ele) e o Toplevel da lista, que pertence à janela principal.
         """
+        if self._root_win is not None:
+            unbind_one(self._root_win, "<Unmap>", self._unmap_bind)
+        self._unmap_bind = None
+        self._hide_hover()
+        popup, self._popup = self._popup, None
+        self._listbox = None
+        if popup is not None:
+            with contextlib.suppress(tk.TclError):
+                popup.destroy()
+        self._root_win = None
 
     def set_lang(self, lang: str) -> None:
         """Define a linguagem atual para filtrar palavras-chave e snippets."""
@@ -266,6 +273,7 @@ class AutocompletePopup:
         self._job = self._txt.after(delay, self._compute)
 
     _BIG_FILE_LINES = 4000
+    _INDEX_WINDOW = 1500  # linhas para cada lado do cursor no índice de palavras de arquivos grandes
 
     def _icons(self) -> dict[str, str]:
         return dict(self.ICONS)
@@ -295,7 +303,15 @@ class AutocompletePopup:
             line_no, col_no = (int(x) for x in pos.split("."))
             start = "1.0" if line_no <= self._BIG_FILE_LINES else f"{line_no - self._BIG_FILE_LINES}.0"
             before = self._txt.get(start, pos)
-            full = self._txt.get("1.0", "end-1c")
+            # Em arquivos grandes o índice de palavras usa só o trecho em volta do cursor: ler o
+            # documento inteiro a cada sugestão custa mais do que a própria sugestão.
+            total = int(self._txt.index("end-1c").split(".")[0])
+            first = 1
+            if total > 2 * self._INDEX_WINDOW:
+                first = max(1, line_no - self._INDEX_WINDOW)
+                full = self._txt.get(f"{first}.0", f"{line_no + self._INDEX_WINDOW}.end")
+            else:
+                full = self._txt.get("1.0", "end-1c")
         except (tk.TclError, ValueError):
             return
 
@@ -304,9 +320,9 @@ class AutocompletePopup:
             self.hide()
             return
 
-        self._engine.update_document(full, self._lang, line_no)
+        self._engine.update_document(full, self._lang, line_no - first + 1)
         self._query_pos = pos
-        items = self._rank(ctx, line_no)
+        items = self._rank(ctx, line_no - first + 1)
         lsp_ready = bool(self._lsp_mgr and self._lsp_path)
         if not items and not lsp_ready:
             self.hide()
@@ -318,7 +334,7 @@ class AutocompletePopup:
             self.hide()
 
         if lsp_ready:
-            try:
+            with contextlib.suppress(OSError, AttributeError, RuntimeError):
 
                 def _lsp_cb(lsp_items: Any) -> None:
                     """Reordena com os itens do LSP no mesmo ranking."""
@@ -340,8 +356,6 @@ class AutocompletePopup:
                         self._show(self._query_pos)
 
                 self._lsp_mgr.completion(self._lsp_path, self._lang, line_no - 1, col_no, None, _lsp_cb)
-            except (OSError, AttributeError, RuntimeError):
-                pass
 
     def _show(self, cursor_pos: str) -> None:
         """
@@ -451,13 +465,11 @@ class AutocompletePopup:
 
     def _get_font_size(self) -> int:
         """Obtém o tamanho da fonte do widget de texto ou usa o padrão."""
-        try:
+        with contextlib.suppress(tk.TclError):
             spec = str(self._txt.cget("font"))
             for p in reversed(spec.split()):
                 if p.isdigit():
                     return int(p)
-        except tk.TclError:
-            pass
         return FONT_SIZE
 
     @staticmethod
@@ -536,7 +548,7 @@ class AutocompletePopup:
             word: Texto a ser inserido (ou prefixo do snippet).
             kind: Tipo do item ('snippet', 'keyword', etc.).
         """
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self._txt.index(tk.INSERT)
             line_start = f"{pos} linestart"
             text_before = self._txt.get(line_start, pos)
@@ -555,8 +567,6 @@ class AutocompletePopup:
                     return
 
             self._txt.insert(tk.INSERT, word)
-        except tk.TclError:
-            pass
 
     def update_doc_symbols(self, content: str, lang: str) -> None:
         """

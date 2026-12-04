@@ -99,7 +99,6 @@ class WorkspaceSwitcherDialog(tk.Toplevel):
         on_remove: Callable[[Path], None],
         on_browse: Callable[[], None],
     ) -> None:
-        """Inicializa o diálogo de troca de workspace."""
         t = tmgr.theme
         super().__init__(parent)
         self.title(_t("ws.title"))
@@ -323,7 +322,7 @@ class WorkspaceSwitcherDialog(tk.Toplevel):
             if (path / ".git").is_dir():
                 lines.append("")
                 lines.append(_t("ws.git_detected"))
-                try:
+                with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                     r = subprocess.run(
                         ["git", "log", "--oneline", "-3"],
                         capture_output=True,
@@ -335,8 +334,6 @@ class WorkspaceSwitcherDialog(tk.Toplevel):
                     if r.returncode == 0 and r.stdout.strip():
                         for commit_line in r.stdout.strip().splitlines():
                             lines.append(f"  {commit_line}")
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
         else:
             lines.append(_t("ws.path_not_found"))
 
@@ -412,12 +409,10 @@ class WorkspaceSwitcherDialog(tk.Toplevel):
 
 
 def _open_in_explorer(path: Path) -> None:
-    try:
+    with contextlib.suppress(OSError):
         if sys.platform == "win32":
             os.startfile(str(path))
         elif sys.platform == "darwin":
             subprocess.Popen(["open", str(path)])
         else:
             subprocess.Popen(["xdg-open", str(path)])
-    except OSError:
-        pass

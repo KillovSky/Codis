@@ -6,7 +6,9 @@ Funcionalidades:
   - Gráficos de uso de CPU e memória em tempo real
   - Painel de informações do sistema (RAM total, núcleos, uptime)
   - Filtro em tempo real por nome ou PID
-  - Encerrar processo (com confirmação) e encerrar árvore de processos
+  - Encerrar processo (com confirmação) e encerrar árvore de processos, com escalonamento
+    (terminate, espera e kill) e verificação do resultado
+  - Aba "Codis": tarefas e subprocessos registrados (Git, IA, terminal, LSP...) com encerramento
   - Detalhes expandidos: linha de comando, threads, arquivos abertos
   - Auto-atualização configurável (1s / 2s / 5s)
   - Requer psutil (pip install psutil); degrada graciosamente sem ele
@@ -20,13 +22,16 @@ import os
 import platform
 import sys
 import threading
+import time
 import tkinter as tk
 from collections import deque
 from tkinter import messagebox, ttk
 from typing import Any
 
+from src import proc_registry
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
+from src.textfmt import format_size
 from src.ui.grab_safe import safe_grab_set
 
 logger = logging.getLogger("Codis.ProcessManager")
@@ -58,26 +63,42 @@ _STATUS_MAP = {
 _HISTORY_LEN = 60
 
 
-def _fmt_bytes(n: float) -> str:
-    """Formata bytes em string legível (KB/MB/GB)."""
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if abs(n) < 1024:
-            return f"{n:.1f} {unit}"
-        n /= 1024
-    return f"{n:.1f} PB"
-
-
 def _status_label(status: str) -> str:
     key, fallback = _STATUS_MAP.get(
         status, ("procmgr.status_unknown", "Desconhecido"))
     return _t(key, fallback)
 
 
+def _terminate_single(pid: int, grace: float = proc_registry.GRACE_SECONDS) -> bool:
+    """Encerra só o processo ``pid``: ``terminate``, espera e, se preciso, ``kill``."""
+    try:
+        proc = psutil.Process(pid)
+    except psutil.NoSuchProcess:
+        return True
+    with contextlib.suppress(psutil.NoSuchProcess):
+        proc.terminate()
+    try:
+        proc.wait(grace)
+        return True
+    except psutil.TimeoutExpired:
+        pass
+    except psutil.NoSuchProcess:
+        return True
+    with contextlib.suppress(psutil.NoSuchProcess):
+        proc.kill()
+    try:
+        proc.wait(1.0)
+    except psutil.TimeoutExpired:
+        return False
+    except psutil.NoSuchProcess:
+        pass
+    return True
+
+
 class _DataCollector(threading.Thread):
     """Coleta dados de processos em background."""
 
     def __init__(self) -> None:
-        """Inicializa o coletor de dados de sistema (CPU, RAM, processos)."""
         super().__init__(daemon=True, name="ProcMgr-Collector")
         self._interval = 2.0
         self._stop_evt = threading.Event()
@@ -153,7 +174,7 @@ class _DataCollector(threading.Thread):
                 "create_time",
             ]
         ):
-            try:
+            with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
                 info = proc.info
                 mem = info.get("memory_info")
                 mem_bytes = mem.rss if mem else 0
@@ -165,14 +186,12 @@ class _DataCollector(threading.Thread):
                         "user": info.get("username") or "",
                         "cpu": info.get("cpu_percent") or 0.0,
                         "mem": mem_bytes,
-                        "mem_str": _fmt_bytes(mem_bytes),
+                        "mem_str": format_size(mem_bytes),
                         "threads": info.get("num_threads") or 0,
                         "cmdline": " ".join(info.get("cmdline") or []),
                         "created": info.get("create_time") or 0,
                     }
                 )
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                pass
 
         cpu_total = psutil.cpu_percent(interval=None)
         mem_info = psutil.virtual_memory()
@@ -185,8 +204,8 @@ class _DataCollector(threading.Thread):
             self._sys_info = {
                 "cpu_count": psutil.cpu_count(logical=True),
                 "cpu_pct": cpu_total,
-                "ram_total": _fmt_bytes(mem_info.total),
-                "ram_used": _fmt_bytes(mem_info.used),
+                "ram_total": format_size(mem_info.total),
+                "ram_used": format_size(mem_info.used),
                 "ram_pct": mem_pct,
                 "proc_count": len(procs),
                 "platform": platform.system(),
@@ -200,7 +219,6 @@ class _MiniGraph(tk.Canvas):
     def __init__(
         self, parent: tk.Widget, label: str, color: str, bg: str, fg: str, **kw: Any
     ) -> None:
-        """Inicializa o mini-gráfico de histórico de uso."""
         super().__init__(parent, bg=bg, highlightthickness=0, height=60, **kw)
         self._label = label
         self._color = color
@@ -269,7 +287,6 @@ class _SystemTab(tk.Frame):
     ]
 
     def __init__(self, parent: tk.Widget, tmgr: Any, collector: _DataCollector) -> None:
-        """Inicializa a aba de métricas de sistema."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -521,43 +538,13 @@ class _SystemTab(tk.Frame):
             return ""
 
     def _kill_selected(self) -> None:
-        if not _PSUTIL:
-            messagebox.showwarning(
-                "psutil", _t("procmgr.no_psutil", "psutil não instalado.")
-            )
-            return
-        pid = self._selected_pid()
-        if pid is None:
-            messagebox.showinfo(
-                "", _t("procmgr.no_selection",
-                       "Selecione um processo primeiro.")
-            )
-            return
-        name = self._selected_name()
-        if not messagebox.askyesno(
-            _t("procmgr.kill_confirm_title", "Encerrar processo?"),
-            _t(
-                "procmgr.kill_confirm_msg", f"Encerrar o processo {name} (PID {pid})?"
-            ).format(name=name, PID=pid),
-        ):
-            return
-        try:
-            psutil.Process(pid).terminate()
-            messagebox.showinfo(
-                "",
-                _t("procmgr.kill_success", f"Processo {pid} encerrado.").format(
-                    pid=pid
-                ),
-            )
-        except Exception as exc:
-            messagebox.showerror(
-                "",
-                _t("procmgr.kill_failed", f"Falha ao encerrar processo: {exc}").format(
-                    err=exc
-                ),
-            )
+        self._terminate_selected(tree=False)
 
     def _kill_tree(self) -> None:
+        self._terminate_selected(tree=True)
+
+    def _terminate_selected(self, *, tree: bool) -> None:
+        """Encerra o processo selecionado (ou a árvore dele) sem travar a interface."""
         if not _PSUTIL:
             messagebox.showwarning(
                 "psutil", _t("procmgr.no_psutil", "psutil não instalado.")
@@ -566,32 +553,57 @@ class _SystemTab(tk.Frame):
         pid = self._selected_pid()
         if pid is None:
             messagebox.showinfo(
-                "", _t("procmgr.no_selection",
-                       "Selecione um processo primeiro.")
+                "", _t("procmgr.no_selection", "Selecione um processo primeiro.")
+            )
+            return
+        if pid == os.getpid():
+            messagebox.showwarning(
+                "", _t("procmgr.kill_self", "Este é o próprio Codis. Feche a janela para encerrá-lo.")
             )
             return
         name = self._selected_name()
         if not messagebox.askyesno(
             _t("procmgr.kill_confirm_title", "Encerrar processo?"),
-            _t(
-                "procmgr.kill_confirm_msg", f"Encerrar o processo {name} (PID {pid})?"
-            ).format(name=name, PID=pid),
+            _t("procmgr.kill_confirm_msg", "Encerrar o processo {name} (PID {PID})?").format(
+                name=name, PID=pid
+            ),
         ):
             return
-        try:
-            proc = psutil.Process(pid)
-            children = proc.children(recursive=True)
-            for ch in children:
-                with contextlib.suppress(psutil.NoSuchProcess):
-                    ch.terminate()
-            proc.terminate()
-        except Exception as exc:
+
+        def _work() -> None:
+            try:
+                if tree:
+                    ok = proc_registry.terminate_tree(pid)
+                else:
+                    ok = _terminate_single(pid)
+                result: Exception | bool = ok
+            except Exception as exc:
+                result = exc
+            with contextlib.suppress(tk.TclError, RuntimeError):
+                self.after(0, lambda: self._report_kill(pid, result))
+
+        threading.Thread(target=_work, daemon=True, name="ProcMgr-Kill").start()
+
+    def _report_kill(self, pid: int, result: Exception | bool) -> None:
+        if isinstance(result, Exception):
             messagebox.showerror(
                 "",
-                _t("procmgr.kill_failed", f"Falha ao encerrar processo: {exc}").format(
-                    err=exc
-                ),
+                _t("procmgr.kill_failed", "Falha ao encerrar processo: {err}").format(err=result),
             )
+        elif result:
+            messagebox.showinfo(
+                "", _t("procmgr.kill_success", "Processo {PID} encerrado.").format(PID=pid)
+            )
+        else:
+            messagebox.showwarning(
+                "",
+                _t(
+                    "procmgr.kill_resisted",
+                    "O processo {PID} não encerrou, nem após o encerramento forçado. "
+                    "Pode faltar permissão.",
+                ).format(PID=pid),
+            )
+        self._refresh()
 
     def _show_details(self) -> None:
         if not _PSUTIL:
@@ -650,8 +662,8 @@ class _SystemTab(tk.Frame):
             f"Status:      {info.get('status', '?')}",
             f"Usuário:     {info.get('username', '?')}",
             f"CPU:         {info.get('cpu_percent', 0):.2f}%",
-            f"RAM (RSS):   {_fmt_bytes(mem.rss) if mem else '?'}",
-            f"RAM (VMS):   {_fmt_bytes(mem.vms) if mem else '?'}",
+            f"RAM (RSS):   {format_size(mem.rss) if mem else '?'}",
+            f"RAM (VMS):   {format_size(mem.vms) if mem else '?'}",
             f"Threads:     {info.get('num_threads', '?')}",
             f"Executável:  {info.get('exe', '?')}",
             f"Dir atual:   {info.get('cwd', '?')}",
@@ -696,7 +708,6 @@ class _CodisTab(tk.Frame):
     def __init__(
         self, parent: tk.Widget, tmgr: Any, app_ref: Any | None = None
     ) -> None:
-        """Inicializa a aba de métricas específicas do Codis."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -787,6 +798,56 @@ class _CodisTab(tk.Frame):
             fill="x", padx=6, pady=(2, 4)
         )
 
+        tasks_hdr = tk.Frame(self, bg=t.panel_bg)
+        tasks_hdr.pack(fill="x", padx=8, pady=(0, 2))
+        tk.Label(
+            tasks_hdr,
+            text=_t("procmgr.tasks", "Tarefas e subprocessos em execução"),
+            bg=t.panel_bg,
+            fg=t.fg,
+            font=(FONT_UI, 9, "bold"),
+        ).pack(side="left")
+
+        tasks_frame = tk.Frame(self, bg=t.panel_bg)
+        tasks_frame.pack(fill="both", expand=True, padx=6, pady=(0, 2))
+        self._tasks_tree = ttk.Treeview(
+            tasks_frame,
+            columns=("kind", "pid", "age"),
+            show="tree headings",
+            selectmode="browse",
+            height=4,
+        )
+        self._tasks_tree.heading("#0", text=_t("procmgr.col_task", "Tarefa"))
+        self._tasks_tree.heading("kind", text=_t("procmgr.col_type", "Tipo"))
+        self._tasks_tree.heading("pid", text="PID")
+        self._tasks_tree.heading("age", text=_t("procmgr.col_age", "Há"))
+        self._tasks_tree.column("#0", width=200, minwidth=100)
+        self._tasks_tree.column("kind", width=70, minwidth=50, anchor="center")
+        self._tasks_tree.column("pid", width=60, minwidth=40, anchor="e")
+        self._tasks_tree.column("age", width=60, minwidth=40, anchor="e")
+        vsb_t = ttk.Scrollbar(tasks_frame, orient="vertical", command=self._tasks_tree.yview)
+        self._tasks_tree.configure(yscrollcommand=vsb_t.set)
+        vsb_t.pack(side="right", fill="y")
+        self._tasks_tree.pack(fill="both", expand=True)
+
+        task_bar = tk.Frame(self, bg=t.panel_bg)
+        task_bar.pack(fill="x", padx=6, pady=(0, 4))
+        for text, cmd, danger in (
+            (_t("procmgr.stop_task", "⛔ Encerrar tarefa"), self._stop_selected_task, True),
+            (_t("procmgr.stop_all_tasks", "Encerrar todas"), self._stop_all_tasks, False),
+        ):
+            bg0 = t.err_fg if danger else t.sidebar_bg
+            lbl = tk.Label(task_bar, text=text, bg=bg0, fg="#fff" if danger else t.fg,
+                           font=(FONT_UI, 8), cursor="hand2", padx=8, pady=4)
+            lbl.pack(side="left", padx=(0, 4))
+            lbl.bind("<Button-1>", lambda _e, c=cmd: c())
+            lbl.bind("<Enter>", lambda _e, w=lbl: w.config(bg=t.btn_hover))
+            lbl.bind("<Leave>", lambda _e, w=lbl, c=bg0: w.config(bg=c))
+
+        tk.Frame(self, bg=self._tmgr.theme.border, height=1).pack(
+            fill="x", padx=6, pady=(2, 4)
+        )
+
         wins_hdr = tk.Frame(self, bg=t.panel_bg)
         wins_hdr.pack(fill="x", padx=8, pady=(0, 2))
         tk.Label(
@@ -866,6 +927,7 @@ class _CodisTab(tk.Frame):
         if not _widget_alive(self):
             return
         self._refresh_services()
+        self._refresh_tasks()
         self._refresh_windows()
         self._refresh_threads()
         self._refresh_info()
@@ -1040,7 +1102,7 @@ class _CodisTab(tk.Frame):
             cpu = me.cpu_percent(interval=None)
             self._info_var.set(
                 f"Codis PID: {me.pid}  |  CPU: {cpu:.1f}%  |  "
-                f"RAM: {_fmt_bytes(mem.rss)}  |  Threads: {me.num_threads()}"
+                f"RAM: {format_size(mem.rss)}  |  Threads: {me.num_threads()}"
             )
         except Exception:
             self._info_var.set("")
@@ -1049,12 +1111,24 @@ class _CodisTab(tk.Frame):
         sel = self._svc_tree.selection()
         return sel[0] if sel else None
 
+    # Tipos do registro de processos que pertencem a cada serviço.
+    _SERVICE_KINDS: dict[str, tuple[str, ...]] = {
+        "lsp": ("lsp",),
+        "ia": ("ia",),
+        "terminal": ("terminal",),
+        "git": ("git",),
+        "build": ("build", "debug"),
+    }
+
+    def _service_name(self, key: str) -> str:
+        return next((n for k, n, _ in self._SERVICES if k == key), key)
+
     def _stop_selected_service(self) -> None:
         key = self._selected_service_key()
         if not key:
             messagebox.showinfo("", "Selecione um serviço primeiro.")
             return
-        name = next((n for k, n, _ in self._SERVICES if k == key), key)
+        name = self._service_name(key)
         if not messagebox.askyesno(
             "Parar serviço",
             f"Deseja realmente parar o serviço:\n\n{name}\n\n"
@@ -1063,25 +1137,117 @@ class _CodisTab(tk.Frame):
             return
         try:
             self._do_stop_service(key)
-            messagebox.showinfo("", f"Serviço '{name}' encerrado com sucesso.")
         except Exception as exc:
-            messagebox.showerror(
-                "Erro", f"Não foi possível parar o serviço:\n{exc}")
-        self._refresh_services()
+            messagebox.showerror("Erro", f"Não foi possível parar o serviço:\n{exc}")
+            return
+        self._stop_registered(key, lambda stopped, failed: self._report_service(
+            f"Serviço '{name}' parado.", stopped, failed))
 
     def _restart_selected_service(self) -> None:
         key = self._selected_service_key()
         if not key:
             messagebox.showinfo("", "Selecione um serviço primeiro.")
             return
-        name = next((n for k, n, _ in self._SERVICES if k == key), key)
+        name = self._service_name(key)
         try:
             self._do_stop_service(key)
-            self._do_start_service(key)
-            messagebox.showinfo("", f"Serviço '{name}' reiniciado.")
         except Exception as exc:
             messagebox.showerror("Erro", f"Erro ao reiniciar serviço:\n{exc}")
-        self._refresh_services()
+            return
+
+        def _after(stopped: int, failed: int) -> None:
+            if failed:
+                self._report_service(f"Serviço '{name}' não foi reiniciado.", stopped, failed)
+                return
+            try:
+                self._do_start_service(key)
+            except Exception as exc:
+                messagebox.showerror("Erro", f"Erro ao reiniciar serviço:\n{exc}")
+            else:
+                self._report_service(f"Serviço '{name}' reiniciado.", stopped, failed)
+
+        self._stop_registered(key, _after)
+
+    def _stop_registered(self, key: str, done: Any) -> None:
+        """Encerra no registro os processos do serviço, fora da thread da interface."""
+        kinds = self._SERVICE_KINDS.get(key, ())
+
+        def _work() -> None:
+            stopped = failed = 0
+            for kind in kinds:
+                ok, bad = proc_registry.stop_kind(kind)
+                stopped += ok
+                failed += bad
+            with contextlib.suppress(tk.TclError, RuntimeError):
+                self.after(0, lambda: done(stopped, failed))
+
+        threading.Thread(target=_work, daemon=True, name="ProcMgr-Stop").start()
+
+    def _report_service(self, headline: str, stopped: int, failed: int) -> None:
+        if failed:
+            messagebox.showwarning(
+                "",
+                f"{headline}\n\n{failed} processo(s) não encerraram, nem após o encerramento "
+                "forçado. Pode faltar permissão.",
+            )
+        elif stopped:
+            messagebox.showinfo("", f"{headline}\n{stopped} tarefa(s) ou processo(s) encerrado(s).")
+        else:
+            messagebox.showinfo("", headline)
+        self._refresh()
+
+    def _refresh_tasks(self) -> None:
+        if not _widget_alive(self._tasks_tree):
+            return
+        entries = proc_registry.snapshot()
+        wanted = {str(e.id) for e in entries}
+        for iid in self._tasks_tree.get_children():
+            if iid not in wanted:
+                self._tasks_tree.delete(iid)
+        now = time.monotonic()
+        for entry in entries:
+            age = int(now - entry.started)
+            age_text = f"{age}s" if age < 120 else f"{age // 60}min"
+            values = (entry.kind, entry.pid or "-", age_text)
+            iid = str(entry.id)
+            if self._tasks_tree.exists(iid):
+                self._tasks_tree.item(iid, text=entry.label, values=values)
+            else:
+                self._tasks_tree.insert("", "end", iid=iid, text=entry.label, values=values)
+
+    def _selected_entry(self) -> proc_registry.Entry | None:
+        sel = self._tasks_tree.selection()
+        if not sel:
+            return None
+        return next((e for e in proc_registry.snapshot() if str(e.id) == sel[0]), None)
+
+    def _stop_selected_task(self) -> None:
+        entry = self._selected_entry()
+        if entry is None:
+            messagebox.showinfo("", "Selecione uma tarefa primeiro.")
+            return
+        self._stop_entries([entry])
+
+    def _stop_all_tasks(self) -> None:
+        entries = proc_registry.snapshot()
+        if not entries:
+            messagebox.showinfo("", "Não há tarefas em execução.")
+            return
+        if not messagebox.askyesno(
+            "Encerrar todas",
+            f"Encerrar as {len(entries)} tarefa(s) e subprocesso(s) em execução?",
+        ):
+            return
+        self._stop_entries(entries)
+
+    def _stop_entries(self, entries: list[proc_registry.Entry]) -> None:
+        def _work() -> None:
+            ok = sum(1 for entry in entries if proc_registry.stop_entry(entry))
+            with contextlib.suppress(tk.TclError, RuntimeError):
+                self.after(0, lambda: self._report_service(
+                    "Encerramento concluído.", ok, len(entries) - ok))
+
+        threading.Thread(target=_work, daemon=True, name="ProcMgr-Stop").start()
 
     def _do_stop_service(self, key: str) -> None:
         """Para o serviço interno identificado por key."""
@@ -1111,20 +1277,10 @@ class _CodisTab(tk.Frame):
                 app._chat_win = None
 
         elif key == "ia":
-            ia_attr = getattr(app, "_ia_panel", None) or getattr(
-                app, "_painel_ia", None
-            )
-            if ia_attr:
+            panel = getattr(app, "_painel_ia", None) or getattr(app, "_ia_panel", None)
+            if panel is not None and hasattr(panel, "_cancel"):
                 with contextlib.suppress(Exception):
-                    (
-                        ia_attr._cancel_stream()
-                        if hasattr(ia_attr, "_cancel_stream")
-                        else None
-                    )
-                with contextlib.suppress(Exception):
-                    ia_attr.pack_forget()
-                with contextlib.suppress(Exception):
-                    ia_attr.destroy()
+                    panel._cancel()
 
         elif key == "terminal":
             term = getattr(app, "_terminal", None)
@@ -1204,7 +1360,7 @@ class _CodisTab(tk.Frame):
 
         t = self._tmgr.theme
         dlg = tk.Toplevel(self)
-        dlg.title(f"Detalhes — {name}")
+        dlg.title(f"Detalhes - {name}")
         dlg.geometry("480x320")
         dlg.config(bg=t.panel_bg)
         safe_grab_set(dlg)
@@ -1277,7 +1433,6 @@ class _SysInfoBar(tk.Frame):
     """Barra com gráficos de CPU/RAM e info do sistema."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, collector: _DataCollector) -> None:
-        """Inicializa a barra de informações estáticas do sistema."""
         t = tmgr.theme
         super().__init__(parent, bg=t.sidebar_bg, width=170)
         self.pack_propagate(False)
@@ -1383,7 +1538,6 @@ class ProcessManagerPanel(tk.Frame):
     def __init__(
         self, parent: tk.Widget, tmgr: Any, cfg: Any, app_ref: Any | None = None
     ) -> None:
-        """Inicializa o painel de gerenciamento de processos."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr

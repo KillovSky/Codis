@@ -2,8 +2,8 @@
 
 Resumo rápido. A documentação completa (inventário por arquivo, fixtures, convenções e cobertura) vive em **[wiki/testes.md](../wiki/testes.md)**.
 
-- `tests/` - 70 arquivos, 1.683 casos, 100% headless (o `conftest.py` instala um stub de Tkinter e isola `CONFIG_DIR`).
-- `tests_gui/` - 191 funções de teste que exigem display real.
+- `tests/` - 97 arquivos. 2.341 casos, 100% headless (o `conftest.py` instala um stub de Tkinter e isola `CONFIG_DIR`).
+- `tests_gui/` - 324 funções de teste que exigem display real.
 
 ```bash
 pip install pytest pytest-cov

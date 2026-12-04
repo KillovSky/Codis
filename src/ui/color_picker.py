@@ -16,6 +16,7 @@ from collections.abc import Callable
 
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
+from src.theme.colors import hex_to_rgb
 from src.ui.grab_safe import safe_grab_set
 
 logger = logging.getLogger("Codis")
@@ -45,48 +46,15 @@ def detect_colors_in_line(line: str) -> list[tuple[int, int, str]]:
 
 
 def _hsl_to_rgb(h: int, s: float, l_: float) -> tuple[int, int, int]:
-    """Executa 'hsl to rgb' e retorna o resultado.
-
-    Args:
-        h: Parâmetro da operação.
-        s: Parâmetro da operação.
-        l: Parâmetro da operação.
-    """
     r, g, b = colorsys.hls_to_rgb(h / 360, l_, s)
     return int(r * 255), int(g * 255), int(b * 255)
 
 
-def _hex_to_rgb(hex_c: str) -> tuple[int, int, int]:
-    """Executa 'hex to rgb' e retorna o resultado.
-
-    Args:
-        hex_c: Parâmetro da operação.
-    """
-    hex_c = hex_c.lstrip("#")
-    if len(hex_c) == 3:
-        hex_c = "".join(c * 2 for c in hex_c)
-    return int(hex_c[0:2], 16), int(hex_c[2:4], 16), int(hex_c[4:6], 16)
-
-
 def _rgb_to_hex(r: int, g: int, b: int) -> str:
-    """Executa 'rgb to hex' e retorna o resultado.
-
-    Args:
-        r: Parâmetro da operação.
-        g: Parâmetro da operação.
-        b: Parâmetro da operação.
-    """
     return f"#{r:02X}{g:02X}{b:02X}"
 
 
 def _rgb_to_hsl(r: int, g: int, b: int) -> tuple[int, int, int]:
-    """Executa 'rgb to hsl' e retorna o resultado.
-
-    Args:
-        r: Parâmetro da operação.
-        g: Parâmetro da operação.
-        b: Parâmetro da operação.
-    """
     h, l_, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
     return round(h * 360), round(s * 100), round(l_ * 100)
 
@@ -112,7 +80,6 @@ class ColorPickerPopup(tk.Toplevel):
         initial: str = "#4a9eff",
         on_pick: Callable[[str], None] | None = None,
     ) -> None:
-        """Inicializa o popup de seleção de cores."""
         t = tmgr.theme
         super().__init__(parent)
         self.title(_t("ui.color_picker"))
@@ -127,7 +94,7 @@ class ColorPickerPopup(tk.Toplevel):
         self._hex_var = tk.StringVar(value=initial.upper())
 
         try:
-            r, g, b = _hex_to_rgb(initial)
+            r, g, b = hex_to_rgb(initial)
         except ValueError:
             r, g, b = 74, 158, 255
 
@@ -149,11 +116,6 @@ class ColorPickerPopup(tk.Toplevel):
         self.geometry(f"+{px - w // 2}+{py - h2 // 2}")
 
     def _build(self, t) -> None:
-        """Constrói os widgets e layout interno do componente.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         self._sv_size = 220
         sv_frame = tk.Frame(self, bg=t.floating_bg)
         sv_frame.pack(padx=12, pady=(12, 4))
@@ -383,7 +345,7 @@ class ColorPickerPopup(tk.Toplevel):
                 row.append(f"#{r:02X}{g:02X}{b:02X}")
             img_data.append("{" + " ".join(row) + "}")
 
-        try:
+        with contextlib.suppress(tk.TclError, AttributeError):
             small_img = tk.PhotoImage(width=small, height=small)
             small_img.put("\n".join(img_data))
 
@@ -396,8 +358,6 @@ class ColorPickerPopup(tk.Toplevel):
                 )
             self._sv_canvas.create_image(0, 0, anchor="nw", image=self._sv_img)
             self._sv_canvas.config(width=size, height=size)
-        except (tk.TclError, AttributeError):
-            pass
 
         cx = int(self._s * size)
         cy = int((1 - self._v) * size)
@@ -437,7 +397,7 @@ class ColorPickerPopup(tk.Toplevel):
                     i, j, i + 8, j + 8, fill=color, outline=""
                 )
 
-        r, g, b = _hex_to_rgb(self._hex_var.get())
+        r, g, b = hex_to_rgb(self._hex_var.get())
         for x in range(w):
             alpha = x / w
 
@@ -454,11 +414,6 @@ class ColorPickerPopup(tk.Toplevel):
         )
 
     def _rebuild_palette(self, t=None) -> None:
-        """Executa a operação 'rebuild palette'.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         if t is None:
             t = self._tmgr.theme
         for w in self._palette.winfo_children():
@@ -480,33 +435,18 @@ class ColorPickerPopup(tk.Toplevel):
             sw.bind("<Button-1>", lambda _, c=hex_c: self._set_hex(c))
 
     def _on_sv_click(self, e) -> None:
-        """Trata o evento 'sv click'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         size = self._sv_size
         self._s = max(0, min(1, e.x / size))
         self._v = max(0, min(1, 1 - e.y / size))
         self._update_from_hsv()
 
     def _on_hue_click(self, e) -> None:
-        """Trata o evento 'hue click'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         self._h = max(0, min(359, e.x / 220 * 360))
         self._draw_sv_canvas()
         self._draw_hue_slider()
         self._update_from_hsv()
 
     def _on_alpha_click(self, e) -> None:
-        """Trata o evento 'alpha click'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         self._alpha = max(0, min(1, e.x / 220))
         self._draw_alpha_slider()
 
@@ -515,18 +455,16 @@ class ColorPickerPopup(tk.Toplevel):
         hex_c = self._hex_var.get().strip()
         if not hex_c.startswith("#"):
             hex_c = "#" + hex_c
-        try:
-            r, g, b = _hex_to_rgb(hex_c)
+        with contextlib.suppress(ValueError, tk.TclError):
+            r, g, b = hex_to_rgb(hex_c)
             self._h, self._s, self._v = self._rgb_to_hsv(r, g, b)
             self._draw_sv_canvas()
             self._draw_hue_slider()
             self._update_from_hsv(update_hex=False)
-        except (ValueError, tk.TclError):
-            pass
 
     def _apply_rgb(self) -> None:
         """Lê os campos R, G, B e aplica a cor resultante ao seletor."""
-        try:
+        with contextlib.suppress(ValueError, tk.TclError):
             r = max(0, min(255, self._r_var.get()))
             g = max(0, min(255, self._g_var.get()))
             b = max(0, min(255, self._b_var.get()))
@@ -536,12 +474,10 @@ class ColorPickerPopup(tk.Toplevel):
             self._draw_sv_canvas()
             self._draw_hue_slider()
             self._update_from_hsv(update_rgb=False)
-        except (ValueError, tk.TclError):
-            pass
 
     def _apply_hsl(self) -> None:
         """Lê os campos H, S, L e aplica a cor resultante ao seletor."""
-        try:
+        with contextlib.suppress(ValueError, tk.TclError):
             h = self._hl_var.get()
             s = self._sl_var.get() / 100
             l_ = self._ll_var.get() / 100
@@ -552,22 +488,14 @@ class ColorPickerPopup(tk.Toplevel):
             self._draw_sv_canvas()
             self._draw_hue_slider()
             self._update_from_hsv(update_hsl=False)
-        except (ValueError, tk.TclError):
-            pass
 
     def _set_hex(self, hex_c: str) -> None:
-        """Define o valor de 'hex'.
-
-        Args:
-            hex_c: Parâmetro da operação.
-        """
         self._hex_var.set(hex_c.upper())
         self._apply_hex()
 
     def _update_from_hsv(
         self, *, update_hex=True, update_rgb=True, update_hsl=True
     ) -> None:
-        """Atualiza 'from hsv'."""
         r, g, b = (
             round(c * 255) for c in colorsys.hsv_to_rgb(self._h / 360, self._s, self._v)
         )
@@ -591,13 +519,6 @@ class ColorPickerPopup(tk.Toplevel):
 
     @staticmethod
     def _rgb_to_hsv(r: int, g: int, b: int) -> tuple[float, float, float]:
-        """Executa 'rgb to hsv' e retorna o resultado.
-
-        Args:
-            r: Parâmetro da operação.
-            g: Parâmetro da operação.
-            b: Parâmetro da operação.
-        """
         h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
         return h * 360, s, v
 
@@ -619,11 +540,6 @@ class ColorPickerPopup(tk.Toplevel):
 
     @classmethod
     def _add_recent(cls, hex_c: str) -> None:
-        """Executa a operação 'add recent'.
-
-        Args:
-            hex_c: Parâmetro da operação.
-        """
         if hex_c in cls._RECENT:
             cls._RECENT.remove(hex_c)
         cls._RECENT.append(hex_c)

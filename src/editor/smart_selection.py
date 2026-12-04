@@ -1,7 +1,7 @@
 """Codis - SmartSelection: expansão e contração de seleção semântica.
 
 Implementa o recurso de "Expand/Shrink Selection" do VS Code:
-- ``Alt+Shift+ -> `` (ou ``Ctrl+Shift+A``) expande a seleção para o próximo
+- ``Alt+Shift+ -> `` expande a seleção para o próximo
   nível semântico (palavra -> expressão -> linha -> bloco -> função -> arquivo).
 - ``Alt+Shift+ <- `` contrai a seleção para o nível anterior.
 
@@ -13,6 +13,7 @@ que a contração restaure exatamente a seleção antes da última expansão.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import tkinter as tk
@@ -50,11 +51,6 @@ class SmartSelection:
     """
 
     def __init__(self, txt: tk.Text) -> None:
-        """Inicializa o SmartSelection.
-
-        Args:
-            txt: Widget tk.Text do editor ao qual o sistema será associado.
-        """
         self._txt = txt
         self._history: list[tuple[str, str]] = []
 
@@ -324,14 +320,7 @@ class SmartSelection:
             return None
 
     def _expand_to_all(self, start: str, end: str) -> tuple[str, str] | None:
-        """Expande para o arquivo inteiro.
-
-        Args:
-            start: Índice Tkinter do início da seleção (não utilizado).
-            end: Índice Tkinter do fim da seleção (não utilizado).
-
-        Returns:
-        """
+        """Expande para o arquivo inteiro; ``start`` e ``end`` não são usados."""
         _ = start, end
         try:
             new = ("1.0", self._txt.index("end-1c"))
@@ -417,12 +406,10 @@ class SmartSelection:
         Returns:
             tuple[str, str] | None: Tupla (start_idx, end_idx) ou None.
         """
-        try:
+        with contextlib.suppress(tk.TclError):
             sel = self._txt.tag_ranges("sel")
             if sel:
                 return (str(sel[0]), str(sel[1]))
-        except tk.TclError:
-            pass
         return None
 
     def _apply_selection(self, start: str, end: str) -> None:

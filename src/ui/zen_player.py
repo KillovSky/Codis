@@ -302,7 +302,7 @@ class ZenPlayerView(tk.Frame):
         if self._compact or key not in self._pages:
             return
         self._page = key
-        for k, frame in self._pages.items():
+        for frame in self._pages.values():
             frame.pack_forget()
         self._pages[key].pack(fill="both", expand=True)
         for k, lbl in self._tab_labels.items():
@@ -400,7 +400,7 @@ class ZenPlayerView(tk.Frame):
         mode = self._player.repeat
         self._repeat_btn.set_kind("repeat_one" if mode == ZenMediaPlayer.REPEAT_ONE else "repeat")
         self._repeat_btn.set_active(mode != ZenMediaPlayer.REPEAT_OFF)
-        with contextlib.suppress(Exception):  # noqa: BLE001
+        with contextlib.suppress(Exception):
             self._cfg.set("zen_media_shuffle", self._player.shuffle)
             self._cfg.set("zen_media_repeat", mode)
 
@@ -418,7 +418,7 @@ class ZenPlayerView(tk.Frame):
         self._muted_from = None
         self._player.set_volume(int(round(frac * 100)))
         self._sync_volume_icon()
-        with contextlib.suppress(Exception):  # noqa: BLE001
+        with contextlib.suppress(Exception):
             self._cfg.set("zen_media_volume", self._player.volume)
 
     def _toggle_mute(self) -> None:
@@ -519,7 +519,7 @@ class ZenPlayerView(tk.Frame):
             try:
                 self._cover_photo = _rounded_photo(info.image, self._cover_size,
                                                    12 if not self._compact else 8)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("capa: %s", exc)
                 self._cover_photo = None
         elif final:
@@ -709,14 +709,14 @@ class ZenPlayerHost:
         if mode not in (MODE_FLOATING, MODE_DOCKED):
             return
         self._mode = mode
-        with contextlib.suppress(Exception):  # noqa: BLE001
+        with contextlib.suppress(Exception):
             self._cfg.set("zen_player_mode", mode)
         self._mount(mode)
 
     def toggle_pin(self) -> None:
         """Alterna "manter no topo" da janela flutuante."""
         self.pinned = not self.pinned
-        with contextlib.suppress(Exception):  # noqa: BLE001
+        with contextlib.suppress(Exception):
             self._cfg.set("zen_player_topmost", self.pinned)
         if self._win is not None:
             with contextlib.suppress(tk.TclError):

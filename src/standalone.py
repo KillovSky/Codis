@@ -6,6 +6,8 @@ _PANEL_REGISTRY como dados; apenas casos com UI extra (regex, player,
 acessibilidade, color-picker, archive) têm funções próprias.
 
 Uso:
+    python run.py --home              Tela inicial (área de trabalho com atalhos)
+    python run.py --editor [arq]      Editor completo (ignora a preferência startup_screen)
     python run.py --player            Zen Media Player
     python run.py --pomodoro          Pomodoro Timer
     python run.py --scratch           Bloco de Notas
@@ -44,6 +46,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import sys
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
@@ -61,9 +64,13 @@ def _bootstrap() -> tuple[tk.Tk, Any, Any]:
     """
     from src.config import ConfigManager
     from src.constants import CONFIG_DIR, PLUGINS_DIR, SNIPPETS_DIR, THEMES_DIR
+    from src.dpi import apply_windows_dpi_fix
+    from src.i18n import I18n
     from src.syntax.patterns import _compile_all_patterns
     from src.theme.base import _define_themes
     from src.theme.manager import ThemeManager, _patch_all_themes, _patch_theme
+    from src.ui.thread_safe_tk import install as install_thread_safe_tk
+    from src.ui.ui_scale import UIScaler
 
     for d in (CONFIG_DIR, PLUGINS_DIR, SNIPPETS_DIR, THEMES_DIR):
         with contextlib.suppress(OSError):
@@ -77,11 +84,19 @@ def _bootstrap() -> tuple[tk.Tk, Any, Any]:
 
     root = tk.Tk()
     root.withdraw()
+    install_thread_safe_tk(root)
+    apply_windows_dpi_fix(root)
 
     cfg = ConfigManager()
+    with contextlib.suppress(Exception):
+        I18n.get_instance().set_locale(cfg.get("language", "pt-BR"))
     tmgr = ThemeManager(cfg.get("theme", "fluent_dark"))
     _patch_theme(tmgr.theme)
     tmgr.apply_ttk()
+    try:
+        UIScaler(root, cfg).start()
+    except Exception as exc:
+        logger.warning("Escala da interface indisponível: %s", exc)
 
     return root, tmgr, cfg
 
@@ -138,7 +153,8 @@ class _PanelSpec:
         bg_attr:     atributo do Theme usado como bg da janela (ex.: ``"panel_bg"``).
         cls_path:    caminho dotted para a classe do painel (ex.: ``"src.ui.sql_studio.SQLStudioPanel"``).
         resizable:   tuple (w, h) para ``win.resizable()``.
-        post_build:  callable(panel, win, root, cfg) chamado após pack() do painel.
+        post_build:  callable(panel, win, root, cfg, path_arg) chamado após pack() do painel.
+        takes_cfg:   ``False`` para painéis cujo construtor é ``(parent, tmgr)``, sem a config.
     """
 
     __slots__ = (
@@ -149,6 +165,7 @@ class _PanelSpec:
         "cls_path",
         "resizable",
         "post_build",
+        "takes_cfg",
     )
 
     def __init__(
@@ -160,6 +177,7 @@ class _PanelSpec:
         cls_path: str = "",
         resizable: tuple[bool, bool] = (True, True),
         post_build: Callable | None = None,
+        takes_cfg: bool = True,
     ) -> None:
         self.title_i18n = title_i18n
         self.title_def = title_def
@@ -168,6 +186,7 @@ class _PanelSpec:
         self.cls_path = cls_path
         self.resizable = resizable
         self.post_build = post_build
+        self.takes_cfg = takes_cfg
 
 
 def _run_spec(spec: _PanelSpec, path_arg: str | None = None) -> None:
@@ -191,7 +210,7 @@ def _run_spec(spec: _PanelSpec, path_arg: str | None = None) -> None:
 
             mod = importlib.import_module(mod_path)
             cls = getattr(mod, cls_name)
-            panel = cls(win, tmgr, cfg)
+            panel = cls(win, tmgr, cfg) if spec.takes_cfg else cls(win, tmgr)
             panel.pack(fill="both", expand=True)
             if spec.post_build:
                 spec.post_build(panel, win, root, cfg, path_arg)
@@ -243,6 +262,7 @@ _REGISTRY: dict[str, _PanelSpec] = {
         "720x540",
         "sidebar_bg",
         "src.ui.scratchpad.ScratchpadPane",
+        takes_cfg=False,
     ),
     "--rest": _PanelSpec(
         "standalone.rest.title",
@@ -357,6 +377,36 @@ _REGISTRY: dict[str, _PanelSpec] = {
 }
 
 _REGISTRY["--preview"] = _REGISTRY["--render"]
+_REGISTRY["--encode"] = _PanelSpec(
+    "standalone.encode.title",
+    "Codis - Codificadores",
+    "860x680",
+    "panel_bg",
+    "src.ui.toolbox_panels.EncodersPanel",
+)
+_REGISTRY["--generate"] = _PanelSpec(
+    "standalone.generate.title",
+    "Codis - Geradores",
+    "760x560",
+    "panel_bg",
+    "src.ui.toolbox_panels.GeneratorsPanel",
+)
+_REGISTRY["--hex"] = _PanelSpec(
+    "standalone.hex.title",
+    "Codis - Visualizador Hex",
+    "1000x680",
+    "panel_bg",
+    "src.ui.toolbox_panels.HexViewerPanel",
+    post_build=_post_load_file,
+)
+_REGISTRY["--serve"] = _PanelSpec(
+    "standalone.serve.title",
+    "Codis - Servidor Local",
+    "720x560",
+    "panel_bg",
+    "src.ui.toolbox_panels.ServerPanel",
+    post_build=_post_workspace,
+)
 _REGISTRY["--procs"] = _REGISTRY["--processes"]
 _REGISTRY["--calc"] = _REGISTRY["--calculator"]
 
@@ -490,29 +540,39 @@ def run_diff(file_a: str | None = None, file_b: str | None = None) -> None:
     _mainloop(root, win)
 
 
+def _center_host(root: tk.Tk) -> tk.Toplevel:
+    """Janela de 1x1 pixel no centro da tela para servir de pai a diálogos.
+
+    A raiz fica oculta e um diálogo ``transient`` de uma janela oculta pode nem aparecer;
+    um pai visível também faz o diálogo abrir centralizado em vez de no canto da tela.
+    """
+    host = tk.Toplevel(root)
+    host.overrideredirect(True)
+    host.geometry(f"1x1+{root.winfo_screenwidth() // 2}+{root.winfo_screenheight() // 2}")
+    host.update_idletasks()
+    return host
+
+
 def run_color_picker() -> None:
-    """Abre o Color Picker standalone."""
-    try:
-        from src.ui.color_picker import ColorPickerDialog  # noqa: PLC0415
-    except ImportError:
-        ColorPickerDialog = None  # type: ignore[assignment,misc]
+    """Abre o Color Picker standalone; \"Inserir\" copia a cor escolhida para a área de transferência."""
+    from src.ui.color_picker import ColorPickerPopup
 
     root, tmgr, _ = _bootstrap()
+
+    def _copy(color: str) -> None:
+        with contextlib.suppress(tk.TclError):
+            root.clipboard_clear()
+            root.clipboard_append(color)
+            root.update()
+
     try:
-        if ColorPickerDialog is None:
-            raise ImportError("ColorPickerDialog not available")
-        dialog = ColorPickerDialog(
-            root, tmgr, initial_color="#4f9eff", on_pick=lambda _c: None
-        )
-        dialog.protocol("WM_DELETE_WINDOW", lambda: (
-            dialog.destroy(), root.destroy()))
-        root.deiconify()
-        root.withdraw()
-        root.mainloop()
+        popup = ColorPickerPopup(_center_host(root), tmgr, "#4f9eff", _copy)
     except Exception as exc:
         logger.warning("ColorPicker não disponível: %s", exc)
         with contextlib.suppress(tk.TclError):
             root.destroy()
+        return
+    _mainloop(root, popup)
 
 
 def run_snippets() -> None:
@@ -562,16 +622,13 @@ def run_accessibility() -> None:
     root, tmgr, cfg = _bootstrap()
     try:
         mgr = AccessibilityManager(None, cfg, tmgr)
-        win = AccessibilityPanel(root, mgr, tmgr)
-        win.protocol("WM_DELETE_WINDOW", lambda: (
-            win.destroy(), root.destroy()))
-        root.deiconify()
-        root.withdraw()
-        root.mainloop()
+        win = AccessibilityPanel(_center_host(root), mgr, tmgr)
     except Exception as exc:
         logger.warning("AccessibilityPanel não disponível: %s", exc)
         with contextlib.suppress(tk.TclError):
             root.destroy()
+        return
+    _mainloop(root, win)
 
 
 def run_git(directory: str | None = None) -> None:
@@ -627,6 +684,117 @@ def run_plugins() -> None:
         _fallback_label(win, t.panel_bg, t.fg,
                         f"Plugins não disponível:\n{exc}")
     _mainloop(root, win)
+
+
+def _open_in_editor(target: str, line: int | None = None) -> None:
+    """Abre ``target`` (e a linha, se houver) numa janela do editor, sem bloquear a ferramenta."""
+    from src.pyexec import spawn_codis
+
+    spec = f"{target}:{line}" if line else str(target)
+    with contextlib.suppress(OSError):
+        spawn_codis(["--editor", spec])
+
+
+def _standalone_dialog(window: tk.Toplevel) -> tk.Toplevel:
+    """Solta uma janela do vínculo ``transient`` com a raiz oculta.
+
+    Janelas feitas para o editor se declaram filhas da janela principal; aqui a raiz
+    fica escondida e, em alguns sistemas, a filha de uma janela escondida também some.
+    """
+    with contextlib.suppress(tk.TclError):
+        window.wm_transient("")
+    return window
+
+
+def _tool_window(root: tk.Tk, tmgr: Any, title: str, size: str) -> tk.Toplevel:
+    win = tk.Toplevel(root)
+    win.title(title)
+    win.geometry(size)
+    win.config(bg=tmgr.theme.panel_bg)
+    return win
+
+
+def run_settings() -> None:
+    """Abre a janela de Configurações do Codis."""
+    from src.ui.settings_window import SettingsWindow
+
+    root, tmgr, cfg = _bootstrap()
+    _mainloop(root, _standalone_dialog(SettingsWindow(root, tmgr, cfg)))
+
+
+def run_trash(directory: str | None = None) -> None:
+    """Abre a Lixeira do Codis para uma pasta."""
+    from src.i18n import _t
+    from src.ui.trash_manager import TrashPanel
+
+    root, tmgr, cfg = _bootstrap()
+    workdir = Path(directory).resolve() if directory else Path.cwd()
+    win = _tool_window(root, tmgr, _t("standalone.trash.title", "Codis - Lixeira"), "760x560")
+    TrashPanel(win, tmgr, cfg, workspace=workdir).pack(fill="both", expand=True)
+    _mainloop(root, win)
+
+
+def run_time() -> None:
+    """Abre o painel de tempo de código."""
+    from src.i18n import _t
+    from src.ui.time_tracker import TimeTrackerModel, TimeTrackerPanel
+
+    root, tmgr, _cfg = _bootstrap()
+    win = _tool_window(root, tmgr, _t("standalone.time.title", "Codis - Tempo de código"), "560x640")
+    TimeTrackerPanel(win, tmgr, TimeTrackerModel()).pack(fill="both", expand=True)
+    _mainloop(root, win)
+
+
+def run_performance() -> None:
+    """Abre a janela do modo desempenho."""
+    from src.ui.performance_panel import PerformancePanel
+
+    root, tmgr, cfg = _bootstrap()
+    _mainloop(root, _standalone_dialog(PerformancePanel(root, cfg, tmgr)))
+
+
+def run_deps(directory: str | None = None) -> None:
+    """Abre o grafo de dependências Python de uma pasta."""
+    from src.i18n import _t
+    from src.ui.dependency_graph import DependencyGraphPanel
+
+    root, tmgr, _cfg = _bootstrap()
+    workdir = Path(directory).resolve() if directory else Path.cwd()
+    win = _tool_window(root, tmgr, _t("standalone.deps.title", "Codis - Dependências") + f" - {workdir.name}", "900x680")
+    DependencyGraphPanel(
+        win, tmgr, workspace=workdir, on_open_file=lambda path: _open_in_editor(str(path))
+    ).pack(fill="both", expand=True)
+    _mainloop(root, win)
+
+
+def run_search(directory: str | None = None) -> None:
+    """Busca texto ou expressão regular nos arquivos de uma pasta."""
+    from src.i18n import _t
+    from src.ui.find_in_files import FindInFilesPanel
+
+    root, tmgr, cfg = _bootstrap()
+    workdir = Path(directory).resolve() if directory else Path.cwd()
+    win = _tool_window(root, tmgr, _t("standalone.search.title", "Codis - Buscar em arquivos") + f" - {workdir.name}", "860x640")
+    FindInFilesPanel(
+        win,
+        tmgr,
+        cfg,
+        get_root=lambda: workdir,
+        get_editor=lambda: None,
+        on_open=lambda path, line=None: _open_in_editor(str(path), line),
+    ).pack(fill="both", expand=True)
+    _mainloop(root, win)
+
+
+def run_new_project() -> None:
+    """Cria um projeto a partir de um template e o abre no editor."""
+    from src.ui.project_templates import ProjectTemplateDialog, TemplateStore
+
+    root, tmgr, cfg = _bootstrap()
+    dialog = ProjectTemplateDialog(
+        root, tmgr, TemplateStore(), on_open=lambda path: _open_in_editor(str(path)), cfg=cfg
+    )
+    _mainloop(root, _standalone_dialog(dialog))
 
 
 def run_ssh() -> None:
@@ -710,7 +878,18 @@ def _make_registry_runner(flag: str) -> Callable:
     return _run
 
 
+def run_home() -> None:
+    """Abre a tela inicial: uma área de trabalho com atalhos para o editor e as ferramentas."""
+    from src.ui.launcher import LauncherPanel
+
+    root, tmgr, cfg = _bootstrap()
+    win = tk.Toplevel(root)
+    LauncherPanel(win, tmgr, cfg).pack(fill="both", expand=True)
+    _mainloop(root, win)
+
+
 _SPECIAL: dict[str, Callable] = {
+    "--home": run_home,
     "--player": run_player,
     "--regex": run_regex,
     "--diff": run_diff,
@@ -724,6 +903,13 @@ _SPECIAL: dict[str, Callable] = {
     "--plugins": run_plugins,
     "--ssh": run_ssh,
     "--archive": run_archive,
+    "--settings": run_settings,
+    "--trash": run_trash,
+    "--time": run_time,
+    "--performance": run_performance,
+    "--deps": run_deps,
+    "--search": run_search,
+    "--new-project": run_new_project,
 }
 
 run_pomodoro = _make_registry_runner("--pomodoro")
@@ -745,6 +931,7 @@ run_render = _make_registry_runner("--render")
 run_stats = _make_registry_runner("--stats")
 
 _ALL_MODES: dict[str, str] = {
+    "--home": "Tela Inicial (área de trabalho)",
     "--player": "Zen Media Player",
     "--pomodoro": "Pomodoro Timer",
     "--scratch": "Bloco de Notas",
@@ -774,6 +961,17 @@ _ALL_MODES: dict[str, str] = {
     "--plugins": "Gerenciador de Plugins",
     "--ssh": "Conexão SSH Remota",
     "--archive": "Visualizador de Arquivo  [file]",
+    "--encode": "Codificadores (Base64, URL, hash, JWT)",
+    "--generate": "Geradores (UUID, senha, lorem, timestamp)",
+    "--hex": "Visualizador Hex  [file]",
+    "--serve": "Servidor Local com recarga  [dir]",
+    "--search": "Buscar em Arquivos  [dir]",
+    "--deps": "Grafo de Dependências  [dir]",
+    "--trash": "Lixeira  [dir]",
+    "--time": "Tempo de Código",
+    "--performance": "Modo Desempenho",
+    "--settings": "Configurações",
+    "--new-project": "Novo Projeto (templates)",
 }
 
 
@@ -794,7 +992,15 @@ def _print_help() -> None:
     print("    python run.py --paint foto.png")
     print("    python run.py --render index.html")
     print("    python run.py arquivo.py          (abre no editor)")
+    print("    python run.py --editor            (editor, mesmo com startup_screen = launcher)")
     print()
+
+
+def _starts_with_home() -> bool:
+    """``True`` se a preferência ``startup_screen`` manda abrir pela tela inicial."""
+    from src.config import ConfigManager
+
+    return ConfigManager().get("startup_screen", "editor") == "launcher"
 
 
 def dispatch(argv: list[str]) -> bool:
@@ -804,8 +1010,16 @@ def dispatch(argv: list[str]) -> bool:
         True  se um modo standalone foi executado (processo deve encerrar).
         False se nenhum modo foi identificado (execução normal do editor).
     """
-    if not argv:
+    if "--editor" in argv:
+        # Abre o editor completo mesmo com ``startup_screen = launcher``; a flag não é um arquivo.
+        sys.argv[:] = [arg for arg in sys.argv if arg != "--editor"]
         return False
+
+    if not argv:
+        if not _starts_with_home():
+            return False
+        run_home()
+        return True
 
     flag = argv[0].lower()
 
@@ -834,6 +1048,11 @@ def dispatch(argv: list[str]) -> bool:
         "--preview",
         "--stats",
         "--archive",
+        "--hex",
+        "--serve",
+        "--search",
+        "--deps",
+        "--trash",
     }
     if flag in _with_one_arg:
         fn = _SPECIAL.get(flag) or _make_registry_runner(flag)

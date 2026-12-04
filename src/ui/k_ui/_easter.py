@@ -18,6 +18,7 @@ COMO USAR:
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import random
@@ -75,7 +76,6 @@ class KUEasterEggs:
         spawn_star_birth: Callable[[], None],
         spawn_nova_burst: Callable[[], None],
     ) -> None:
-        """Inicializa o controlador de easter eggs da KUI."""
         self._root = root
         self._get_engine = get_engine
         self._toast = toast
@@ -110,7 +110,7 @@ class KUEasterEggs:
             return True
 
         focused: tk.Misc | None = None
-        with __import__("contextlib").suppress(tk.TclError):
+        with contextlib.suppress(tk.TclError):
             focused = self._root.focus_get()
 
         if focused is None:
@@ -143,11 +143,6 @@ class KUEasterEggs:
             handler(eng)
 
     def _egg_konami(self, eng: Any) -> None:
-        """Executa a operação 'egg konami'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if not eng:
             return
         for i in range(5):
@@ -166,11 +161,6 @@ class KUEasterEggs:
         self._toast("🌌 K O N A M I - SUPERNOVA CÓSMICA!", "info", 5000)
 
     def _egg_codis(self, eng: Any) -> None:
-        """Executa a operação 'egg codis'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if not eng:
             return
         for i in range(3):
@@ -179,20 +169,10 @@ class KUEasterEggs:
         self._toast("⚛ C O D I S - Motor Quântico Ativo!", "info", 4000)
 
     def _egg_space(self, eng: Any) -> None:
-        """Executa a operação 'egg space'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         self._root.after(0, self._spawn_star_birth)
         self._toast("✨ S P A C E - Nascimento Estelar!", "info", 3500)
 
     def _egg_nova(self, eng: Any) -> None:
-        """Executa a operação 'egg nova'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if eng:
             eng.trigger_flash()
             self._root.after(100, eng.trigger_flash)
@@ -201,11 +181,6 @@ class KUEasterEggs:
         self._toast("💥 N O V A - Explosão Estelar!", "info", 3500)
 
     def _egg_alien(self, eng: Any) -> None:
-        """Executa a operação 'egg alien'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if not eng:
             return
         W2 = eng.winfo_width() or 1200
@@ -247,11 +222,6 @@ class KUEasterEggs:
         self._toast("👽 A L I E N - Contato Extraterrestre!", "info", 5000)
 
     def _egg_nier(self, eng: Any) -> None:
-        """Executa a operação 'egg nier'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if not eng:
             return
         W2 = eng.winfo_width() or 1200
@@ -293,31 +263,16 @@ class KUEasterEggs:
         self._toast("🏚 N I E R - Legado da Humanidade", "info", 6000)
 
     def _egg_glitch(self, eng: Any) -> None:
-        """Executa a operação 'egg glitch'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if eng:
             eng.trigger_cosmic_glitch(120)
         self._toast("⚡ G L I T C H - Anomalia Forçada!", "info", 3000)
 
     def _egg_reset(self, eng: Any) -> None:
-        """Executa a operação 'egg reset'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if eng:
             eng._trigger_big_bang()
         self._toast("💥 R E S E T - Big Bang Manual!", "info", 4000)
 
     def _egg_freeze(self, eng: Any) -> None:
-        """Executa a operação 'egg freeze'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if not eng:
             return
         eng._frozen = not eng._frozen
@@ -327,11 +282,6 @@ class KUEasterEggs:
             self._toast("▶ F R E E Z E - Animação Retomada", "info", 2000)
 
     def _egg_horror(self, eng: Any) -> None:
-        """Executa a operação 'egg horror'.
-
-        Args:
-            eng: Parâmetro da operação.
-        """
         if not eng:
             return
         eng._horror_msg_cd = 1

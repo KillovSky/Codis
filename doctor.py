@@ -13,7 +13,6 @@ Uso:
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import platform
@@ -105,24 +104,40 @@ def check_tkinter(report: Report) -> None:
         report.add("Tkinter", "error", "não encontrado", fix=fix)
 
 
-def check_optional_dependency(
-    report: Report, module: str, package: str, feature: str
-) -> None:
-    spec = importlib.util.find_spec(module)
-    if spec is not None:
-        try:
-            mod = importlib.import_module(module)
-            version = getattr(mod, "__version__", "desconhecida")
-            report.add(package, "ok", f"v{version} — {feature}")
-        except Exception:
-            report.add(package, "ok", f"instalado — {feature}")
-    else:
-        report.add(
-            package,
-            "warn",
-            f"ausente — {feature} ficará desativado",
-            fix=f"pip install {package}",
-        )
+def check_dependencies(report: Report) -> None:
+    """Dependências opcionais e de build, a partir do mesmo catálogo do Gerenciador de Pacotes.
+
+    A verificação não importa os pacotes (``python-mpv`` sem a libmpv levantaria ``OSError``).
+    """
+    sys.path.insert(0, str(Path(__file__).parent))
+    try:
+        from src import dep_catalog as dc
+    except ImportError:
+        report.add("Dependências", "warn", "catálogo src/dep_catalog.py não encontrado")
+        return
+    finally:
+        sys.path.pop(0)
+
+    shown = dc.BATCH_GROUPS | {"build"}
+    for status in dc.check_all():
+        dep = status.dep
+        if dep.group not in shown or (dep.group == "build" and dep.pkg != "pyinstaller"):
+            continue
+        version = f"v{status.version} - " if status.version else ""
+        if status.state == dc.OK:
+            report.add(dep.pkg, "ok", f"{version}{dep.desc}")
+        elif status.state == dc.OUTDATED:
+            report.add(
+                dep.pkg, "warn", f"v{status.version}, abaixo do mínimo {dep.min} - {dep.desc}",
+                fix=f'pip install -U "{dep.spec}"',
+            )
+        elif status.state in (dc.NO_LIB, dc.BLOCKED):
+            report.add(
+                dep.pkg, "warn", f"falta a biblioteca do sistema - {dep.desc}", fix=dc.lib_help(dep)
+            )
+        else:
+            effect = "necessário apenas para compilar o Codis" if dep.group == "build" else "recurso ficará desativado"
+            report.add(dep.pkg, "warn", f"ausente - {dep.desc} ({effect})", fix=f'pip install "{dep.spec}"')
 
 
 def check_git(report: Report) -> None:
@@ -139,7 +154,7 @@ def check_git(report: Report) -> None:
         report.add(
             "Git",
             "warn",
-            "não encontrado no PATH — git panel ficará desativado",
+            "não encontrado no PATH - git panel ficará desativado",
             fix="https://git-scm.com/downloads",
         )
 
@@ -155,7 +170,7 @@ def check_display(report: Report) -> None:
             report.add(
                 "Display (Wayland)",
                 "warn",
-                f"WAYLAND_DISPLAY={wayland} sem DISPLAY — Tkinter requer XWayland",
+                f"WAYLAND_DISPLAY={wayland} sem DISPLAY - Tkinter requer XWayland",
                 fix="Verifique se XWayland está instalado e ativo, ou rode com GDK_BACKEND=x11",
             )
         else:
@@ -169,34 +184,12 @@ def check_display(report: Report) -> None:
         report.add("Display", "ok", f"{system} gerencia display nativamente")
 
 
-def check_pyinstaller(report: Report) -> None:
-    spec = importlib.util.find_spec("PyInstaller")
-    if spec is not None:
-        try:
-            import PyInstaller
-
-            report.add(
-                "PyInstaller",
-                "ok",
-                f"v{PyInstaller.__version__} — build de binário disponível",
-            )
-        except Exception:
-            report.add("PyInstaller", "ok", "instalado")
-    else:
-        report.add(
-            "PyInstaller",
-            "warn",
-            "ausente — necessário apenas para gerar binários (package_codis.py)",
-            fix="pip install pyinstaller",
-        )
-
-
 def check_locales(report: Report) -> None:
     locales_dir = Path(__file__).parent / "src" / "locales"
     if not locales_dir.exists():
         report.add("Locales", "warn", "pasta src/locales/ não encontrada")
         return
-    files = list(locales_dir.glob("*.json"))
+    files = [f for f in locales_dir.glob("*.json") if not f.name.startswith(".")]
     if files:
         report.add("Locales", "ok", f"{len(files)} idioma(s) encontrado(s)")
     else:
@@ -212,7 +205,7 @@ def check_venv(report: Report) -> None:
         report.add(
             "Ambiente virtual",
             "warn",
-            "não detectado — recomendado para desenvolvimento",
+            "não detectado - recomendado para desenvolvimento",
             fix="python -m venv .venv && source .venv/bin/activate  (Linux/macOS)\n"
             "         python -m venv .venv && .venv\\Scripts\\activate     (Windows)",
         )
@@ -226,35 +219,19 @@ def run_all_checks() -> Report:
     check_venv(report)
     check_git(report)
     check_display(report)
-    check_pyinstaller(report)
     check_locales(report)
 
-    optional_deps = [
-        ("PIL", "Pillow", "renderização de imagens, paint panel"),
-        ("send2trash", "send2trash", "lixeira nativa do SO"),
-        ("markdown", "markdown", "preview de Markdown"),
-        ("psutil", "psutil", "monitor de CPU/RAM"),
-        ("websockets", "websockets", "colaboração em tempo real"),
-        ("pygments", "Pygments", "exportação HTML com highlight"),
-        ("charset_normalizer", "charset-normalizer", "detecção de encoding"),
-    ]
-    for module, package, feature in optional_deps:
-        check_optional_dependency(report, module, package, feature)
-
-    if platform.system() == "Windows":
-        check_optional_dependency(
-            report, "winpty", "pywinpty", "terminal com PTY completo"
-        )
+    check_dependencies(report)
 
     return report
 
 
 def print_report(report: Report, verbose: bool = False) -> None:
-    print(_bold("\n🩺 Codis Doctor — Diagnóstico de Ambiente\n"))
+    print(_bold("\nCodis Doctor - Diagnóstico de Ambiente\n"))
     print(f"  Sistema: {platform.platform()}")
     print(f"  Python:  {sys.executable}\n")
 
-    icons = {"ok": _ok("✓"), "warn": _warn("⚠"), "error": _err("✗")}
+    icons = {"ok": _ok("✓"), "warn": _warn("!"), "error": _err("✗")}
 
     for check in report.checks:
         icon = icons[check.status]
@@ -269,11 +246,11 @@ def print_report(report: Report, verbose: bool = False) -> None:
     elif report.has_warnings:
         print(
             _warn(
-                "⚠ Tudo funcional, mas algumas funcionalidades opcionais estão desativadas."
+                "Tudo funcional, mas algumas funcionalidades opcionais estão desativadas."
             )
         )
     else:
-        print(_ok("✓ Ambiente perfeito! Tudo pronto para rodar o Codis."))
+        print(_ok("✓ Ambiente OK. Tudo pronto para rodar o Codis."))
     print()
 
 

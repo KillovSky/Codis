@@ -83,7 +83,7 @@ def _parse_entry(entry) -> dict[str, str]:
     """Converte uma entrada de playlist em dicionário ``{name, url}``.
 
     Aceita strings simples (caminhos ou URLs) ou dicionários já formatados.
-    Para URLs do YouTube extrai um name legível do ID de vídeo.
+    Para URLs do YouTube extrai um nome legível do ID de vídeo.
 
     Args:
         entry: String de caminho/URL ou dicionário com chaves ``name`` e ``url``.
@@ -631,7 +631,7 @@ class ZenMediaPlayer:
                 cb(*args)
             except tk.TclError:
                 continue
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("ouvinte de %s falhou", kind)
 
     def _spawn_mpv(self, url: str, gen: int) -> None:
@@ -1002,7 +1002,6 @@ class ZenPlaylistPopup:
         fg_dim: str,
         accent: str,
     ) -> None:
-        """Inicializa o popup de playlist do player zen."""
         self._player = player
         self._destroyed = False
 
@@ -1143,7 +1142,7 @@ class ZenPlaylistPopup:
 class ZenMiniOrb:
     """
     Floating mini-player redesenhado: pílula arredondada com ícone animado,
-    glow pulsante, name da faixa truncado, barra de progresso e tempo.
+    glow pulsante, nome da faixa truncado, barra de progresso e tempo.
     Clique único expande para o HUD completo; arrastar move pela tela.
 
     Args:
@@ -1166,7 +1165,6 @@ class ZenMiniOrb:
         on_expand: Callable | None = None,
         tmgr=None,
     ) -> None:
-        """Inicializa o mini orb flutuante do player zen."""
         t = tmgr.theme if tmgr else None
         accent = getattr(t, "accent", "#7c4dff") if t else "#7c4dff"
         bg = getattr(t, "floating_bg", "#111127") if t else "#111127"
@@ -1505,7 +1503,6 @@ class ZenMediaDialog:
     """
 
     def __init__(self, parent: tk.Widget, tmgr, player: ZenMediaPlayer, cfg) -> None:
-        """Inicializa o diálogo principal do player de mídia zen."""
         t = tmgr.theme if tmgr else None
         bg = getattr(t, "floating_bg", "#06061a") if t else "#06061a"
         borda = getattr(t, "accent", "#7c4dff") if t else "#7c4dff"

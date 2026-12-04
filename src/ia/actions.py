@@ -144,7 +144,6 @@ class SkillRegistry:
     """
 
     def __init__(self) -> None:
-        """Inicializa o registro de skills de IA."""
         self._skills: dict[str, Skill] = {}
         self._loaded: bool = False
 
@@ -286,6 +285,7 @@ class SkillRegistry:
         """Retorna todas as skills carregadas, ordenadas por id."""
         self._ensure_loaded()
         return sorted(self._skills.values(), key=lambda s: s.id)
+
 
 skill_registry: SkillRegistry = SkillRegistry()
 

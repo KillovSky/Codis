@@ -1,11 +1,11 @@
-"""Codis - Easter Eggs 🥚
+"""Codis - Easter Eggs.
 
-Difficulty tiers:
-  ★☆☆☆☆  Trivial  - just type something obvious
-  ★★☆☆☆  Easy     - slightly hidden
-  ★★★☆☆  Medium   - requires knowing the codebase
-  ★★★★☆  Hard     - obscure key sequences or timing
-  ★★★★★  Legendary- combine multiple eggs or reverse-engineer
+Níveis de dificuldade:
+  ★☆☆☆☆  Trivial   - basta digitar algo óbvio
+  ★★☆☆☆  Fácil     - um pouco escondido
+  ★★★☆☆  Médio     - exige conhecer o código
+  ★★★★☆  Difícil   - sequências de teclas obscuras ou dependentes de tempo
+  ★★★★★  Lendário  - combinar vários ovos ou fazer engenharia reversa
 """
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ class SequenceWatcher:
     """
 
     def __init__(self) -> None:
-        """Inicializa o despachante de comandos."""
         self._triggers: dict[str, Callable] = {}
         self._arg_triggers: dict[str, Callable[[str], None]] = {}
 
@@ -832,12 +831,10 @@ class EasterEggManager:
 
         panel = self._doom_panel
         if panel is not None:
-            try:
+            with contextlib.suppress(tk.TclError):
                 if panel.winfo_exists():
                     panel.focus_game()
                     return
-            except tk.TclError:
-                pass
             self._doom_panel = None
 
         try:
@@ -879,13 +876,11 @@ class EasterEggManager:
 
         panel = self._embed_panel
         if panel is not None:
-            try:
+            with contextlib.suppress(tk.TclError):
                 if panel.winfo_exists():
                     self._notify(_t("embed.already", "Já há um programa incorporado; devolva-o antes."))
                     panel.focus_game()
                     return
-            except tk.TclError:
-                pass
             self._embed_panel = None
 
         container = self._get_container() if self._get_container else None

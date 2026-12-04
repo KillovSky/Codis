@@ -17,27 +17,33 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import TYPE_CHECKING, Any
 
+from src import proc_registry
 from src.constants import (
     APP_CODENAME,
     APP_NAME,
     APP_VERSION,
+    DISCORD_URL,
     FONT_MONO,
     FONT_UI,
     LANG_LABEL,
     PLUGINS_DIR,
+    REPO_URL,
     SESSIONS_FILE,
 )
 from src.editor.pane import EditorPane
 from src.i18n import _t
+from src.pyexec import spawn_codis
 from src.theme.base import THEMES
 from src.ui.color_picker import ColorPickerPopup, detect_colors_in_line
 from src.ui.file_timeline import FileTimeline
 from src.ui.grab_safe import safe_grab_set
-from src.ui.welcome import WelcomeScreen
+from src.ui.welcome import WelcomeScreen, existing_recent_folders
+from src.updater import UpdateManager
 from src.updater.dialog import open_update_dialog
 
 if TYPE_CHECKING:
@@ -142,7 +148,7 @@ class _AppToolsMixin:
             if e.modified and e.path:
                 try:
                     ok = e.save() is not False
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("Autosave falhou em '%s': %s", e.path, exc)
                     ok = False
                 if not ok:
@@ -195,12 +201,36 @@ class _AppToolsMixin:
                     self._open_file(p)
                     restored = True
 
-        active = session.get("active_tab", 0)
-        if restored and 0 <= active < len(self._editors):
+        active = self._session_active_index(session)
+        if restored and active is not None:
             with contextlib.suppress(tk.TclError):
                 self._select_tab(active)
         elif not restored and self._cfg.get("show_welcome", True):
             self._show_welcome()
+
+    def _active_session_file(self) -> str | None:
+        """Caminho do arquivo da aba ativa, para reativá-la pelo nome e não pela posição."""
+        if 0 <= self._active_idx < len(self._editors):
+            path = self._editors[self._active_idx].path
+            return str(path) if path else None
+        return None
+
+    def _session_active_index(self, session: dict[str, Any]) -> int | None:
+        """Índice da aba a ativar ao restaurar a sessão.
+
+        A posição salva não vale quando há abas sem nome ou arquivos que sumiram (os índices
+        deslocam), então o arquivo ativo tem prioridade; a posição só serve a sessões antigas.
+        """
+        target = session.get("active_file")
+        if target:
+            found = self._find_editor_for_path(Path(target))
+            if found is not None:
+                return found
+        elif "active_file" not in session:
+            index = session.get("active_tab", 0)
+            if isinstance(index, int) and 0 <= index < len(self._editors):
+                return index
+        return 0 if self._editors else None
 
     def _save_session(self) -> None:
         """Salva a sessão atual (arquivos abertos, workspace, etc.) no disco."""
@@ -209,6 +239,7 @@ class _AppToolsMixin:
                 "workspace": str(self._workspace) if self._workspace else None,
                 "files": [str(e.path) for e in self._editors if e.path],
                 "active_tab": max(0, self._active_idx),
+                "active_file": self._active_session_file(),
                 "codis_ver": APP_VERSION,
             }
             SESSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -223,6 +254,14 @@ class _AppToolsMixin:
         try:
             PLUGINS_DIR.mkdir(parents=True, exist_ok=True)
             self._plugin_loader.load_all()
+            try:
+                self._ext_runtime.activate_all()
+            except Exception:
+                logger.warning("Falha ao ativar extensões importadas", exc_info=True)
+            try:
+                self._ext_code_manager().restore()
+            except Exception:
+                logger.warning("Falha ao restaurar extensões com código", exc_info=True)
             n = len(self._plugin_loader.plugins)
             errs = len(self._plugin_loader.errors)
             if n:
@@ -240,6 +279,69 @@ class _AppToolsMixin:
                     logger.warning("Plugin '%s':\n%s", pid, tb)
         except (OSError, ImportError, RuntimeError) as exc:
             logger.warning("Plugin load error: %s", exc)
+        if not getattr(self, "_plugins_started", False):
+            self._plugins_started = True
+            self._bind_pane_providers()
+            self._root.after_idle(self._finish_plugin_startup)
+
+    def _plugin_context_items(self, context: str, target: Any) -> list[tuple[str, Callable[[], None]]]:
+        """Itens que plugins adicionaram ao menu de contexto ``context``."""
+        items: list[tuple[str, Callable[[], None]]] = []
+        for ext in self._extensions.get("context_menu", context):
+            if ext.when is not None:
+                try:
+                    if not ext.when():
+                        continue
+                except Exception:
+                    continue
+            handler = ext.fn
+
+            def action(h=handler, owner=ext.owner) -> None:
+                try:
+                    h() if target is None else h(target)
+                except Exception as exc:
+                    logger.warning("Item de menu de contexto de %s falhou: %s", owner, exc)
+
+            items.append((ext.label, action))
+        return items
+
+    def _bind_pane_providers(self) -> None:
+        from src.editor.pane import EditorPane
+        from src.ui.file_tree import FileTree
+
+        EditorPane.format_provider = lambda pane: self._plugin_formatted(pane)
+        EditorPane.context_provider = self._plugin_context_items
+        FileTree.context_provider = self._plugin_context_items
+
+    def _finish_plugin_startup(self) -> None:
+        """Executa o script de inicialização do usuário e avisa que o app está pronto."""
+        from src.plugins import startup
+
+        startup.run(self)
+        self._fire_hook("app_ready")
+
+    def _ext_code_manager(self) -> Any:
+        """Gerenciador da execução de código de extensões (nada roda até o usuário liberar)."""
+        if self._ext_code is None:
+            from src.extcompat.code import CodeManager, CodeState
+            from src.ui.extcode_bridge import AppCommandSink, TkBridge
+
+            state = CodeState(self._ext_store.root.parent / "extension_code.json")
+            self._ext_code = CodeManager(state, self._ext_store, AppCommandSink(self), TkBridge(self))
+        return self._ext_code
+
+    def _open_ext_compat(self) -> None:
+        """Abre o diálogo de extensões de outros editores (VS Code, Zed, Vim/Neovim)."""
+        from src.ui.extcompat_dialog import open_dialog
+
+        existing = getattr(self, "_ext_compat_dialog", None)
+        with contextlib.suppress(tk.TclError, AttributeError):
+            if existing is not None and existing.winfo_exists():
+                existing.lift()
+                return
+        self._ext_compat_dialog = open_dialog(
+            self._root, self._tmgr, self._ext_store, self._ext_runtime, self, self._ext_code_manager()
+        )
 
     def _install_plugin(self) -> None:
         """Delega a instalação ao PluginPanel (que possui o fluxo de sandbox)."""
@@ -260,49 +362,36 @@ class _AppToolsMixin:
         with contextlib.suppress(AttributeError, tk.TclError):
             self._plugin_panel.refresh()
 
-    def _fire_hook(self, event: str, data: Any = None) -> None:
-        """Dispara um hook de plugin e publica no EventBus RESA.
+    def _hook_lang(self, event: str, data: Any) -> str:
+        """Linguagem associada ao evento, para handlers registrados com ``lang=``."""
+        if event == "lang_change":
+            return str(data or "")
+        lang = getattr(data, "lang", None)
+        if isinstance(lang, str):
+            return lang
+        if isinstance(data, Path):
+            from src.constants import EXT_LANG
 
-        Além do ``plugin.hook`` genérico, emite o tópico semântico correto
-        (ex.: ``file.save``, ``editor.change``) para que streams reativos
+            return EXT_LANG.get(data.suffix.lower(), "")
+        return ""
+
+    def _fire_hook(self, event: str, data: Any = None, *, cancellable: bool = False) -> bool:
+        """Dispara ``event`` para os plugins e publica no EventBus.
+
+        Cada handler roda isolado: a exceção de um é registrada no log (e aparece no painel
+        Output) sem impedir os outros. Com ``cancellable``, um handler que devolve ``False``
+        interrompe a cadeia e o retorno é ``True``, sinal para quem chamou desistir da ação.
         """
         kui = getattr(self, "_kui", None)
         if kui is not None:
             with contextlib.suppress(Exception):
                 kui.on_app_event(event, data)
-        for handler in self._plugin_hooks.get(event, []):
-            try:
-                handler(data)
-            except Exception as exc:
-                plugin_name = getattr(handler, "__module__", "unknown_plugin")
-                msg = f"[Plugin error] {plugin_name} / {event}: {exc}"
-                if hasattr(self, "_output_panel"):
-                    self._output_panel.write(
-                        msg, channel="Codis", level="error")
-                else:
-                    import traceback
-
-                    traceback.print_exc()
-                if self._bus is not None:
-                    self._bus.emit(
-                        "plugin.error",
-                        {"plugin": plugin_name,
-                            "event": event, "error": str(exc)},
-                        source="CodisApp",
-                    )
-        if self._bus is not None:
-            safe_data = (
-                data
-                if isinstance(data, (dict, str, int, float, bool, type(None)))
-                else str(data)
-            )
-            payload = {"event": event, "data": safe_data}
-
-            semantic = self._hook_to_kind.get(event)
-            if semantic:
-                self._bus.emit(semantic, payload, source="CodisApp")
-
-            self._bus.emit("plugin.hook", payload, source="CodisApp")
+        args = () if data is None else (data,)
+        lang = self._hook_lang(event, data)
+        if cancellable:
+            return self._plugin_hooks.veto(event, *args, lang=lang)
+        self._plugin_hooks.fire(event, *args, lang=lang)
+        return False
 
     def _emit_bus_metrics(self) -> None:
         """Emite métricas do EventBus no canal PERF e reagenda a próxima emissão."""
@@ -317,7 +406,7 @@ class _AppToolsMixin:
                     source="CodisApp",
                 )
         except Exception:
-            logger.debug("Suppressed error", exc_info=True)
+            logger.debug("_emit_bus_metrics: erro ignorado", exc_info=True)
         finally:
             self._root.after(30_000, self._emit_bus_metrics)
 
@@ -338,14 +427,33 @@ class _AppToolsMixin:
         with contextlib.suppress(tk.TclError):
             self._welcome.pack(fill="both", expand=True)
 
+    def _new_welcome(self) -> WelcomeScreen:
+        """Cria a tela de boas-vindas clássica com os callbacks do app."""
+        return WelcomeScreen(
+            self._editor_container,
+            self._tmgr,
+            self._cfg,
+            on_new=self.new_file,
+            on_open_file=self.open_file_dialog,
+            on_open_folder=self.open_folder_dialog,
+            on_open_recent=self._open_file,
+            recent_files=[str(p) for p in self._cfg.get_recent_files()[:12]],
+            on_clone_success=self._on_clone_success,
+            on_log=lambda msg, ch, lv: self._output_panel.write(
+                msg, channel=ch, level=lv, timestamp=True
+            ),
+            on_shortcuts=self._keybindings_dialog,
+            on_settings=lambda: self._activity("settings"),
+            recent_folders=existing_recent_folders(self._cfg),
+            on_open_recent_folder=lambda p: self._set_workspace(Path(p)),
+        )
+
     def _show_welcome(self) -> None:
         """Exibe a tela de boas-vindas.
 
         Se o K-UI estiver ativo, usa a KWelcome cosmica (cosmos pleno).
         Caso contrario, usa a WelcomeScreen classica.
         """
-        recent = [str(p) for p in self._cfg.get_recent_files()[:12]]
-
         if self._kui and getattr(self._kui, "_enabled", False):
             self._hide_classic_welcome()
             for e in self._editors:
@@ -362,26 +470,13 @@ class _AppToolsMixin:
                 on_open=self.open_file_dialog,
                 on_folder=self.open_folder_dialog,
                 on_recent=self._open_file,
-                recent_files=recent,
+                recent_files=[str(p) for p in self._cfg.get_recent_files()[:12]],
             )
             return
 
         if hasattr(self, "_welcome") and self._welcome.winfo_exists():
             self._welcome.destroy()
-        self._welcome = WelcomeScreen(
-            self._editor_container,
-            self._tmgr,
-            self._cfg,
-            on_new=self.new_file,
-            on_open_file=self.open_file_dialog,
-            on_open_folder=self.open_folder_dialog,
-            on_open_recent=self._open_file,
-            recent_files=recent,
-            on_clone_success=self._on_clone_success,
-            on_log=lambda msg, ch, lv: self._output_panel.write(
-                msg, channel=ch, level=lv, timestamp=True
-            ),
-        )
+        self._welcome = self._new_welcome()
         for e in self._editors:
             e.pack_forget()
         self._active_idx = -1
@@ -392,11 +487,9 @@ class _AppToolsMixin:
 
     def _on_clone_success(self, dest: Path) -> None:
         """Chamado quando um clone de repositório é concluído com sucesso."""
-        try:
+        with contextlib.suppress(tk.TclError, AttributeError):
             self._show_panel("output")
             self._output_panel.add_channel("Git Clone")
-        except (tk.TclError, AttributeError):
-            pass
         if dest.is_dir():
             self._set_workspace(dest)
 
@@ -550,11 +643,11 @@ class _AppToolsMixin:
         links_grid.columnconfigure(1, weight=1)
 
         LINKS = [
-            (_t("about.github_codis"), "https://github.com/KillovSky/Codis", True),
+            (_t("about.github_codis"), REPO_URL, True),
             (_t("about.github_dev"), "https://github.com/KillovSky", False),
             (_t("about.linktree"), "https://linktr.ee/killovsky", False),
             (_t("about.npm"), "https://www.npmjs.com/~killovsky", False),
-            (_t("about.discord"), "https://discord.gg/killovsky", False),
+            (_t("about.discord"), DISCORD_URL, False),
         ]
         for i, (label, url, primary) in enumerate(LINKS):
             r, c = divmod(i, 2)
@@ -645,10 +738,18 @@ class _AppToolsMixin:
         win.geometry(f"{w}x{h}+{rx - w // 2}+{ry - h // 2}")
 
     def _check_for_updates(self) -> None:
-        """Abre o diálogo de atualização do Codis."""
-        token = self._cfg.get("github_token", "")
-        open_update_dialog(self._root, APP_VERSION,
-                           github_token=token, tmgr=self._tmgr)
+        """Abre o diálogo de atualização do Codis (uma única janela por vez)."""
+        existing = getattr(self, "_update_dialog", None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift()
+            existing.focus_force()
+            return
+        self._update_dialog = open_update_dialog(
+            self._root,
+            UpdateManager.from_config(self._cfg, APP_VERSION),
+            tmgr=self._tmgr,
+            on_restart=self._restart_process,
+        )
 
     def _keybindings_dialog(self) -> None:
         """Exibe o diálogo de atalhos de teclado."""
@@ -694,6 +795,7 @@ class _AppToolsMixin:
                     ("Ctrl+,", _t("keybind.settings")),
                     ("F11", _t("keybind.fullscreen")),
                     ("Ctrl+`", _t("keybind.terminal")),
+                    ("F5", _t("keybind.run")),
                 ],
             ),
             (
@@ -714,10 +816,12 @@ class _AppToolsMixin:
                     ("Ctrl+Y", _t("keybind.redo")),
                     ("Ctrl+/", _t("keybind.comment")),
                     ("Ctrl+D", _t("keybind.duplicate")),
+                    ("Ctrl+Shift+K", _t("keybind.delete_line")),
                     ("Alt+Up/Down", _t("keybind.move_line")),
                     ("Ctrl+F", _t("keybind.find")),
                     ("Ctrl+H", _t("keybind.replace")),
                     ("Ctrl+Shift+F", _t("keybind.find_files")),
+                    ("Ctrl+Alt+M", _t("keybind.multi_cursor")),
                     ("Shift+Alt+F", _t("keybind.format")),
                 ],
             ),
@@ -737,16 +841,14 @@ class _AppToolsMixin:
                     ("Ctrl++", _t("keybind.zoom_in")),
                     ("Ctrl+-", _t("keybind.zoom_out")),
                     ("Ctrl+0", _t("keybind.zoom_reset")),
+                    ("Ctrl+Shift+E", _t("actbar.explorer")),
+                    ("Ctrl+Shift+G", _t("actbar.git")),
+                    ("Ctrl+Shift+D", _t("actbar.run")),
+                    ("Ctrl+Shift+X", _t("actbar.extensions")),
+                    ("Ctrl+Shift+B", _t("actbar.bookmarks")),
+                    ("Ctrl+Shift+M", _t("actbar.problems")),
+                    ("Ctrl+Alt+L", _t("actbar.chat")),
                     ("Ctrl+\\", _t("keybind.split_editor")),
-                    ("Ctrl+J", _t("keybind.toggle_panel")),
-                ],
-            ),
-            (
-                _t("keybind.sec.debug"),
-                [
-                    ("F5", _t("keybind.start_debug")),
-                    ("Shift+F5", _t("keybind.stop_debug")),
-                    ("F10", _t("keybind.step_over")),
                 ],
             ),
         ]
@@ -768,7 +870,7 @@ class _AppToolsMixin:
     def _open_extern(path: Path) -> None:
         """Abre uma pasta no explorador de arquivos do sistema."""
         path.mkdir(parents=True, exist_ok=True)
-        try:
+        with contextlib.suppress(OSError):
             if sys.platform == "win32":
                 os.startfile(str(path))
             elif sys.platform == "darwin":
@@ -777,17 +879,20 @@ class _AppToolsMixin:
             else:
                 with subprocess.Popen(["xdg-open", str(path)]):
                     pass
-        except OSError:
-            pass
+
+    @staticmethod
+    def _open_home() -> None:
+        """Abre a tela inicial (área de trabalho com atalhos) em outro processo."""
+        try:
+            spawn_codis(["--home"])
+        except OSError as exc:
+            messagebox.showerror(_t("err.new_window"), str(exc))
 
     @staticmethod
     def _new_window() -> None:
         """Abre uma nova janela do Codis."""
         try:
-            from src.pyexec import child_env, new_window_command
-
-            with subprocess.Popen(new_window_command(), env=child_env()):
-                pass
+            spawn_codis(["--editor"])
         except OSError as exc:
             messagebox.showerror(_t("err.new_window"), str(exc))
 
@@ -800,20 +905,18 @@ class _AppToolsMixin:
             messagebox.showinfo("Liberar memória", _t("ui.no_open_tab"))
 
     def _global_gc(self) -> None:
-        """Executa coleta de lixo global e atualiza a barra de memória na status bar."""
-        import gc
+        """Libera caches e memória do processo e mostra quanto foi recuperado."""
+        from src import memtrim
 
-        from src.syntax.highlighter import _OM_CACHE
-
-        _OM_CACHE.clear()
-        gc.collect()
-        collected = gc.collect()
-        messagebox.showinfo(
-            "GC completo",
-            f"Cache global limpo.\n{collected} objeto(s) coletado(s) na segunda passagem.\n\n"
-            "Nota: a redução de memória do processo só é visível se o OS já reclamou "
-            "as páginas liberadas (depende do allocator do Python).",
-        )
+        before, after = memtrim.release_memory()
+        if before is None or after is None:
+            detail = "Caches limpos e memória devolvida ao sistema."
+        else:
+            detail = (
+                f"Memória do processo: {before:.0f} MB → {after:.0f} MB "
+                f"({max(before - after, 0):.0f} MB liberados)."
+            )
+        messagebox.showinfo(_t("menu.clear_cache", "Limpar cache"), detail, parent=self._root)
 
     def _word_count_dialog(self) -> None:
         """Exibe a contagem de palavras, linhas e caracteres."""
@@ -1079,7 +1182,7 @@ class _AppToolsMixin:
         ).pack(side="left")
 
         def _apply():
-            try:
+            with contextlib.suppress(ValueError):
                 start = int(start_var.get())
                 step = int(step_var.get())
                 count = int(count_var.get())
@@ -1095,8 +1198,6 @@ class _AppToolsMixin:
                 except tk.TclError:
                     e.text.insert(tk.INSERT, "\n".join(strs))
                 self._status.notify(_t("msg.seq_inserted", n=count))
-            except ValueError:
-                pass
             dlg.destroy()
 
         btn_row = tk.Frame(dlg, bg=t.floating_bg)
@@ -1588,42 +1689,51 @@ class _AppToolsMixin:
             self._cfg.set("panel_height", self._bottom_frame.winfo_height())
 
     def _restart_process(self) -> None:
-        """Reinicia o processo do Codis completamente.
+        """Reinicia o Codis, encerrando antes tudo o que esta instância mantinha vivo.
 
-        o executável Python com os mesmos argumentos usando ``os.execv``.
-        No Windows, onde ``os.execv`` não substitui o processo, lança um
-        novo processo via ``subprocess.Popen`` e encerra o atual.
-
-        O workspace e a sessão são salvos antes do reinício para que o Codis
-        reabra no mesmo estado.
+        Salva layout, sessão e configuração, desliga os serviços (LSP, terminais,
+        depuração, tarefas de Git e IA) e só então inicia a nova instância. No
+        POSIX, ``os.execv`` troca a imagem do processo, então o PID continua o mesmo
+        e não sobra instância antiga. No Windows, que não tem ``exec``, a nova
+        instância é lançada e este processo sai na hora com ``os._exit``.
         """
         has_unsaved = any(e.modified for e in self._editors)
         if not has_unsaved and not messagebox.askyesno(
             _t("file.restart"),
-            _t("ui.confirm_restart") if _t("ui.confirm_restart") != "ui.confirm_restart"
-            else "Reiniciar o Codis agora?",
+            _t("ui.confirm_restart", "Reiniciar o Codis agora?"),
             parent=self._root,
         ):
             return
         if not self._resolve_unsaved():
             return
 
+        from src.pyexec import restart_command
+
+        cmd = restart_command()
+        if not os.access(cmd[0], os.X_OK):
+            messagebox.showerror(
+                _t("file.restart"), f"Executável não encontrado: {cmd[0]}", parent=self._root
+            )
+            return
+
+        self._fire_hook("app_exit")
+        with contextlib.suppress(Exception):
+            self._recovery_end(keep=False)
         self._save_layout()
         self._save_session()
         self._cfg.save()
+        self._shutdown_services()
 
         try:
-            from src.pyexec import restart_command
-
-            cmd = restart_command()
             if sys.platform == "win32":
-                subprocess.Popen(cmd)
-                self._root.after(200, self._root.destroy)
-            else:
-                os.execv(cmd[0], cmd)
-        except Exception as exc:
-            messagebox.showerror(_t("file.restart"),
-                                 str(exc), parent=self._root)
+                flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+                subprocess.Popen(cmd, creationflags=flags, close_fds=True)
+                with contextlib.suppress(Exception):
+                    logging.shutdown()
+                os._exit(0)
+            os.execv(cmd[0], cmd)
+        except OSError as exc:
+            messagebox.showerror(_t("file.restart"), str(exc), parent=self._root)
 
     @staticmethod
     def _arm_exit_watchdog(seconds: float = 5.0) -> None:
@@ -1658,6 +1768,9 @@ class _AppToolsMixin:
             if getattr(self, "_panel_detach", None):
                 self._panel_detach.close_all()
         with contextlib.suppress(Exception):
+            if self._ext_code is not None:
+                self._ext_code.stop_all()
+        with contextlib.suppress(Exception):
             if self._lsp_mgr:
                 self._lsp_mgr.stop_all()
         with contextlib.suppress(Exception):
@@ -1683,6 +1796,11 @@ class _AppToolsMixin:
             if hasattr(self, "_debug_panel") and self._debug_panel:
                 if hasattr(self._debug_panel, "_proc") and self._debug_panel._proc:
                     self._debug_panel._proc.terminate()
+
+        # Último passo: o que sobrou registrado (Git, IA, build, depuração...) é encerrado
+        # com a árvore de filhos. Janelas abertas por "Nova janela" não entram aqui.
+        with contextlib.suppress(Exception):
+            proc_registry.stop_all(grace=1.5)
 
     def _resolve_unsaved(self) -> bool:
         """Aplica ``exit_save_mode`` aos editores com alterações pendentes.
@@ -1716,19 +1834,22 @@ class _AppToolsMixin:
             fname = e.path.name if e.path else _t("ui.tab_untitled")
             try:
                 ok = e.save() is not False
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.warning("Falha ao salvar '%s' no encerramento: %s", fname, exc)
                 ok = False
             if not ok:
                 failed.append(fname)
         if failed:
-            return messagebox.askyesno(
+            leave = messagebox.askyesno(
                 _t("ui.unsaved_changes_title"),
                 _t("ui.exit_save_failed", names=", ".join(failed),
                    default="Não foi possível salvar:\n{names}\n\nSair mesmo assim e perder essas alterações?"),
                 icon="warning",
                 parent=self._root,
             )
+            # Se o usuário sai mesmo assim, as cópias de recuperação são a única cópia do texto.
+            self._keep_recovery_on_exit = bool(leave)
+            return bool(leave)
         return True
 
     def _persist_session_on_exit(self) -> None:
@@ -1743,6 +1864,9 @@ class _AppToolsMixin:
         """Fecha a aplicação respeitando ``exit_save_mode`` e ``session_save_on_exit``."""
         if not self._resolve_unsaved():
             return
+        self._fire_hook("app_exit")
+        with contextlib.suppress(Exception):
+            self._recovery_end(keep=getattr(self, "_keep_recovery_on_exit", False))
 
         if self._dual_mode:
             with contextlib.suppress(Exception):
@@ -1920,8 +2044,6 @@ class _AppToolsMixin:
         if not self._cfg.get("perf_auto_mode", True):
             return
         threshold_ms = int(self._cfg.get("perf_freeze_threshold_ms", 500))
-        import threading
-        import time
 
         _stop_event = threading.Event()
         if not hasattr(self, "_perf_mon_stop"):
@@ -2054,7 +2176,9 @@ class _AppToolsMixin:
             win.geometry("1000x680")
             win.minsize(760, 500)
             self._pip_win = win
-            panel = PipManagerPanel(win, self._tmgr, self._cfg)
+            panel = PipManagerPanel(
+                win, self._tmgr, self._cfg, on_restart=self._restart_process
+            )
             panel.pack(fill="both", expand=True)
             win.focus_set()
         except Exception as exc:

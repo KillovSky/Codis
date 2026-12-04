@@ -1,4 +1,4 @@
-# 📸 Previews
+# Previews
 
 Um tour visual pelo Codis: como o editor é por dentro, painel por painel. Cada imagem leva para a documentação do recurso correspondente.
 

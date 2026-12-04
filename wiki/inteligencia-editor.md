@@ -1,4 +1,4 @@
-# 🧠 Inteligência do Editor
+# Inteligência do Editor
 
 Esta página documenta os recursos de produtividade do editor que vão além do realce de sintaxe básico: edição multi-cursor, dicas inteligentes, ferramentas de foco visual e os dois recursos **exclusivos do Codis** - Code Rhythm e Edit Heatmap, que não existem em nenhum outro editor mainstream.
 
@@ -6,7 +6,7 @@ Esta página documenta os recursos de produtividade do editor que vão além do 
 
 ---
 
-## 🖊️ Multi-Cursor (`src/editor/multi_cursor.py`)
+## Multi-Cursor (`src/editor/multi_cursor.py`)
 
 Edição simultânea em múltiplos pontos do texto, no estilo VS Code / Sublime Text / JetBrains.
 
@@ -18,30 +18,28 @@ Edição simultânea em múltiplos pontos do texto, no estilo VS Code / Sublime 
 | Selecionar **todas** as ocorrências | `Ctrl+Shift+L` |
 | Cancelar todos os cursores extras | `Escape` |
 
-> **Importante:** `Ctrl+D` tem dois comportamentos diferentes dependendo do estado do Multi-Cursor. Com o Multi-Cursor **inativo** (estado padrão), `Ctrl+D` duplica a linha atual (veja [Editor](editor.md)). Assim que o Multi-Cursor é ativado, o mesmo atalho passa a selecionar a próxima ocorrência da palavra - o handler do Multi-Cursor intercepta o evento antes do handler de duplicar linha.
+Com o Multi-Cursor **inativo** (estado padrão), `Ctrl+D` duplica a linha atual (veja [Editor](editor.md)); ao ativá-lo, o mesmo atalho passa a selecionar a próxima ocorrência da palavra.
 
 Internamente, cada cursor extra mantém sua própria "âncora" (um índice do Tk armazenado como tag). Ao digitar ou apagar texto, a ação é replicada em todos os cursores ativos simultaneamente. Os cursores extras são desenhados como marcas coloridas diretamente no widget `Text`, e um indicador na barra de status (`MultiCursorStatusIndicator`) mostra quantos cursores estão ativos no momento.
 
 Pode ser ligado/desligado via **Ferramentas → Workspace & Editor → Multi-Cursor** ou `Ctrl+Alt+M`.
 
-> No código-fonte existem dois binds tecnicamente distintos: `<Control-Alt-m>` (minúsculo) para o toggle do Multi-Cursor e `<Control-Alt-M>` (maiúsculo, ou seja, com Shift também pressionado) para abrir o Gerenciador de Processos. Tkinter trata essas sequências como eventos diferentes, mas a forma como o sistema operacional gera maiúscula/minúscula com `Alt` pressionado pode variar entre plataformas e layouts de teclado. Se `Ctrl+Alt+M` abrir o Gerenciador de Processos em vez de alternar o Multi-Cursor (ou vice-versa), use o menu **Ferramentas → Workspace & Editor → Multi-Cursor** como alternativa confiável.
-
 ---
 
-## 🔭 Smart Selection (`src/editor/smart_selection.py`)
+## Smart Selection (`src/editor/smart_selection.py`)
 
 Expansão e contração de seleção semântica, equivalente ao "Expand/Shrink Selection" do VS Code.
 
 | Ação | Atalho |
 |---|---|
-| Expandir seleção (palavra → expressão → linha → bloco → função → arquivo) | `Alt+Shift+→` ou `Ctrl+Shift+A` |
+| Expandir seleção (palavra → expressão → linha → bloco → função → arquivo) | `Alt+Shift+→` |
 | Contrair para o nível anterior | `Alt+Shift+←` |
 
 A expansão é feita por análise de tokens e delimitadores no texto puro - **não depende de AST**, então funciona em qualquer linguagem, mesmo sem suporte LSP. A contração restaura exatamente a seleção anterior à última expansão (não recalcula do zero).
 
 ---
 
-## 🎯 Focus Block (`src/editor/focus_block.py`)
+## Focus Block (`src/editor/focus_block.py`)
 
 Escurece (dim) todas as linhas que **não** fazem parte do bloco estrutural atual sob o cursor - função, método, classe ou bloco de alto nível - guiando o olhar para o que está sendo editado agora.
 
@@ -54,7 +52,7 @@ Ativar/desativar: **Ferramentas → Modo Foco** (não confundir com o [Focus Mod
 
 ---
 
-## 💡 Smart Tips (`src/editor/smart_tips.py`)
+## Smart Tips (`src/editor/smart_tips.py`)
 
 Dicas contextuais não intrusivas, baseadas em gatilhos automáticos que analisam o arquivo conforme você edita. Aparecem como balões flutuantes no canto inferior direito, com fade-in e auto-dismiss.
 
@@ -75,7 +73,7 @@ Cada dica pode ser dispensada manualmente ou desabilitada globalmente em **Confi
 
 ---
 
-## 🔢 Complexity Lens (`src/editor/complexity_lens.py`)
+## Complexity Lens (`src/editor/complexity_lens.py`)
 
 Badge flutuante no canto superior direito do editor mostrando, em tempo real, a **complexidade ciclomática** (McCabe) da função sob o cursor.
 
@@ -90,22 +88,20 @@ A análise é feita via AST, com debounce de 300ms após cada movimento de curso
 
 ---
 
-## 💬 Sticky Note Gutter (`src/editor/sticky_note_gutter.py`)
+## Sticky Note Gutter (`src/editor/sticky_note_gutter.py`)
 
-Permite anexar notas de texto livre a linhas específicas do código, exibidas como ícones 💬 no gutter (barra de números de linha).
+Permite anexar notas de texto livre a linhas específicas do código, exibidas como ícones no gutter (barra de números de linha).
 
 - Passar o mouse sobre o ícone mostra a nota em um tooltip rico
 - Clicar no ícone abre um popup de edição multiline
-- `Ctrl+Shift+N` adiciona/edita a nota na linha atual - **com o cursor dentro do editor de código**, este atalho é capturado pelo Sticky Note Gutter antes de chegar ao Scratchpad (veja nota abaixo)
+- `Ctrl+Alt+S` adiciona/edita a nota na linha atual
 - Notas são persistidas por arquivo (chave `sticky_notes` na configuração)
 - Podem ser exportadas como comentários inline (`# NOTE: ...`)
 - Se linhas forem inseridas/removidas, a nota "acompanha" a linha original corretamente
 
-> **Colisão de atalho:** `Ctrl+Shift+N` também está vinculado à abertura do [Scratchpad](recursos-exclusivos.md). Como o bind do Sticky Note está no próprio widget de texto do editor (mais específico) e retorna `"break"`, ele intercepta o evento primeiro - então, com o foco dentro do editor de código, `Ctrl+Shift+N` sempre abre o Sticky Note, não o Scratchpad. Para abrir o Scratchpad, use o menu ou a Activity Bar diretamente.
-
 ---
 
-## ✨ Ligatures (`src/editor/ligatures.py`)
+## Ligatures (`src/editor/ligatures.py`)
 
 Sistema de ligaturas tipográficas para sequências comuns de código (`->`, `!=`, `>=`, etc.), com três modos:
 
@@ -120,7 +116,7 @@ Importante: o texto bruto em ASCII é **sempre preservado** - é salvo e copiado
 
 ---
 
-## 🌡️ Edit Heatmap - recurso exclusivo do Codis (`src/editor/heatmap.py`)
+## Edit Heatmap - recurso exclusivo do Codis (`src/editor/heatmap.py`)
 
 > Funcionalidade que não existe em nenhum outro editor mainstream.
 
@@ -138,7 +134,7 @@ O `EditHeatmap` escuta o `EventBus` (eventos `editor.change` com payload de linh
 
 ---
 
-## 🎵 Code Rhythm - recurso exclusivo do Codis (`src/editor/rhythm.py`)
+## Code Rhythm - recurso exclusivo do Codis (`src/editor/rhythm.py`)
 
 > Funcionalidade que não existe em nenhum outro editor mainstream.
 

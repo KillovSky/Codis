@@ -159,25 +159,21 @@ class SyntaxHL:
 
     def _font_size(self) -> int:
         """Retorna o tamanho atual da fonte do editor a partir da configuração."""
-        try:
+        with contextlib.suppress(tk.TclError):
             spec = str(self._w.cget("font"))
             parts = spec.split()
             for p in reversed(parts):
                 if p.isdigit():
                     return int(p)
-        except tk.TclError:
-            pass
         return FONT_SIZE
 
     def _font_family(self) -> str:
         """Retorna a família de fonte atual do editor a partir da configuração."""
-        try:
+        with contextlib.suppress(tk.TclError):
             spec = str(self._w.cget("font"))
             parts = spec.split()
             if parts:
                 return parts[0].strip("{}")
-        except tk.TclError:
-            pass
         return FONT_MONO
 
     def _setup_tags(self) -> None:
@@ -376,19 +372,12 @@ class SyntaxHL:
             with contextlib.suppress(tk.TclError):
                 self._w.tag_remove(tag, s_idx, e_idx)
             for m in pat.finditer(content):
-                try:
+                with contextlib.suppress(tk.TclError, IndexError):
                     la, ca = mapa[m.start()]
                     lb, cb = mapa[m.end()]
                     self._w.tag_add(tag, f"{la}.{ca}", f"{lb}.{cb}")
-                except (tk.TclError, IndexError):
-                    pass
 
     def set_lang(self, lang: str) -> None:
-        """Define 'lang'.
-
-        Args:
-            lang: Parâmetro da operação.
-        """
         self._lang = lang
         self.reconfigure()
 
@@ -403,12 +392,10 @@ class SyntaxHL:
         """
         if not self._enabled:
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             if self._job:
                 self._w.after_cancel(self._job)
             self._job = self._w.after(debounce, self._highlight_and_queue_full)
-        except tk.TclError:
-            pass
 
     def set_idle_ms(self, ms: int) -> None:
         """Atualiza o debounce padrão do highlight (lido do ConfigManager).
@@ -433,14 +420,12 @@ class SyntaxHL:
             return
         self._full_gen += 1
         gen = self._full_gen
-        try:
+        with contextlib.suppress(tk.TclError):
             if self._full_job:
                 self._w.after_cancel(self._full_job)
             self._full_job = self._w.after_idle(
                 lambda: self._highlight_full_chunked(gen, 1)
             )
-        except tk.TclError:
-            pass
 
     def _highlight_full_chunked(self, gen: int, start_line: int) -> None:
         """Processa o arquivo completo em lotes, cedendo o controle entre cada um.
@@ -487,12 +472,10 @@ class SyntaxHL:
             base_tag = re.sub(r"_\d+$", "", tag)
             if base_tag in self._KEEP_TAGS:
                 continue
-            try:
+            with contextlib.suppress(tk.TclError, IndexError):
                 la, ca = mapa[m.start()]
                 lb, cb = mapa[m.end()]
                 self._w.tag_add(base_tag, f"{la}.{ca}", f"{lb}.{cb}")
-            except (tk.TclError, IndexError):
-                pass
 
         self._apply_custom_kw(content, s_idx, e_idx, mapa)
 
@@ -511,7 +494,7 @@ class SyntaxHL:
         """
         self._enabled = False
         self._viewport_only = False
-        try:
+        with contextlib.suppress(tk.TclError):
             if self._job:
                 self._w.after_cancel(self._job)
                 self._job = None
@@ -521,8 +504,6 @@ class SyntaxHL:
             self._w.tag_delete(
                 *[t for t in self._w.tag_names() if t not in ("sel", "insert")]
             )
-        except tk.TclError:
-            pass
 
     def enable_viewport_only(self) -> None:
         """Ativa modo viewport-only: highlight apenas na região visível, sem passada completa.
@@ -618,23 +599,19 @@ class SyntaxHL:
             base_tag = _sub(r"_\d+$", "", tag)
             if base_tag in _keep:
                 continue
-            try:
+            with contextlib.suppress(tk.TclError, IndexError):
                 la, ca = mapa[m.start()]
                 lb, cb = mapa[m.end()]
                 _tag_add(base_tag, f"{la}.{ca}", f"{lb}.{cb}")
-            except (tk.TclError, IndexError):
-                pass
 
         self._apply_custom_kw(content, s_idx, e_idx, mapa)
 
     def hl_current_line(self) -> None:
         """Realça a linha do cursor com a cor de destaque de linha atual."""
-        try:
+        with contextlib.suppress(tk.TclError):
             self._w.tag_remove("current_line", "1.0", "end")
             ln = self._w.index(tk.INSERT).split(".")[0]
             self._w.tag_add("current_line", f"{ln}.0", f"{ln}.end+1c")
-        except tk.TclError:
-            pass
 
     def match_brackets(self) -> None:
         """Encontra e realça o par de colchetes/parênteses/chaves do cursor.
@@ -696,13 +673,11 @@ class SyntaxHL:
             elif c == target:
                 depth -= 1
                 if depth == 0:
-                    try:
+                    with contextlib.suppress(tk.TclError):
                         match_abs = f"{win_start}.0 + {i}c"
                         idx = self._w.index(match_abs)
                         self._w.tag_add("bracket_match", pos, f"{pos}+1c")
                         self._w.tag_add("bracket_match", idx, f"{idx}+1c")
-                    except tk.TclError:
-                        pass
                     return
 
     def clear_lint(self) -> None:
@@ -732,7 +707,7 @@ class SyntaxHL:
                       3: "lint_info", 4: "lint_hint"}
         SEV_LINE = {1: "lint_err_line", 2: "lint_warn_line"}
         for d in diags:
-            try:
+            with contextlib.suppress(tk.TclError):
                 s = f"{d.line}.{d.col}"
                 e = f"{d.line}.{d.end_col}" if d.end_col > d.col else f"{d.line}.end"
                 tg = SEV_INLINE.get(d.severity, "lint_warn")
@@ -740,8 +715,6 @@ class SyntaxHL:
                 self._w.tag_add(tg, s, e)
                 if lt:
                     self._w.tag_add(lt, f"{d.line}.0", f"{d.line}.end")
-            except tk.TclError:
-                pass
 
     def apply_kdocs(self, annotations: list[KDocsNotes]) -> None:
         """Aplica realce de anotações KDocs no widget.
@@ -755,11 +728,9 @@ class SyntaxHL:
             with contextlib.suppress(tk.TclError):
                 self._w.tag_remove(f"kdocs_{kind}", "1.0", "end")
         for ann in annotations:
-            try:
+            with contextlib.suppress(tk.TclError):
                 tag = f"kdocs_{ann.kind}"
                 self._w.tag_add(tag, f"{ann.line}.0", f"{ann.line}.end")
-            except tk.TclError:
-                pass
 
     def render_whitespace(self, mode: str = "none") -> None:
         """Configura a renderização visual de espaços e tabulações.
@@ -767,11 +738,9 @@ class SyntaxHL:
         Args:
             mode: ``"none"`` desativa; ``"boundary"`` mostra apenas nas bordas;
         """
-        try:
+        with contextlib.suppress(tk.TclError):
             self._w.tag_remove("ws_space", "1.0", "end")
             self._w.tag_remove("ws_tab", "1.0", "end")
-        except tk.TclError:
-            pass
         if mode == "none":
             return
         t = self._tmgr.theme
@@ -783,11 +752,9 @@ class SyntaxHL:
 
     def clear_search(self) -> None:
         """Remove todas as tags de resultado de busca do widget."""
-        try:
+        with contextlib.suppress(tk.TclError):
             self._w.tag_remove("search_match", "1.0", "end")
             self._w.tag_remove("search_cur", "1.0", "end")
-        except tk.TclError:
-            pass
 
     def apply_search(
         self, matches: list[tuple[str, str]], current_idx: int = 0

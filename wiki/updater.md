@@ -1,4 +1,4 @@
-# 🔄 Atualizador
+# Atualizador
 
 O sistema de atualização do Codis (`src/updater/`) é modular e usa apenas a stdlib: faz **backup antes de qualquer mudança**, aceita cancelamento a qualquer momento e restaura o backup se algo falhar. O diálogo de atualização (`src/updater/dialog.py`, aberto por `open_update_dialog`) mostra progresso, changelog e a escolha do modo.
 

@@ -49,11 +49,6 @@ class WorkspaceTrust:
     """
 
     def __init__(self, config_dir: Path | None = None) -> None:
-        """Inicializa o gerenciador de Workspace Trust.
-
-        Args:
-            config_dir: Diretório de configuração. Se None, usa ~/.codis.
-        """
         self._trust_file = (
             config_dir or Path.home() / ".codis"
         ) / "trusted_workspaces.json"

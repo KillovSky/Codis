@@ -10,7 +10,7 @@ Cada provedor implementa a interface BaseProvider:
 Provedores disponíveis
 ----------------------
     AnthropicProvider        - Claude (API Anthropic)
-    OpenAIProvider           - ChatGPT / GPT-4 (API OpenAI)
+    OpenAIProvider           - ChatGPT / GPT (API OpenAI)
     OpenAICompatibleProvider - Qualquer servidor /v1/chat/completions
                                (LM Studio, Jan, Groq, Together AI, OpenRouter...)
     GeminiProvider           - Google Gemini
@@ -20,6 +20,7 @@ Provedores disponíveis
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
@@ -28,6 +29,8 @@ import urllib.request
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Any
+
+from src import proc_registry
 
 logger = logging.getLogger("Codis.IA")
 
@@ -45,7 +48,6 @@ class BaseProvider(ABC):
     requires_key: bool = True
 
     def __init__(self) -> None:
-        """Inicializa o provider de IA base."""
         self._cfg: dict[str, Any] = {}
         self._cancelled: threading.Event = threading.Event()
 
@@ -71,6 +73,22 @@ class BaseProvider(ABC):
         if options:
             cfg.update(options)
         return cfg
+
+    def _spawn(self, worker: Callable[[], None], name: str) -> None:
+        """Roda ``worker`` numa thread daemon (o pedido ao modelo nunca bloqueia a interface).
+
+        O pedido fica no registro de tarefas como ``ia``, cancelável pelo Gerenciador de
+        Processos, até a thread terminar.
+        """
+        task = proc_registry.track_task("ia", name, self.cancel)
+
+        def _run() -> None:
+            try:
+                worker()
+            finally:
+                task.done()
+
+        threading.Thread(target=_run, daemon=True, name=name).start()
 
     @abstractmethod
     def send(
@@ -134,13 +152,218 @@ def _post_json(
         raise RuntimeError(f"HTTP {exc.code}: {body}") from exc
 
 
+def _sse_text(raw: bytes) -> str:
+    """Texto de uma linha de streaming, sem o prefixo ``data:`` (vazio para ``[DONE]``)."""
+    text = raw.decode("utf-8", errors="replace").strip()
+    if text.startswith("data:"):
+        text = text[5:].strip()
+    return "" if text == "[DONE]" else text
+
+
+def _anthropic_line_handler(
+    accumulated: list[str],
+    on_chunk: Callable[[str], None],
+    event_buffer: list[dict],
+    block_map: dict[int, dict],
+) -> Callable[[bytes], None]:
+    """Cria o tratador de linhas SSE da API de mensagens da Anthropic.
+
+    O texto recebido vai para ``accumulated``/``on_chunk``; os eventos ficam em
+    ``event_buffer`` e os blocos (inclusive o JSON parcial de ``tool_use``) em ``block_map``.
+    """
+
+    def on_line(raw: bytes) -> None:
+        text = _sse_text(raw)
+        if not text:
+            return
+        with contextlib.suppress(json.JSONDecodeError, KeyError):
+            event = json.loads(text)
+            ev_type = event.get("type", "")
+            if ev_type == "content_block_start":
+                block_map[event.get("index", 0)] = event.get("content_block", {})
+            elif ev_type == "content_block_delta":
+                idx = event.get("index", 0)
+                delta = event.get("delta", {})
+                if delta.get("type") == "text_delta":
+                    chunk = delta.get("text", "")
+                    if chunk:
+                        accumulated.append(chunk)
+                        on_chunk(chunk)
+                elif delta.get("type") == "input_json_delta":
+                    block = block_map.setdefault(idx, {})
+                    block["_json_acc"] = block.get("_json_acc", "") + delta.get("partial_json", "")
+            event_buffer.append(event)
+
+    return on_line
+
+
+def _openai_line_handler(
+    accumulated: list[str],
+    on_chunk: Callable[[str], None],
+    finish_reason: list[str],
+    tool_calls_acc: dict[int, dict],
+) -> Callable[[bytes], None]:
+    """Cria o tratador de linhas SSE das APIs no formato OpenAI (chat completions).
+
+    ``finish_reason[0]`` recebe o motivo de término e ``tool_calls_acc`` acumula, por
+    índice, o id, o nome e os argumentos (em pedaços) de cada chamada de ferramenta.
+    """
+
+    def on_line(raw: bytes) -> None:
+        text = _sse_text(raw)
+        if not text:
+            return
+        with contextlib.suppress(json.JSONDecodeError, IndexError, KeyError):
+            event = json.loads(text)
+            choice = event.get("choices", [{}])[0]
+            delta = choice.get("delta", {})
+            if reason := choice.get("finish_reason"):
+                finish_reason[0] = reason
+            if chunk := delta.get("content", ""):
+                accumulated.append(chunk)
+                on_chunk(chunk)
+            for call in delta.get("tool_calls", []):
+                entry = tool_calls_acc.setdefault(
+                    call.get("index", 0), {"id": "", "name": "", "args": ""}
+                )
+                entry["id"] += call.get("id", "")
+                function = call.get("function", {})
+                entry["name"] += function.get("name", "")
+                entry["args"] += function.get("arguments", "")
+
+    return on_line
+
+
+def _ollama_line_handler(
+    accumulated: list[str],
+    on_chunk: Callable[[str], None],
+    done_reason: list[str],
+    tool_calls: list[dict],
+) -> Callable[[bytes], None]:
+    """Cria o tratador de linhas (JSON por linha) da API de chat do Ollama."""
+
+    def on_line(raw: bytes) -> None:
+        text = raw.decode("utf-8", errors="replace").strip()
+        if not text:
+            return
+        with contextlib.suppress(json.JSONDecodeError, KeyError):
+            event = json.loads(text)
+            message = event.get("message", {})
+            if chunk := message.get("content", ""):
+                accumulated.append(chunk)
+                on_chunk(chunk)
+            if event.get("done"):
+                done_reason[0] = event.get("done_reason", "stop")
+            tool_calls.extend(message.get("tool_calls", []))
+
+    return on_line
+
+
+def _gemini_line_handler(
+    accumulated: list[str], on_chunk: Callable[[str], None]
+) -> Callable[[bytes], None]:
+    """Cria o tratador de linhas SSE do ``streamGenerateContent`` do Gemini."""
+
+    def on_line(raw: bytes) -> None:
+        text = _sse_text(raw)
+        if not text:
+            return
+        with contextlib.suppress(json.JSONDecodeError, IndexError, KeyError):
+            event = json.loads(text)
+            parts = event.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])
+            if chunk := parts[0].get("text", ""):
+                accumulated.append(chunk)
+                on_chunk(chunk)
+
+    return on_line
+
+
+_MAX_TOOL_ROUNDS = 20
+
+
+def _with_tool_results(
+    messages: list[dict],
+    calls: dict[int, dict],
+    on_tool_call: Callable[[str, dict], Any],
+) -> list[dict]:
+    """Acrescenta à conversa a mensagem do assistente com as chamadas e o resultado de cada uma.
+
+    ``calls`` é o acumulado por índice de :func:`_openai_line_handler`; os argumentos
+    chegam como texto JSON e, se estiverem malformados, a ferramenta recebe ``{}``.
+    """
+    tool_calls = [
+        {
+            "id": calls[i]["id"],
+            "type": "function",
+            "function": {"name": calls[i]["name"], "arguments": calls[i]["args"]},
+        }
+        for i in sorted(calls)
+    ]
+    updated = [*messages, {"role": "assistant", "content": None, "tool_calls": tool_calls}]
+    for call in tool_calls:
+        function = call["function"]
+        try:
+            args = json.loads(function.get("arguments", "{}") or "{}")
+        except json.JSONDecodeError:
+            args = {}
+        result = on_tool_call(function["name"], args)
+        updated.append({"role": "tool", "tool_call_id": call["id"], "content": str(result)})
+    return updated
+
+
+def _openai_chat_loop(
+    url: str,
+    headers: dict[str, str],
+    request: dict[str, Any],
+    messages: list[dict],
+    on_chunk: Callable[[str], None],
+    on_error: Callable[[str], None],
+    cancelled: threading.Event,
+    on_tool_call: Callable[[str, dict], Any] | None = None,
+    tools_schema: list[dict] | None = None,
+    describe_error: Callable[[Exception], str] = str,
+) -> str | None:
+    """Conversa com uma API no formato OpenAI, repetindo enquanto o modelo pedir ferramentas.
+
+    Args:
+        request: Campos fixos do pedido (``model``, ``max_tokens``...); ``messages`` e
+            ``stream`` são acrescentados a cada rodada.
+        describe_error: Texto enviado a ``on_error`` quando a conexão falha.
+
+    Returns:
+        O texto completo da resposta, ou ``None`` se houve erro (já informado) ou o
+        pedido foi cancelado antes de começar.
+    """
+    accumulated: list[str] = []
+    current = list(messages)
+    for _ in range(_MAX_TOOL_ROUNDS):
+        if cancelled.is_set():
+            break
+        payload = {**request, "messages": current, "stream": True}
+        if tools_schema and on_tool_call:
+            payload["tools"] = tools_schema
+            payload["tool_choice"] = "auto"
+        finish_reason: list[str] = [""]
+        calls: dict[int, dict] = {}
+        handler = _openai_line_handler(accumulated, on_chunk, finish_reason, calls)
+        try:
+            _post_stream(url, payload, headers, handler, cancelled)
+        except (RuntimeError, OSError) as exc:
+            on_error(describe_error(exc))
+            return None
+        if finish_reason[0] != "tool_calls" or not on_tool_call or not calls:
+            break
+        current = _with_tool_results(current, calls, on_tool_call)
+    return "".join(accumulated)
+
+
 class AnthropicProvider(BaseProvider):
     name = "Anthropic (Claude)"
     icon = "✳"
     description = "Claude models by Anthropic. Requires an API key from anthropic.com."
     _API_URL = "https://api.anthropic.com/v1/messages"
     _API_VERSION = "2023-06-01"
-    _DEFAULT_MODEL = "claude-3-5-sonnet-20241022"
+    _DEFAULT_MODEL = "claude-sonnet-5-5"
 
     def send(self, messages, on_chunk, on_done, on_error, options=None) -> None:
         """Envia uma mensagem para a API Anthropic e retorna a resposta."""
@@ -201,38 +424,7 @@ class AnthropicProvider(BaseProvider):
                 block_map: dict[int, dict] = {}
 
                 try:
-
-                    def _on_line(
-                        lb: bytes,
-                    ) -> None:  # pylint: disable=cell-var-from-loop
-                        text = lb.decode("utf-8", errors="replace").strip()
-                        if text.startswith("data:"):
-                            text = text[5:].strip()
-                        if not text or text == "[DONE]":
-                            return
-                        try:
-                            event = json.loads(text)
-                            ev_type = event.get("type", "")
-                            if ev_type == "content_block_start":
-                                idx = event.get("index", 0)
-                                block_map[idx] = event.get("content_block", {})
-                            elif ev_type == "content_block_delta":
-                                idx = event.get("index", 0)
-                                delta = event.get("delta", {})
-                                if delta.get("type") == "text_delta":
-                                    chunk = delta.get("text", "")
-                                    if chunk:
-                                        accumulated.append(chunk)
-                                        on_chunk(chunk)
-                                elif delta.get("type") == "input_json_delta":
-                                    blk = block_map.setdefault(idx, {})
-                                    blk["_json_acc"] = blk.get(
-                                        "_json_acc", ""
-                                    ) + delta.get("partial_json", "")
-                            event_buffer.append(event)
-                        except (json.JSONDecodeError, KeyError):
-                            pass
-
+                    _on_line = _anthropic_line_handler(accumulated, on_chunk, event_buffer, block_map)
                     _post_stream(
                         self._API_URL, payload, headers, _on_line, cancelled
                     )
@@ -299,8 +491,7 @@ class AnthropicProvider(BaseProvider):
 
             on_done("".join(accumulated))
 
-        threading.Thread(target=_worker, daemon=True,
-                         name="ia-anthropic").start()
+        self._spawn(_worker, "ia-anthropic")
 
     def check(self, model_id: str = "") -> str | None:
         """Verifica se as credenciais Anthropic estão válidas e acessíveis."""
@@ -332,7 +523,7 @@ class OpenAIProvider(BaseProvider):
     icon = "🟢"
     description = "GPT models by OpenAI. Requires an API key from platform.openai.com."
     _DEFAULT_URL = "https://api.openai.com/v1/chat/completions"
-    _DEFAULT_MODEL = "gpt-4o"
+    _DEFAULT_MODEL = "gpt-5.6-terra"
 
     def send(self, messages, on_chunk, on_done, on_error, options=None) -> None:
         """Envia uma mensagem para a API OpenAI e retorna a resposta."""
@@ -355,116 +546,23 @@ class OpenAIProvider(BaseProvider):
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {api_key}",
             }
-            base_msgs: list[dict] = []
-            if system_prompt:
-                base_msgs.append({"role": "system", "content": system_prompt})
-            base_msgs.extend(messages)
-            current_messages = list(base_msgs)
-            accumulated: list[str] = []
+            conversation = [{"role": "system", "content": system_prompt}] if system_prompt else []
+            conversation.extend(messages)
+            text = _openai_chat_loop(
+                url,
+                headers,
+                {"model": model_id, "max_completion_tokens": max_tok},
+                conversation,
+                on_chunk,
+                on_error,
+                cancelled,
+                on_tool_call,
+                tools_schema,
+            )
+            if text is not None:
+                on_done(text)
 
-            for _loop in range(20):
-                if cancelled.is_set():
-                    break
-                payload: dict[str, Any] = {
-                    "model": model_id,
-                    "max_tokens": max_tok,
-                    "stream": True,
-                    "messages": current_messages,
-                }
-                if tools_schema and on_tool_call:
-                    payload["tools"] = tools_schema
-                    payload["tool_choice"] = "auto"
-
-                finish_reason: list[str] = [""]
-                tool_calls_acc: dict[int, dict] = {}
-                try:
-
-                    def _on_line(
-                        lb: bytes,
-                    ) -> None:  # pylint: disable=cell-var-from-loop
-                        text = lb.decode("utf-8", errors="replace").strip()
-                        if text.startswith("data:"):
-                            text = text[5:].strip()
-                        if not text or text == "[DONE]":
-                            return
-                        try:
-                            ev = json.loads(text)
-                            choice = ev.get("choices", [{}])[0]
-                            delta = choice.get("delta", {})
-                            reason = choice.get("finish_reason")
-                            if reason:
-                                finish_reason[0] = reason
-                            chunk = delta.get("content", "")
-                            if chunk:
-                                accumulated.append(chunk)
-                                on_chunk(chunk)
-                            for tc in delta.get("tool_calls", []):
-                                idx = tc.get("index", 0)
-                                if idx not in tool_calls_acc:
-                                    tool_calls_acc[idx] = {
-                                        "id": "",
-                                        "name": "",
-                                        "args": "",
-                                    }
-                                tool_calls_acc[idx]["id"] += tc.get("id", "")
-                                fn = tc.get("function", {})
-                                tool_calls_acc[idx]["name"] += fn.get(
-                                    "name", "")
-                                tool_calls_acc[idx]["args"] += fn.get(
-                                    "arguments", "")
-                        except (json.JSONDecodeError, IndexError, KeyError):
-                            pass
-
-                    _post_stream(url, payload, headers,
-                                 _on_line, cancelled)
-                except (RuntimeError, OSError) as exc:
-                    on_error(str(exc))
-                    return
-
-                if (
-                    finish_reason[0] != "tool_calls"
-                    or not on_tool_call
-                    or not tool_calls_acc
-                ):
-                    break
-
-                tool_calls_list = []
-                for idx in sorted(tool_calls_acc):
-                    tc = tool_calls_acc[idx]
-                    tool_calls_list.append(
-                        {
-                            "id": tc["id"],
-                            "type": "function",
-                            "function": {"name": tc["name"], "arguments": tc["args"]},
-                        }
-                    )
-                current_messages = list(current_messages)
-                current_messages.append(
-                    {
-                        "role": "assistant",
-                        "content": None,
-                        "tool_calls": tool_calls_list,
-                    }
-                )
-
-                for tc in tool_calls_list:
-                    fn = tc["function"]
-                    try:
-                        args = json.loads(fn.get("arguments", "{}") or "{}")
-                    except json.JSONDecodeError:
-                        args = {}
-                    result = on_tool_call(fn["name"], args)
-                    current_messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": tc["id"],
-                            "content": str(result),
-                        }
-                    )
-
-            on_done("".join(accumulated))
-
-        threading.Thread(target=_worker, daemon=True, name="ia-openai").start()
+        self._spawn(_worker, "ia-openai")
 
     def check(self, model_id: str = "") -> str | None:
         """Verifica se as credenciais OpenAI estão válidas e acessíveis."""
@@ -476,7 +574,7 @@ class OpenAIProvider(BaseProvider):
                 self._cfg.get("url_base", self._DEFAULT_URL),
                 {
                     "model": self._cfg.get("modelo", self._DEFAULT_MODEL),
-                    "max_tokens": 1,
+                    "max_completion_tokens": 16,
                     "stream": False,
                     "messages": [{"role": "user", "content": "ping"}],
                 },
@@ -516,125 +614,33 @@ class OpenAICompatibleProvider(BaseProvider):
             tools_schema = cfg.get("_ferramentas")
             on_tool_call = cfg.get("_on_tool_call")
 
-            base_msgs: list[dict] = []
-            if system_prompt:
-                base_msgs.append({"role": "system", "content": system_prompt})
-            base_msgs.extend(messages)
-            current_messages = list(base_msgs)
-
+            conversation = [{"role": "system", "content": system_prompt}] if system_prompt else []
+            conversation.extend(messages)
             headers: dict[str, str] = {"Content-Type": "application/json"}
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
+            request: dict[str, Any] = {"max_tokens": max_tok}
+            if model_id:
+                request["model"] = model_id
+            text = _openai_chat_loop(
+                url,
+                headers,
+                request,
+                conversation,
+                on_chunk,
+                on_error,
+                cancelled,
+                on_tool_call,
+                tools_schema,
+                describe_error=lambda exc: (
+                    f"Server not reachable at {url}\n\n"
+                    f"Check if the server is running.\n\nError: {exc}"
+                ),
+            )
+            if text is not None:
+                on_done(text)
 
-            accumulated: list[str] = []
-
-            for _loop in range(20):
-                if cancelled.is_set():
-                    break
-                payload: dict[str, Any] = {
-                    "messages": current_messages,
-                    "stream": True,
-                    "max_tokens": max_tok,
-                }
-                if model_id:
-                    payload["model"] = model_id
-                if tools_schema and on_tool_call:
-                    payload["tools"] = tools_schema
-                    payload["tool_choice"] = "auto"
-
-                finish_reason: list[str] = [""]
-                tool_calls_acc: dict[int, dict] = {}
-                try:
-
-                    def _on_line(
-                        lb: bytes,
-                    ) -> None:  # pylint: disable=cell-var-from-loop
-                        text = lb.decode("utf-8", errors="replace").strip()
-                        if text.startswith("data:"):
-                            text = text[5:].strip()
-                        if not text or text == "[DONE]":
-                            return
-                        try:
-                            ev = json.loads(text)
-                            choice = ev.get("choices", [{}])[0]
-                            delta = choice.get("delta", {})
-                            reason = choice.get("finish_reason")
-                            if reason:
-                                finish_reason[0] = reason
-                            chunk = delta.get("content", "")
-                            if chunk:
-                                accumulated.append(chunk)
-                                on_chunk(chunk)
-                            for tc in delta.get("tool_calls", []):
-                                idx = tc.get("index", 0)
-                                if idx not in tool_calls_acc:
-                                    tool_calls_acc[idx] = {
-                                        "id": "",
-                                        "name": "",
-                                        "args": "",
-                                    }
-                                tool_calls_acc[idx]["id"] += tc.get("id", "")
-                                fn = tc.get("function", {})
-                                tool_calls_acc[idx]["name"] += fn.get(
-                                    "name", "")
-                                tool_calls_acc[idx]["args"] += fn.get(
-                                    "arguments", "")
-                        except (json.JSONDecodeError, IndexError, KeyError):
-                            pass
-
-                    _post_stream(url, payload, headers,
-                                 _on_line, cancelled)
-                except (RuntimeError, OSError, ConnectionRefusedError) as exc:
-                    on_error(
-                        f"Server not reachable at {url}\n\n"
-                        f"Check if the server is running.\n\nError: {exc}"
-                    )
-                    return
-
-                if (
-                    finish_reason[0] != "tool_calls"
-                    or not on_tool_call
-                    or not tool_calls_acc
-                ):
-                    break
-
-                tool_calls_list = []
-                for idx in sorted(tool_calls_acc):
-                    tc = tool_calls_acc[idx]
-                    tool_calls_list.append(
-                        {
-                            "id": tc["id"],
-                            "type": "function",
-                            "function": {"name": tc["name"], "arguments": tc["args"]},
-                        }
-                    )
-                current_messages = list(current_messages)
-                current_messages.append(
-                    {
-                        "role": "assistant",
-                        "content": None,
-                        "tool_calls": tool_calls_list,
-                    }
-                )
-                for tc in tool_calls_list:
-                    fn = tc["function"]
-                    try:
-                        args = json.loads(fn.get("arguments", "{}") or "{}")
-                    except json.JSONDecodeError:
-                        args = {}
-                    result = on_tool_call(fn["name"], args)
-                    current_messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": tc["id"],
-                            "content": str(result),
-                        }
-                    )
-
-            on_done("".join(accumulated))
-
-        threading.Thread(target=_worker, daemon=True,
-                         name="ia-compat-openai").start()
+        self._spawn(_worker, "ia-compat-openai")
 
     def check(self, model_id: str = "") -> str | None:
         """Verifica se o endpoint compatível com OpenAI está acessível."""
@@ -669,7 +675,7 @@ class GeminiProvider(BaseProvider):
     )
 
     _URL_TEMPLATE = "https://generativelanguage.googleapis.com/v1beta/{model}:streamGenerateContent?alt=sse&key={key}"
-    _DEFAULT_MODEL = "models/gemini-1.5-flash"
+    _DEFAULT_MODEL = "models/gemini-3.8-flash"
 
     def send(self, messages, on_chunk, on_done, on_error, options=None) -> None:
         """Envia mensagens ao Google Gemini com streaming SSE."""
@@ -713,33 +719,18 @@ class GeminiProvider(BaseProvider):
             headers = {"Content-Type": "application/json"}
             accumulated: list[str] = []
             try:
-
-                def _on_line(lb: bytes) -> None:  # pylint: disable=cell-var-from-loop
-                    text = lb.decode("utf-8", errors="replace").strip()
-                    if text.startswith("data:"):
-                        text = text[5:].strip()
-                    if not text:
-                        return
-                    try:
-                        ev = json.loads(text)
-                        chunk = (
-                            ev.get("candidates", [{}])[0]
-                            .get("content", {})
-                            .get("parts", [{}])[0]
-                            .get("text", "")
-                        )
-                        if chunk:
-                            accumulated.append(chunk)
-                            on_chunk(chunk)
-                    except (json.JSONDecodeError, IndexError, KeyError):
-                        pass
-
-                _post_stream(url, payload, headers, _on_line, cancelled)
+                _post_stream(
+                    url,
+                    payload,
+                    headers,
+                    _gemini_line_handler(accumulated, on_chunk),
+                    cancelled,
+                )
                 on_done("".join(accumulated))
             except (RuntimeError, OSError) as exc:
                 on_error(str(exc))
 
-        threading.Thread(target=_worker, daemon=True, name="ia-gemini").start()
+        self._spawn(_worker, "ia-gemini")
 
     def check(self, model_id: str = "") -> str | None:
         """Verifica se a chave de API do Gemini está configurada."""
@@ -786,26 +777,7 @@ class OllamaProvider(BaseProvider):
                 tool_calls_buf: list[dict] = []
                 done_reason: list[str] = [""]
                 try:
-
-                    def _on_line(
-                        lb: bytes,
-                    ) -> None:  # pylint: disable=cell-var-from-loop
-                        text = lb.decode("utf-8", errors="replace").strip()
-                        if not text:
-                            return
-                        try:
-                            ev = json.loads(text)
-                            chunk = ev.get("message", {}).get("content", "")
-                            if chunk:
-                                accumulated.append(chunk)
-                                on_chunk(chunk)
-                            if ev.get("done"):
-                                done_reason[0] = ev.get("done_reason", "stop")
-                            for tc in ev.get("message", {}).get("tool_calls", []):
-                                tool_calls_buf.append(tc)
-                        except (json.JSONDecodeError, KeyError):
-                            pass
-
+                    _on_line = _ollama_line_handler(accumulated, on_chunk, done_reason, tool_calls_buf)
                     _post_stream(url, payload, headers,
                                  _on_line, cancelled)
                 except (RuntimeError, OSError, ConnectionRefusedError) as exc:
@@ -841,7 +813,7 @@ class OllamaProvider(BaseProvider):
 
             on_done("".join(accumulated))
 
-        threading.Thread(target=_worker, daemon=True, name="ia-ollama").start()
+        self._spawn(_worker, "ia-ollama")
 
     def list_models(self) -> list[str]:
         """Lista os modelos disponíveis no servidor Ollama local."""
@@ -859,6 +831,7 @@ class OllamaProvider(BaseProvider):
         if not models:
             return "Ollama server not reachable or no models installed."
         return None
+
 
 WARNING_LOCAL_LIB = """⚠  LOCAL LIBRARY EXECUTION MODE ... (mantido original)"""
 
@@ -944,8 +917,7 @@ class LocalLibProvider(BaseProvider):
             except (RuntimeError, ValueError) as exc:
                 on_error(f"Error during generation: {exc}")
 
-        threading.Thread(target=_worker, daemon=True,
-                         name="ia-local-lib").start()
+        self._spawn(_worker, "ia-local-lib")
 
     def check(self, model_id: str = "") -> str | None:
         """Verifica se a biblioteca de IA local está disponível."""
@@ -961,6 +933,7 @@ class LocalLibProvider(BaseProvider):
         if not os.path.exists(model_path):
             return f"File not found: {model_path}"
         return None
+
 
 PROVIDERS: list[type[BaseProvider]] = [
     AnthropicProvider,

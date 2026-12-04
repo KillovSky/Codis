@@ -1,20 +1,30 @@
 """Gerenciador central do sistema de atualização do Codis.
 
-Modos suportados
-----------------
-- :attr:`UpdateMode.CHECK_ONLY` - apenas verifica se há versão nova
+Modos
+-----
+Instalação por código-fonte (``python run.py``):
+
 - :attr:`UpdateMode.SMART` - aplica somente os arquivos modificados
-- :attr:`UpdateMode.ZIP` - baixa o ZIP da release e sobrescreve
-- :attr:`UpdateMode.REINSTALL` - reinstala do zero (remove + ZIP)
-- :attr:`UpdateMode.FORCE` - força reinstalação mesmo na versão atual
-- :attr:`UpdateMode.BINARY` - substitui executável PyInstaller em tempo real
+- :attr:`UpdateMode.ZIP` - baixa o ZIP do código-fonte e sobrescreve
+- :attr:`UpdateMode.REINSTALL` - remove a instalação e instala do zero
+- :attr:`UpdateMode.FORCE` - reinstala mesmo estando na versão atual
+
+Executável empacotado (PyInstaller):
+
+- :attr:`UpdateMode.BINARY` - baixa o executável da plataforma e o substitui
+
+Integridade
+-----------
+Nada é instalado sem verificação. ZIP e executável só são usados depois de o
+SHA-256 do arquivo conferir com o ``SHA256SUMS.txt`` da release (e com o digest
+da API do GitHub, quando existe); no modo inteligente, cada arquivo é conferido
+com o hash de blob que o Git atribuiu a ele. A falta de qualquer um desses
+dados **aborta** a atualização. Ver :mod:`src.updater.integrity`.
 """
 
 from __future__ import annotations
 
 import contextlib
-import hashlib
-import io
 import logging
 import os
 import platform
@@ -25,10 +35,30 @@ import tempfile
 import threading
 import zipfile
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Any
 
+from src import proc_registry
+from src.pyexec import is_frozen, restart_command
+from src.textfmt import format_size
+
+from .assets import (
+    extract_executable,
+    find_binary_asset,
+    find_source_asset,
+    looks_like_executable,
+    platform_suffix,
+)
 from .backup import BackupManager
 from .channel import UpdateChannel
+from .integrity import (
+    IntegrityError,
+    api_digest,
+    find_checksum_asset,
+    git_blob_sha1,
+    parse_checksums,
+    verify_download,
+)
 from .result import ReleaseInfo, UpdateMode, UpdateResult, UpdateStatus
 
 logger = logging.getLogger("Codis.updater")
@@ -48,14 +78,43 @@ _PROTECTED = frozenset(
 
 _DEFAULT_APP_DIR = Path(__file__).resolve().parents[2]
 
+_SOURCE_MODES = (UpdateMode.SMART, UpdateMode.ZIP, UpdateMode.REINSTALL, UpdateMode.FORCE)
+_COMPARE_FILE_LIMIT = 300
+_SMART_MAX_BYTES = 64 * 1024 * 1024
+
+
+class UpdateCancelled(Exception):
+    """O usuário cancelou a atualização."""
+
+
+def version_tuple(version: str) -> tuple[int, ...]:
+    """Converte ``"1.2.3"`` em ``(1, 2, 3)``; sufixos como ``-beta`` são ignorados."""
+    numbers: list[int] = []
+    for part in version.lstrip("v").split("."):
+        digits = ""
+        for ch in part:
+            if not ch.isdigit():
+                break
+            digits += ch
+        numbers.append(int(digits) if digits else 0)
+    return tuple(numbers)
+
+
+def is_newer(candidate: str, installed: str) -> bool:
+    """``True`` se ``candidate`` é uma versão mais nova que ``installed``.
+
+    Os componentes são alinhados com zeros: ``1.0`` e ``1.0.0`` são iguais.
+    """
+    a, b = version_tuple(candidate), version_tuple(installed)
+    size = max(len(a), len(b))
+    return a + (0,) * (size - len(a)) > b + (0,) * (size - len(b))
+
 
 def _safe_extractall(zf: zipfile.ZipFile, dest: Path) -> None:
     """Extrai um ZIP para ``dest`` validando cada entrada contra path traversal.
 
-    Protege o auto-updater contra zip-slip: sem essa validação, uma release
-    (ou uma resposta HTTP interceptada/adulterada) contendo entradas como
-    ``../../etc/cron.d/evil`` poderia escrever arquivos fora do diretório
-    temporário de extração.
+    Sem essa validação, uma entrada como ``../../etc/cron.d/evil`` escreveria
+    fora do diretório temporário de extração (zip-slip).
     """
     resolved_dest = dest.resolve()
     safe_members = []
@@ -67,10 +126,7 @@ def _safe_extractall(zf: zipfile.ZipFile, dest: Path) -> None:
         if resolved_target == resolved_dest or resolved_dest in resolved_target.parents:
             safe_members.append(info)
         else:
-            logging.getLogger("Codis").warning(
-                "Updater: ignorando entrada insegura no ZIP (path traversal): %r",
-                info.filename,
-            )
+            logger.warning("Updater: ignorando entrada insegura no ZIP: %r", info.filename)
     zf.extractall(dest, members=safe_members)
 
 
@@ -82,7 +138,7 @@ class UpdateManager:
     current_version:
         Versão instalada (ex. ``"1.0.0"``).
     app_dir:
-        Diretório raiz da instalação. Se omitido, autodetecta.
+        Diretório raiz da instalação por código-fonte. Se omitido, autodetecta.
     channel:
         Canal de comunicação com o GitHub. Se omitido, usa o padrão.
     github_token:
@@ -106,13 +162,40 @@ class UpdateManager:
         self._lock = threading.Lock()
         self._cancelled = threading.Event()
 
+    @classmethod
+    def from_config(cls, cfg: Any, current_version: str) -> UpdateManager:
+        """Cria o gerenciador com o repositório (``updater_url``) e o token da configuração."""
+        token = str(cfg.get("github_token", "") or "")
+        slug = str(cfg.get("updater_url", "") or "")
+        return cls(current_version, channel=UpdateChannel.from_slug(slug, token))
+
+    # API
+
+    @staticmethod
+    def available_modes() -> list[UpdateMode]:
+        """Modos que fazem sentido para esta instalação.
+
+        Num executável empacotado o código roda de uma pasta temporária: só a
+        troca do executável persiste. Pelo código-fonte, o oposto.
+        """
+        return [UpdateMode.BINARY] if is_frozen() else list(_SOURCE_MODES)
+
+    @classmethod
+    def default_mode(cls) -> UpdateMode:
+        """Modo pré-selecionado na interface."""
+        return cls.available_modes()[0]
+
+    def set_progress_callback(self, callback: Callable[[str, float], None] | None) -> None:
+        """Define o callback de progresso (``None`` remove)."""
+        self._on_progress = callback
+
     def check(self) -> UpdateResult:
         """Verifica se há uma versão mais nova sem instalar nada."""
         return self._run_check(mode=UpdateMode.CHECK_ONLY)
 
     def update(
         self,
-        mode: UpdateMode = UpdateMode.SMART,
+        mode: UpdateMode | None = None,
         *,
         target_tag: str = "",
         dry_run: bool = False,
@@ -122,7 +205,7 @@ class UpdateManager:
         Parâmetros
         ----------
         mode:
-            Modo de atualização desejado.
+            Modo desejado; omitido usa :meth:`default_mode`.
         target_tag:
             Se fornecido, usa essa tag em vez da release mais recente.
         dry_run:
@@ -130,7 +213,7 @@ class UpdateManager:
         """
         with self._lock:
             self._cancelled.clear()
-            return self._dispatch(mode, target_tag=target_tag, dry_run=dry_run)
+            return self._dispatch(mode or self.default_mode(), target_tag, dry_run)
 
     def cancel(self) -> None:
         """Sinaliza para cancelar a operação em andamento."""
@@ -138,7 +221,7 @@ class UpdateManager:
 
     def run_in_thread(
         self,
-        mode: UpdateMode = UpdateMode.SMART,
+        mode: UpdateMode | None = None,
         *,
         target_tag: str = "",
         callback: Callable[[UpdateResult], None] | None = None,
@@ -153,89 +236,119 @@ class UpdateManager:
             if callback:
                 callback(result)
 
-        t = threading.Thread(target=_worker, daemon=True, name="codis-updater")
-        t.start()
-        return t
+        thread = threading.Thread(target=_worker, daemon=True, name="codis-updater")
+        thread.start()
+        return thread
 
-    def _dispatch(
+    @staticmethod
+    def restart_app() -> None:
+        """Reinicia o Codis (uso sem a interface; o app tem o próprio reinício)."""
+        cmd = restart_command()
+        logger.info("Reiniciando Codis: %s", cmd)
+        with contextlib.suppress(Exception):
+            proc_registry.stop_all(grace=1.5)
+        if sys.platform == "win32":
+            flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+            subprocess.Popen(cmd, creationflags=flags, close_fds=True)  # pylint: disable=consider-using-with
+            os._exit(0)
+        os.execv(cmd[0], cmd)
+
+    @staticmethod
+    def cleanup_leftovers(exe: Path | None = None) -> None:
+        """Remove os restos de uma troca de executável anterior (``.old``/``.new``)."""
+        target = exe or Path(sys.executable)
+        for suffix in (".old", ".new"):
+            with contextlib.suppress(OSError):
+                target.with_name(target.name + suffix).unlink(missing_ok=True)
+
+    # Dispatch
+
+    def _fail(
         self,
         mode: UpdateMode,
-        target_tag: str,
-        dry_run: bool,
+        message: str,
+        release: ReleaseInfo | None = None,
+        error: Exception | None = None,
     ) -> UpdateResult:
+        return UpdateResult(
+            status=UpdateStatus.ERROR,
+            mode=mode,
+            current_version=self._current_version,
+            latest_version=release.version if release else "",
+            release=release,
+            message=message,
+            error=error,
+        )
+
+    def _done(
+        self,
+        mode: UpdateMode,
+        release: ReleaseInfo,
+        message: str,
+        *,
+        status: UpdateStatus = UpdateStatus.SUCCESS,
+        files: list[str] | None = None,
+        backed_up: list[str] | None = None,
+        restart: bool = False,
+    ) -> UpdateResult:
+        return UpdateResult(
+            status=status,
+            mode=mode,
+            current_version=self._current_version,
+            latest_version=release.version,
+            release=release,
+            message=message,
+            files_updated=files or [],
+            files_backed_up=backed_up or [],
+            restart_required=restart,
+        )
+
+    def _dispatch(self, mode: UpdateMode, target_tag: str, dry_run: bool) -> UpdateResult:
+        if mode != UpdateMode.CHECK_ONLY and mode not in self.available_modes():
+            hint = "Use o modo de executável." if is_frozen() else "Use ZIP ou SMART."
+            return self._fail(mode, f"O modo '{mode.value}' não se aplica a esta instalação. {hint}")
         try:
             result = self._run_check(mode)
         except Exception as exc:  # pylint: disable=broad-except
-            return UpdateResult(
-                status=UpdateStatus.ERROR,
-                mode=mode,
-                current_version=self._current_version,
-                message=str(exc),
-                error=exc,
-            )
+            return self._fail(mode, str(exc), error=exc)
 
         if mode == UpdateMode.CHECK_ONLY:
             return result
-
-        skip_version_check = mode in (UpdateMode.FORCE, UpdateMode.BINARY)
-        if (
-            result.status == UpdateStatus.UP_TO_DATE
-            and not skip_version_check
-            and not target_tag
-        ):
+        forced = mode in (UpdateMode.FORCE, UpdateMode.BINARY) or bool(target_tag)
+        if result.status == UpdateStatus.UP_TO_DATE and not forced:
             return result
-
         if result.release is None:
-            return UpdateResult(
-                status=UpdateStatus.ERROR,
-                mode=mode,
-                current_version=self._current_version,
-                message="Nenhuma release encontrada no GitHub.",
-            )
+            return self._fail(mode, "Nenhuma release encontrada no GitHub.")
 
         release = result.release
         if target_tag:
             try:
                 release = self._channel.fetch_release_by_tag(target_tag)
             except Exception as exc:  # pylint: disable=broad-except
-                return UpdateResult(
-                    status=UpdateStatus.ERROR,
-                    mode=mode,
-                    current_version=self._current_version,
-                    message=f"Tag '{target_tag}' não encontrada: {exc}",
-                    error=exc,
-                )
+                return self._fail(mode, f"Tag '{target_tag}' não encontrada: {exc}", error=exc)
 
-        dispatch: dict[UpdateMode, Callable[..., UpdateResult]] = {
+        handlers: dict[UpdateMode, Callable[..., UpdateResult]] = {
             UpdateMode.SMART: self._update_smart,
             UpdateMode.ZIP: self._update_zip,
             UpdateMode.REINSTALL: self._update_reinstall,
             UpdateMode.FORCE: self._update_reinstall,
             UpdateMode.BINARY: self._update_binary,
         }
-        handler = dispatch.get(mode, self._update_zip)
         try:
-            return handler(release=release, dry_run=dry_run)
+            return handlers[mode](release=release, dry_run=dry_run)
+        except UpdateCancelled:
+            return UpdateResult(status=UpdateStatus.CANCELLED, mode=mode)
         except Exception as exc:  # pylint: disable=broad-except
             logger.exception("Erro durante atualização no modo %s", mode)
-            return UpdateResult(
-                status=UpdateStatus.ERROR,
-                mode=mode,
-                current_version=self._current_version,
-                latest_version=release.version,
-                release=release,
-                message=f"Erro durante atualização: {exc}",
-                error=exc,
-            )
+            return self._fail(mode, f"Erro durante atualização: {exc}", release, exc)
 
     def _run_check(self, mode: UpdateMode) -> UpdateResult:
         """Busca a release mais recente e compara com a versão instalada."""
         self._progress("Verificando atualizações…", 0.0)
         release = self._channel.fetch_latest_release()
         self._progress(f"Release mais recente: {release.tag}", 0.5)
-        latest = release.version
 
-        if self._version_tuple(latest) > self._version_tuple(self._current_version):
+        if is_newer(release.version, self._current_version):
             status = UpdateStatus.UPDATE_AVAILABLE
             message = f"Nova versão disponível: {release.tag}"
         else:
@@ -247,381 +360,314 @@ class UpdateManager:
             status=status,
             mode=mode,
             current_version=self._current_version,
-            latest_version=latest,
+            latest_version=release.version,
             release=release,
             message=message,
         )
 
+    def _check_cancelled(self) -> None:
+        if self._cancelled.is_set():
+            raise UpdateCancelled
+
+    # Download verificado
+
+    def _published_checksums(self, release: ReleaseInfo) -> dict[str, str]:
+        """Baixa e interpreta o ``SHA256SUMS.txt`` da release (obrigatório)."""
+        asset = find_checksum_asset(release.assets)
+        if asset is None:
+            raise IntegrityError(
+                f"A release {release.tag} não publica o SHA256SUMS.txt, então o download "
+                "não pode ser verificado. A atualização foi abortada por segurança."
+            )
+        try:
+            text = self._channel.download_file(asset["browser_download_url"]).decode(
+                "utf-8", errors="replace"
+            )
+        except (RuntimeError, OSError, ValueError) as exc:
+            raise IntegrityError(
+                f"Falha ao baixar o arquivo de checksums: {exc}. "
+                "A atualização foi abortada por segurança."
+            ) from exc
+        sums = parse_checksums(text)
+        if not sums:
+            raise IntegrityError("O arquivo de checksums da release está vazio ou ilegível.")
+        return sums
+
+    def _download_verified(
+        self,
+        release: ReleaseInfo,
+        asset: Any,
+        workdir: Path,
+        span: tuple[float, float],
+    ) -> Path:
+        """Baixa ``asset`` para ``workdir`` e só o devolve com o SHA-256 conferido."""
+        name = str(asset["name"])
+        if PurePosixPath(name).name != name:
+            raise IntegrityError(f"Nome de asset inválido: {name!r}")
+        start, end = span
+        published = self._published_checksums(release)
+        self._check_cancelled()
+
+        dest = workdir / name
+        digest = self._channel.download_to_file(
+            asset["browser_download_url"],
+            dest,
+            progress_cb=lambda done, total: self._progress(
+                f"Baixando {name}… {format_size(done)}/{format_size(total)}",
+                start + (end - start) * (done / max(total, 1)),
+            ),
+        )
+        self._check_cancelled()
+
+        self._progress("Verificando integridade (SHA-256)…", end)
+        expected_size = asset.get("size")
+        if expected_size and dest.stat().st_size != expected_size:
+            raise IntegrityError(
+                f"O tamanho de '{name}' ({dest.stat().st_size} bytes) difere do publicado "
+                f"({expected_size} bytes)."
+            )
+        verify_download(name, digest, published, api_digest(asset))
+        logger.info("Updater: SHA-256 de %s verificado.", name)
+        return dest
+
+    # Modo inteligente
+
+    def _target_path(self, relative: str) -> Path:
+        """Caminho dentro da instalação para um arquivo da release (sem escapar dela)."""
+        base = self._app_dir.resolve()
+        target = (base / relative).resolve()
+        if base not in target.parents:
+            raise IntegrityError(f"Caminho inseguro na lista de arquivos da release: {relative!r}")
+        return target
+
     def _update_smart(self, release: ReleaseInfo, dry_run: bool) -> UpdateResult:
-        """Baixa somente os arquivos alterados entre versões via GitHub Compare."""
+        """Baixa só os arquivos alterados e confere o hash Git de cada um."""
         self._progress("Identificando arquivos modificados…", 0.05)
-
-        base_tag = f"v{self._current_version}"
-        head_tag = release.tag
-
+        base_tag, head_tag = f"v{self._current_version}", release.tag
         try:
             changed = self._channel.fetch_changed_files(base_tag, head_tag)
         except RuntimeError:
-            logger.warning(
-                "Compare API falhou entre %s...%s, caindo para ZIP.",
-                base_tag,
-                head_tag,
-            )
+            logger.warning("Compare API falhou entre %s...%s, usando o ZIP.", base_tag, head_tag)
+            return self._update_zip(release=release, dry_run=dry_run)
+        self._check_cancelled()
+
+        if len(changed) >= _COMPARE_FILE_LIMIT:
+            logger.warning("Lista de arquivos truncada pela API; usando o ZIP.")
             return self._update_zip(release=release, dry_run=dry_run)
 
-        if self._cancelled.is_set():
-            return UpdateResult(status=UpdateStatus.CANCELLED, mode=UpdateMode.SMART)
+        todo = [f for f in changed if not self._is_protected(f["filename"])]
+        upserts = [f for f in todo if f["status"] != "removed" and f["raw_url"]]
+        removed = [f for f in todo if f["status"] == "removed"]
+        if any(not f["sha"] for f in upserts):
+            logger.warning("A API não informou o hash de algum arquivo; usando o ZIP verificado.")
+            return self._update_zip(release=release, dry_run=dry_run)
 
-        processable = [
-            f
-            for f in changed
-            if f["status"] != "removed"
-            and not self._is_protected(f["filename"])
-            and f["raw_url"]
-        ]
-        removed = [
-            f
-            for f in changed
-            if f["status"] == "removed" and not self._is_protected(f["filename"])
-        ]
-
-        self._progress(
-            f"{len(processable)} arquivos a atualizar, {len(removed)} a remover",
-            0.1,
-        )
-
+        self._progress(f"{len(upserts)} arquivos a atualizar, {len(removed)} a remover", 0.1)
         if dry_run:
-            return UpdateResult(
-                status=UpdateStatus.SUCCESS,
-                mode=UpdateMode.SMART,
-                current_version=self._current_version,
-                latest_version=release.version,
-                release=release,
-                message=f"[dry-run] {len(processable)} modificados, {len(removed)} removidos",
-                files_updated=[f["filename"] for f in processable],
+            return self._done(
+                UpdateMode.SMART,
+                release,
+                f"[dry-run] {len(upserts)} modificados, {len(removed)} removidos",
+                files=[f["filename"] for f in upserts],
             )
 
-        backup = BackupManager(self._app_dir)
-        backup.create(label=f"{self._current_version}_smart")
-        updated: list[str] = []
-        backed_up = backup.list_tracked_files()
-
-        try:
-            total = len(processable) + len(removed)
-            for idx, finfo in enumerate(processable):
-                if self._cancelled.is_set():
-                    backup.restore()
-                    return UpdateResult(
-                        status=UpdateStatus.CANCELLED,
-                        mode=UpdateMode.SMART,
-                    )
-
-                dest = self._app_dir / finfo["filename"]
-                self._progress(
-                    f"Baixando {finfo['filename']}…",
-                    0.1 + 0.85 * (idx / max(total, 1)),
-                )
-
-                raw = self._channel.download_file(finfo["raw_url"])
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(raw)
-                updated.append(finfo["filename"])
-
-            for finfo in removed:
-                target = self._app_dir / finfo["filename"]
-                with contextlib.suppress(FileNotFoundError):
-                    target.unlink()
-                    updated.append(f"[removed] {finfo['filename']}")
-
-            self._clear_pycache()
-            self._progress("Smart update concluído!", 1.0)
-            backup.cleanup()
-
-        except Exception:
-            backup.restore()
-            backup.cleanup()
-            raise
-
-        return UpdateResult(
-            status=UpdateStatus.SUCCESS,
-            mode=UpdateMode.SMART,
-            current_version=self._current_version,
-            latest_version=release.version,
-            release=release,
-            message=f"Atualização aplicada: {len(updated)} arquivo(s) modificado(s)",
-            files_updated=updated,
-            files_backed_up=backed_up,
-            restart_required=True,
+        with tempfile.TemporaryDirectory(prefix="codis_smart_") as tmp:
+            staged = self._stage_files(upserts, Path(tmp))
+            backed_up: list[str] = []
+            updated: list[str] = []
+            with BackupManager(self._app_dir) as backup:
+                backup.create(label=f"{self._current_version}_smart")
+                backed_up = backup.list_tracked_files()
+                for finfo, source in staged:
+                    dest = self._target_path(finfo["filename"])
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    self._replace_file(source, dest)
+                    updated.append(finfo["filename"])
+                for finfo in removed:
+                    with contextlib.suppress(FileNotFoundError):
+                        self._target_path(finfo["filename"]).unlink()
+                        updated.append(f"[removed] {finfo['filename']}")
+                self._clear_pycache()
+        self._progress("Atualização inteligente concluída!", 1.0)
+        return self._done(
+            UpdateMode.SMART,
+            release,
+            f"Atualização aplicada: {len(updated)} arquivo(s) modificado(s)",
+            files=updated,
+            backed_up=backed_up,
+            restart=True,
         )
+
+    def _stage_files(self, upserts: list[dict], stage: Path) -> list[tuple[dict, Path]]:
+        """Baixa e verifica todos os arquivos antes de tocar na instalação."""
+        staged: list[tuple[dict, Path]] = []
+        total_bytes = 0
+        for idx, finfo in enumerate(upserts):
+            self._check_cancelled()
+            self._target_path(finfo["filename"])
+            self._progress(f"Baixando {finfo['filename']}…", 0.1 + 0.7 * idx / max(len(upserts), 1))
+            raw = self._channel.download_file(finfo["raw_url"])
+            total_bytes += len(raw)
+            if total_bytes > _SMART_MAX_BYTES:
+                raise RuntimeError("Atualização grande demais para o modo inteligente; use o ZIP.")
+            if git_blob_sha1(raw) != finfo["sha"].lower():
+                raise IntegrityError(
+                    f"Falha de integridade: '{finfo['filename']}' não confere com o hash do Git. "
+                    "A atualização foi abortada por segurança."
+                )
+            path = stage / f"{idx}.bin"
+            path.write_bytes(raw)
+            staged.append((finfo, path))
+        return staged
+
+    # Modos por ZIP
 
     def _update_zip(self, release: ReleaseInfo, dry_run: bool) -> UpdateResult:
-        """Baixa o ZIP da release e sobrescreve os arquivos existentes."""
-        self._progress("Preparando download do ZIP…", 0.02)
-
-        zip_url = self._resolve_zip_asset(release)
-        if not zip_url:
-            raise RuntimeError("Nenhum ZIP de release encontrado no GitHub.")
-
-        if dry_run:
-            return UpdateResult(
-                status=UpdateStatus.SUCCESS,
-                mode=UpdateMode.ZIP,
-                current_version=self._current_version,
-                latest_version=release.version,
-                release=release,
-                message=f"[dry-run] Baixaria ZIP de {zip_url}",
-            )
-
-        self._progress("Baixando ZIP da release…", 0.05)
-        zip_data = self._channel.download_bytes(
-            zip_url,
-            progress_cb=lambda done, total: self._progress(
-                f"Baixando… {self._fmt_bytes(done)}/{self._fmt_bytes(total)}",
-                0.05 + 0.55 * (done / max(total, 1)),
-            ),
-        )
-
-        if self._cancelled.is_set():
-            return UpdateResult(status=UpdateStatus.CANCELLED, mode=UpdateMode.ZIP)
-
-        self._progress("Verificando integridade do download…", 0.58)
-        self._verify_zip_checksum(release, zip_data)
-
-        self._progress("Extraindo ZIP…", 0.60)
-        with tempfile.TemporaryDirectory(prefix="codis_zip_") as tmp:
-            tmp_path = Path(tmp)
-            with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
-                _safe_extractall(zf, tmp_path)
-
-            extracted_root = self._find_zip_root(tmp_path)
-
-            backup = BackupManager(self._app_dir)
-            backup.create(label=f"{self._current_version}_zip")
-            backed_up = backup.list_tracked_files()
-            updated: list[str] = []
-
-            try:
-                self._overwrite_from_dir(
-                    extracted_root,
-                    self._app_dir,
-                    updated,
-                    progress_base=0.65,
-                )
-                self._clear_pycache()
-                self._progress("ZIP aplicado com sucesso!", 1.0)
-                backup.cleanup()
-            except Exception:
-                backup.restore()
-                backup.cleanup()
-                raise
-
-        return UpdateResult(
-            status=UpdateStatus.SUCCESS,
-            mode=UpdateMode.ZIP,
-            current_version=self._current_version,
-            latest_version=release.version,
-            release=release,
-            message=f"Atualização via ZIP concluída ({len(updated)} arquivo(s))",
-            files_updated=updated,
-            files_backed_up=backed_up,
-            restart_required=True,
-        )
+        """Baixa o ZIP do código-fonte e sobrescreve os arquivos existentes."""
+        return self._install_source(release, dry_run, UpdateMode.ZIP, wipe=False)
 
     def _update_reinstall(self, release: ReleaseInfo, dry_run: bool) -> UpdateResult:
         """Remove a instalação existente e instala do zero via ZIP."""
-        self._progress("Preparando reinstalação completa…", 0.02)
+        return self._install_source(release, dry_run, UpdateMode.REINSTALL, wipe=True)
 
-        zip_url = self._resolve_zip_asset(release)
-        if not zip_url:
+    def _install_source(
+        self, release: ReleaseInfo, dry_run: bool, mode: UpdateMode, wipe: bool
+    ) -> UpdateResult:
+        """Instala o ZIP do código-fonte (verificado); ``wipe`` apaga a instalação antes."""
+        asset = find_source_asset(release.assets)
+        if asset is None:
             raise RuntimeError(
-                "Nenhum ZIP de release encontrado para reinstalação.")
-
+                f"A release {release.tag} não publica o ZIP do código-fonte "
+                "(*-source.zip), então não há como instalá-la com verificação."
+            )
         if dry_run:
-            return UpdateResult(
-                status=UpdateStatus.SUCCESS,
-                mode=UpdateMode.REINSTALL,
-                current_version=self._current_version,
-                latest_version=release.version,
-                release=release,
-                message=f"[dry-run] Reinstalaria do ZIP {zip_url}",
-            )
+            return self._done(mode, release, f"[dry-run] Baixaria {asset['name']}")
 
-        self._progress("Baixando ZIP para reinstalação…", 0.05)
-        zip_data = self._channel.download_bytes(
-            zip_url,
-            progress_cb=lambda done, total: self._progress(
-                f"Baixando… {self._fmt_bytes(done)}/{self._fmt_bytes(total)}",
-                0.05 + 0.45 * (done / max(total, 1)),
-            ),
-        )
+        updated: list[str] = []
+        with tempfile.TemporaryDirectory(prefix="codis_update_") as tmp:
+            workdir = Path(tmp)
+            archive = self._download_verified(release, asset, workdir, (0.05, 0.55))
 
-        if self._cancelled.is_set():
-            return UpdateResult(
-                status=UpdateStatus.CANCELLED, mode=UpdateMode.REINSTALL
-            )
+            self._progress("Extraindo ZIP…", 0.58)
+            with zipfile.ZipFile(archive) as zf:
+                _safe_extractall(zf, workdir / "extracted")
+            root = self._find_zip_root(workdir / "extracted")
 
-        self._verify_zip_checksum(release, zip_data)
-
-        self._progress("Criando backup de segurança…", 0.52)
-        backup = BackupManager(self._app_dir)
-        backup.create(label=f"{self._current_version}_reinstall")
-        backed_up = backup.list_tracked_files()
-
-        with tempfile.TemporaryDirectory(prefix="codis_reinstall_") as tmp:
-            tmp_path = Path(tmp)
-            with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
-                _safe_extractall(zf, tmp_path)
-            extracted_root = self._find_zip_root(tmp_path)
-
-            self._progress("Removendo instalação anterior…", 0.58)
-            try:
-                self._remove_app_files(keep_protected=True)
-            except OSError as exc:
-                backup.restore()
-                backup.cleanup()
-                raise RuntimeError(
-                    f"Falha ao remover arquivos: {exc}") from exc
-
-            updated: list[str] = []
-            try:
-                self._overwrite_from_dir(
-                    extracted_root,
-                    self._app_dir,
-                    updated,
-                    progress_base=0.62,
-                )
+            self._progress("Criando backup de segurança…", 0.62)
+            with BackupManager(self._app_dir) as backup:
+                backup.create(label=f"{self._current_version}_{mode.value}")
+                backed_up = backup.list_tracked_files()
+                if wipe:
+                    self._progress("Removendo instalação anterior…", 0.66)
+                    self._remove_app_files()
+                self._overwrite_from_dir(root, self._app_dir, updated, progress_base=0.7)
                 self._clear_pycache()
-                self._progress("Reinstalação concluída!", 1.0)
-                backup.cleanup()
-            except Exception:
-                backup.restore()
-                backup.cleanup()
-                raise
-
-        return UpdateResult(
-            status=UpdateStatus.SUCCESS,
-            mode=UpdateMode.REINSTALL,
-            current_version=self._current_version,
-            latest_version=release.version,
-            release=release,
-            message=f"Reinstalação concluída ({len(updated)} arquivo(s))",
-            files_updated=updated,
-            files_backed_up=backed_up,
-            restart_required=True,
+        self._progress("Instalação concluída!", 1.0)
+        return self._done(
+            mode,
+            release,
+            f"Atualização concluída ({len(updated)} arquivo(s)); SHA-256 verificado",
+            files=updated,
+            backed_up=backed_up,
+            restart=True,
         )
+
+    # Executável
 
     def _update_binary(self, release: ReleaseInfo, dry_run: bool) -> UpdateResult:
-        """Substitui o executável empacotado (estilo AnyDesk/VSCode).
+        """Baixa o executável da plataforma (verificado) e substitui o atual.
 
-        Estratégia
-        ----------
-        1. Localiza o asset de executável correto para a plataforma.
-        2. Baixa para um arquivo temporário ao lado do executável atual.
-        3. No Windows: usa um script batch/subprocess pós-restart.
-           Em Unix: rename atômico (funciona mesmo com o arquivo aberto).
-        4. Reinicia o processo com o novo executável.
+        1. Escolhe o asset ``*-<so>-<arq>.(tar.gz|zip)`` da plataforma.
+        2. Baixa e confere o SHA-256 contra o ``SHA256SUMS.txt``.
+        3. Extrai só o executável e confere que é mesmo um programa.
+        4. Troca por renomeação, com retorno ao anterior se algo falhar.
         """
-        if not self._is_frozen():
+        if not is_frozen():
             raise RuntimeError(
-                "Modo BINARY requer que o Codis esteja empacotado com PyInstaller. "
-                "Em ambiente de desenvolvimento, use ZIP ou SMART."
+                "O modo de executável requer o Codis empacotado. "
+                "Pelo código-fonte, use ZIP ou SMART."
             )
-
-        exe_path = Path(sys.executable)
-        asset = self._find_binary_asset(release, exe_path)
-
-        if not asset:
+        suffix = platform_suffix()
+        asset = find_binary_asset(release.assets, suffix)
+        if asset is None:
             raise RuntimeError(
-                f"Nenhum executável compatível encontrado para "
-                f"{platform.system()}/{platform.machine()} na release {release.tag}."
+                f"A release {release.tag} não tem executável para "
+                f"{suffix or platform.system() + '/' + platform.machine()}."
             )
-
-        self._progress(f"Baixando executável {asset['name']}…", 0.05)
-
         if dry_run:
-            return UpdateResult(
-                status=UpdateStatus.SUCCESS,
-                mode=UpdateMode.BINARY,
-                current_version=self._current_version,
-                latest_version=release.version,
-                release=release,
-                message=f"[dry-run] Baixaria {asset['name']} ({self._fmt_bytes(asset['size'])})",
+            return self._done(
+                UpdateMode.BINARY,
+                release,
+                f"[dry-run] Baixaria {asset['name']} ({format_size(asset.get('size'), '?')})",
             )
 
-        binary_data = self._channel.download_bytes(
-            asset["browser_download_url"],
-            progress_cb=lambda done, total: self._progress(
-                f"Baixando… {self._fmt_bytes(done)}/{self._fmt_bytes(total)}",
-                0.05 + 0.80 * (done / max(total, 1)),
-            ),
-        )
-
-        if self._cancelled.is_set():
-            return UpdateResult(status=UpdateStatus.CANCELLED, mode=UpdateMode.BINARY)
-
-        self._progress("Preparando substituição do executável…", 0.87)
-
-        tmp_exe = exe_path.with_suffix(".new")
-        tmp_exe.write_bytes(binary_data)
-
-        if sys.platform != "win32":
-            tmp_exe.chmod(tmp_exe.stat().st_mode | 0o111)
-
-        bak_exe = exe_path.with_suffix(".bak")
-        with contextlib.suppress(FileNotFoundError):
-            bak_exe.unlink()
-
-        self._progress("Aplicando substituto…", 0.92)
-
-        if sys.platform == "win32":
-            self._schedule_windows_swap(exe_path, tmp_exe, bak_exe)
-            return UpdateResult(
-                status=UpdateStatus.PENDING_RESTART,
-                mode=UpdateMode.BINARY,
-                current_version=self._current_version,
-                latest_version=release.version,
-                release=release,
-                message="Executável baixado. Reinicie o Codis para concluir a atualização.",
-                restart_required=True,
-            )
-
-        exe_path.rename(bak_exe)
-        tmp_exe.rename(exe_path)
-
-        self._progress("Executável substituído! Reiniciando…", 1.0)
-
-        return UpdateResult(
+        exe = Path(sys.executable)
+        with tempfile.TemporaryDirectory(prefix="codis_bin_") as tmp:
+            workdir = Path(tmp)
+            archive = self._download_verified(release, asset, workdir, (0.05, 0.80))
+            self._progress("Extraindo o executável…", 0.84)
+            new_exe = self._extract_new_executable(archive, exe, workdir)
+            if not looks_like_executable(new_exe, str(suffix)):
+                raise IntegrityError(
+                    "O arquivo extraído não é um executável válido para esta plataforma."
+                )
+            self._progress("Substituindo o executável…", 0.92)
+            self._swap_executable(exe, new_exe)
+        self._progress("Executável atualizado!", 1.0)
+        return self._done(
+            UpdateMode.BINARY,
+            release,
+            "Executável verificado (SHA-256) e atualizado. Reinicie o Codis para usar a nova versão.",
             status=UpdateStatus.PENDING_RESTART,
-            mode=UpdateMode.BINARY,
-            current_version=self._current_version,
-            latest_version=release.version,
-            release=release,
-            message="Executável atualizado. Reinicie o Codis.",
-            restart_required=True,
+            restart=True,
         )
 
     @staticmethod
-    def restart_app(args: list[str] | None = None) -> None:
-        """Reinicia o processo do Codis com o executável atual.
+    def _extract_new_executable(archive: Path, exe: Path, workdir: Path) -> Path:
+        """Extrai do arquivo baixado o executável (pelo nome atual ou o nome padrão)."""
+        default = "Codis.exe" if sys.platform == "win32" else "Codis"
+        error: RuntimeError | None = None
+        for name in dict.fromkeys((exe.name, default)):
+            try:
+                return extract_executable(archive, name, workdir)
+            except RuntimeError as exc:
+                error = exc
+        raise error or RuntimeError("Executável não encontrado no arquivo baixado.")
 
-        Deve ser chamado após o usuário confirmar o restart na UI.
+    @staticmethod
+    def _swap_executable(exe: Path, new_exe: Path) -> None:
+        """Troca ``exe`` por ``new_exe`` sem janela em que o programa fique ausente.
+
+        O executável em uso pode ser *renomeado* (inclusive no Windows), só não
+        apagado: o antigo vira ``<nome>.old`` e é removido na próxima partida
+        (:meth:`cleanup_leftovers`). Se a segunda troca falhar, volta ao antigo.
         """
-        exe = sys.executable
-        argv = args or sys.argv
-        logger.info("Reiniciando Codis: %s %s", exe, argv)
-        os.execv(exe, [exe] + argv)
+        staged = exe.with_name(exe.name + ".new")
+        old = exe.with_name(exe.name + ".old")
+        shutil.copyfile(new_exe, staged)
+        shutil.copymode(exe, staged)
+        if sys.platform != "win32":
+            staged.chmod(staged.stat().st_mode | 0o111)
+        try:
+            os.replace(exe, old)
+            try:
+                os.replace(staged, exe)
+            except OSError:
+                os.replace(old, exe)
+                raise
+        finally:
+            with contextlib.suppress(OSError):
+                staged.unlink(missing_ok=True)
+
+    # Utilidades
 
     def _overwrite_from_dir(
-        self,
-        src: Path,
-        dst: Path,
-        updated: list[str],
-        progress_base: float = 0.65,
+        self, src: Path, dst: Path, updated: list[str], progress_base: float = 0.65
     ) -> None:
         """Copia recursivamente src -> dst, respeitando _PROTECTED."""
         all_files = [p for p in src.rglob("*") if p.is_file()]
-        total = len(all_files)
         for idx, src_file in enumerate(all_files):
+            self._check_cancelled()
             rel = src_file.relative_to(src)
             if self._is_protected(str(rel)):
                 continue
@@ -631,21 +677,25 @@ class UpdateManager:
             updated.append(str(rel))
             self._progress(
                 f"Copiando {rel}…",
-                progress_base + (1.0 - progress_base) * (idx / max(total, 1)),
+                progress_base + (1.0 - progress_base) * (idx / max(len(all_files), 1)),
             )
-            if self._cancelled.is_set():
-                raise RuntimeError("Operação cancelada durante cópia.")
 
-    def _remove_app_files(self, keep_protected: bool = True) -> None:
-        """Remove os arquivos da instalação atual."""
+    @staticmethod
+    def _replace_file(source: Path, dest: Path) -> None:
+        """Move ``source`` para ``dest`` de forma atômica (via arquivo temporário vizinho)."""
+        tmp = dest.with_name(dest.name + ".codis-tmp")
+        shutil.copyfile(source, tmp)
+        os.replace(tmp, dest)
+
+    def _remove_app_files(self) -> None:
+        """Remove os arquivos da instalação atual, preservando os protegidos."""
         for item in self._app_dir.iterdir():
-            if keep_protected and self._is_protected(item.name):
+            if self._is_protected(item.name):
                 continue
             if item.is_dir():
-                shutil.rmtree(item, ignore_errors=True)
+                shutil.rmtree(item)
             else:
-                with contextlib.suppress(OSError):
-                    item.unlink()
+                item.unlink()
 
     def _clear_pycache(self) -> None:
         """Remove todos os __pycache__ e .pyc após update."""
@@ -655,171 +705,19 @@ class UpdateManager:
             with contextlib.suppress(OSError):
                 pyc.unlink()
 
-    def _is_protected(self, relative_path: str) -> bool:
+    @staticmethod
+    def _is_protected(relative_path: str) -> bool:
         """Retorna True se o caminho relativo está na lista de proteção."""
         parts = Path(relative_path).parts
         return bool(parts and parts[0] in _PROTECTED)
 
-    def _find_zip_root(self, extracted: Path) -> Path:
-        """Encontra o diretório raiz dentro de um ZIP extraído do GitHub."""
-        children = [p for p in extracted.iterdir() if p.is_dir()]
-        if len(children) == 1:
-            return children[0]
-        return extracted
-
-    def _resolve_zip_asset(self, release: ReleaseInfo) -> str:
-        """Retorna a URL do ZIP: prefere asset explícito, fallback para zipball."""
-        for asset in release.assets:
-            name: str = asset.get("name", "")
-            if name.endswith(".zip") and "source" not in name.lower():
-                return asset["browser_download_url"]
-        return release.zip_url
-
-    def _resolve_zip_asset_name(self, release: ReleaseInfo) -> str | None:
-        """Retorna o nome do asset ZIP escolhido por ``_resolve_zip_asset``, se houver."""
-        for asset in release.assets:
-            name: str = asset.get("name", "")
-            if name.endswith(".zip") and "source" not in name.lower():
-                return name
-        return None
-
-    def _verify_zip_checksum(self, release: ReleaseInfo, zip_data: bytes) -> None:
-        """Verifica o SHA-256 do ZIP baixado contra um asset de checksums da release.
-
-        Procura por um asset chamado ``SHA256SUMS``/``SHA256SUMS.txt``/
-        ``checksums.txt`` na release e, se encontrado, confirma que o hash do
-        ZIP baixado bate com o publicado antes de prosseguir com a
-        atualização. Isso mitiga (parcialmente) comprometimento do
-        artefato/release sem exigir infraestrutura de assinatura GPG.
-
-        Se a release não publicar um arquivo de checksums, a verificação é
-        pulada com um aviso no log. Se o arquivo existir mas não puder ser
-        baixado, ou não listar o asset, a atualização é abortada, pois isso
-        é indistinguível de uma adulteração.
-        """
-        checksum_asset = None
-        for asset in release.assets:
-            name = asset.get("name", "").lower()
-            if name in ("sha256sums", "sha256sums.txt", "checksums.txt"):
-                checksum_asset = asset
-                break
-
-        if checksum_asset is None:
-            logger.warning(
-                "Updater: release %s não publica um arquivo de checksums "
-                "(SHA256SUMS) — integridade do ZIP não pôde ser verificada.",
-                release.version,
-            )
-            return
-
-        asset_name = self._resolve_zip_asset_name(release)
-        if asset_name is None:
-            raise RuntimeError(
-                "Não foi possível identificar o asset do ZIP para conferir o checksum. "
-                "A atualização foi abortada por segurança."
-            )
-        try:
-            sums_text = self._channel.download_file(
-                checksum_asset["browser_download_url"]
-            ).decode("utf-8", errors="replace")
-        except (RuntimeError, OSError, ValueError) as exc:
-            raise RuntimeError(
-                f"Falha ao baixar o arquivo de checksums: {exc}. "
-                "A atualização foi abortada por segurança."
-            ) from exc
-
-        actual_hash = hashlib.sha256(zip_data).hexdigest()
-        expected_hash = None
-        for line in sums_text.splitlines():
-            parts = line.strip().split()
-            if len(parts) != 2:
-                continue
-            candidate_hash, candidate_name = parts
-            if candidate_name.lstrip("*") == asset_name:
-                expected_hash = candidate_hash.lower()
-                break
-
-        if expected_hash is None:
-            raise RuntimeError(
-                f"Nenhum hash para '{asset_name}' no arquivo de checksums. "
-                "A atualização foi abortada por segurança."
-            )
-
-        if actual_hash.lower() != expected_hash:
-            raise RuntimeError(
-                "Falha de verificação de integridade: o hash SHA-256 do ZIP "
-                "baixado não corresponde ao publicado na release. A "
-                "atualização foi abortada por segurança."
-            )
-        logger.info("Updater: checksum SHA-256 do ZIP verificado com sucesso.")
-
-    def _find_binary_asset(self, release: ReleaseInfo, exe_path: Path) -> dict | None:
-        """Localiza o asset de executável correto para a plataforma atual."""
-        system = platform.system().lower()
-        machine = platform.machine().lower()
-
-        arch_aliases: dict[str, list[str]] = {
-            "x86_64": ["x86_64", "amd64", "x64"],
-            "aarch64": ["aarch64", "arm64"],
-            "armv7l": ["armv7", "arm32", "arm"],
-            "i686": ["x86", "i686", "i386", "x86_32"],
-        }
-        arch_keys = arch_aliases.get(machine, [machine])
-
-        ext = ".exe" if system == "windows" else ""
-
-        scored: list[tuple[int, dict]] = []
-        for asset in release.assets:
-            name: str = asset.get("name", "").lower()
-            if not name.endswith(ext if ext else ("", ".bin", "")):
-                continue
-            score = 0
-            if system in name:
-                score += 10
-            for key in arch_keys:
-                if key in name:
-                    score += 5
-                    break
-            if "codis" in name:
-                score += 3
-            if score > 0:
-                scored.append((score, asset))
-
-        if not scored:
-            return None
-        scored.sort(key=lambda x: x[0], reverse=True)
-        return scored[0][1]
-
-    def _schedule_windows_swap(
-        self,
-        current: Path,
-        new_exe: Path,
-        backup: Path,
-    ) -> None:
-        """Cria um script .bat que troca os executáveis após o processo terminar."""
-        bat_path = current.parent / "_codis_update.bat"
-        script = (
-            "@echo off\n"
-            f":WAIT\n"
-            f'tasklist /fi "PID eq {os.getpid()}" 2>NUL | find /I "codis" >NUL\n'
-            f"if not errorlevel 1 (timeout /t 1 /nobreak >NUL & goto WAIT)\n"
-            f'move /y "{current}" "{backup}"\n'
-            f'move /y "{new_exe}" "{current}"\n'
-            f'start "" "{current}"\n'
-            f'del "%~f0"\n'
-        )
-        bat_path.write_text(script, encoding="ascii")
-        subprocess.Popen(  # pylint: disable=consider-using-with
-            ["cmd.exe", "/c", str(bat_path)],
-            # type: ignore[attr-defined]
-            creationflags=subprocess.CREATE_NO_WINDOW,
-            close_fds=True,
-        )
-
     @staticmethod
-    def _is_frozen() -> bool:
-        """Retorna True se rodando como executável PyInstaller."""
-        return getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS")
+    def _find_zip_root(extracted: Path) -> Path:
+        """Raiz da instalação num ZIP extraído: a única pasta, se for a única entrada."""
+        entries = list(extracted.iterdir())
+        if len(entries) == 1 and entries[0].is_dir():
+            return entries[0]
+        return extracted
 
     def _progress(self, message: str, percent: float) -> None:
         """Emite progresso para o callback registrado."""
@@ -827,27 +725,3 @@ class UpdateManager:
         if self._on_progress:
             with contextlib.suppress(Exception):
                 self._on_progress(message, percent)
-
-    @staticmethod
-    def _version_tuple(version: str) -> tuple[int, ...]:
-        """Converte ``"1.2.3"`` em ``(1, 2, 3)`` para comparação."""
-        parts = version.lstrip("v").split(".")
-        result = []
-        for part in parts:
-            numeric = ""
-            for ch in part:
-                if ch.isdigit():
-                    numeric += ch
-                else:
-                    break
-            result.append(int(numeric) if numeric else 0)
-        return tuple(result)
-
-    @staticmethod
-    def _fmt_bytes(n: int) -> str:
-        """Formata bytes de forma legível."""
-        for unit in ("B", "KB", "MB", "GB"):
-            if n < 1024:
-                return f"{n:.1f} {unit}"
-            n //= 1024
-        return f"{n:.1f} TB"

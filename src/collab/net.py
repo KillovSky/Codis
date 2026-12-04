@@ -144,7 +144,7 @@ class CollabServer:
             asyncio.set_event_loop(self._loop)
             try:
                 self._loop.run_until_complete(_serve())
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 errors.append(str(exc))
                 ready.set()
             finally:
@@ -189,7 +189,7 @@ class CollabServer:
     async def _handle(self, ws: Any) -> None:
         try:
             first = json.loads(await asyncio.wait_for(ws.recv(), timeout=15))
-        except Exception:  # noqa: BLE001
+        except Exception:
             return
         if not isinstance(first, dict) or first.get("type") != "join":
             await self._reject(ws, "esperado: join")
@@ -223,7 +223,7 @@ class CollabServer:
             await self._broadcast_peers(room)
             async for raw in ws:
                 await self._dispatch(raw, room, peer)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("conexão de %s encerrada", user, exc_info=True)
         finally:
             if room.peers.get(user) is peer:
@@ -284,7 +284,7 @@ class CollabServer:
                 continue
             try:
                 await peer.ws.send(data)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.debug("falha ao enviar para %s", user, exc_info=True)
 
     async def _broadcast_peers(self, room: _Room) -> None:
@@ -389,7 +389,7 @@ class CollabClient:
                         self._on_frame(raw)
                 finally:
                     writer.cancel()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             clean = False
             reason = f"Não foi possível manter a conexão: {exc}" if not self._stopping else reason
         finally:

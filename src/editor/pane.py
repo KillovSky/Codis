@@ -14,7 +14,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from collections.abc import Callable
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from src.config import ConfigManager
 from src.constants import (
@@ -27,9 +27,9 @@ from src.constants import (
     MAX_LINE_RENDER_CHARS,
     MINIMAP_WIDTH,
     TAB_SIZE,
-    VIEWPORT_LINES,
 )
 from src.editor._pane_lsp import _PaneLSPMixin
+from src.editor._pane_utils import SaveDeclined
 from src.editor.autocomplete import AutocompletePopup
 from src.editor.kdocs import (
     JSDocParser,
@@ -152,6 +152,7 @@ except ImportError:
     _LSP_AVAILABLE = False
 
 
+
 class EditorPane(_PaneLSPMixin, tk.Frame):
     """
     Painel de edição completo com todas as funcionalidades:
@@ -211,7 +212,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
 
         Args:
             parent: Widget pai Tkinter.
-            config: Instância de ConfigManager.
+            cfg: Instância de ConfigManager.
             i18n: Instância do sistema de internacionalização.
         """
         t = tmgr.theme
@@ -229,6 +230,9 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         self.path: Path | None = None
         self.lang: str = "text"
         self.encoding: str = "UTF-8"
+        # Codec e BOM do arquivo como foi lido, para regravá-lo igual; None = arquivo novo (vale a config).
+        self._file_codec: str | None = None
+        self._file_bom: bytes = b""
         self.eol: str = "\n"
         self.modified: bool = False
         self._font_size: int = cfg.get("font_size", FONT_SIZE)
@@ -262,10 +266,13 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         self._is_giant_mode: bool = False
         self._vfb: object | None = None
         self._viewport_start: int = 0
+        self._window_len: int = 0  # linhas que a janela do modo gigante tinha ao ser carregada
         self._vp_shift_job: str | None = None
         self._is_loading: bool = False
         self._load_chunks: list[str] = []
         self._load_total: int = 0
+        self._load_mb: float = 0.0
+        self._vfb_total: int | None = None
         self._sanitize_stats: tuple[int, int] = (0, 0)
         self._loading_overlay: tk.Frame | None = None
         self._loading_label: tk.Label | None = None
@@ -339,7 +346,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         self._vsb = ttk.Scrollbar(
             self._editor_frame,
             orient="vertical",
-            command=self.text.yview,
+            command=self._yview_dispatch,
             style="Thin.Vertical.TScrollbar",
         )
         self._vsb.pack(side="right", fill="y")
@@ -561,7 +568,8 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         txt.bind("<Leave>", self._hide_diag_tip, add=True)
 
         txt.bind("<F12>", lambda _: self.lsp_goto_definition())
-        txt.bind("<Control-F12>", lambda _: self.lsp_goto_definition())
+        txt.bind("<Control-F12>", lambda _: self.lsp_goto_implementation())
+        txt.bind("<Control-period>", lambda _: self.lsp_code_action())
         txt.bind("<Shift-F12>", lambda _: self.lsp_find_references())
         txt.bind("<Control-Button-1>", self._on_ctrl_click)
         txt.bind("<F6>", lambda _: self.lsp_rename_symbol())
@@ -573,8 +581,6 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         txt.bind("<Alt-Shift-Right>", lambda _: self._smart_expand())
         txt.bind("<Alt-Shift-Left>", lambda _: self._smart_shrink())
 
-        txt.bind("<Control-Shift-a>", lambda _: self._smart_expand())
-
         txt.bind("<Control-Shift-bracketleft>",
                  lambda _: self._fold_at_cursor())
         txt.bind("<Control-Shift-bracketright>",
@@ -582,8 +588,6 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
 
         txt.bind("<Control-k>", self._on_ctrl_k_prefix)
 
-        txt.bind("<Control-Shift-u>", lambda _: self.transform_case("upper"))
-        txt.bind("<Control-Shift-l>", lambda _: self.transform_case("lower"))
         txt.bind("<Control-j>", lambda _: self.join_lines())
         txt.bind("<Control-Shift-k>", lambda _: self.delete_line())
 
@@ -645,11 +649,9 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 self._multicursor_delete_col(0)
 
         if self._heatmap is not None:
-            try:
+            with contextlib.suppress(tk.TclError, ValueError):
                 cur_ln = int(self.text.index(tk.INSERT).split(".")[0])
                 self._heatmap.record_edit(cur_ln)
-            except (tk.TclError, ValueError):
-                pass
         if self._rhythm is not None:
             char = getattr(e, "char", "") or ""
             self._rhythm.record_keystroke(char)
@@ -733,22 +735,12 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 self.autocomplete.hide()
 
     def _on_click(self, _e: tk.Event) -> None:
-        """Trata o evento 'click'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         self.autocomplete.hide()
         self.hl.hl_current_line()
         self.hl.match_brackets()
         self._update_cursor()
 
     def _on_right_click(self, e: tk.Event) -> None:
-        """Trata o evento 'right click'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         self._show_context_menu(e)
 
     def _on_return(self, _e: tk.Event) -> str:
@@ -794,7 +786,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             self.autocomplete.accept()
             return "break"
 
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(tk.INSERT)
             line = int(pos.split(".", maxsplit=1)[0])
             line_text = self.text.get(f"{line}.0", pos)
@@ -805,10 +797,8 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 if snip:
                     self._snippets.expand(snip, self.text, self.path)
                     return "break"
-        except tk.TclError:
-            pass
 
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 start = int(self.text.index(
                     tk.SEL_FIRST).split(".", maxsplit=1)[0])
@@ -820,13 +810,11 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             else:
                 ts = self._cfg.get("tab_size", TAB_SIZE)
                 self.text.insert(tk.INSERT, " " * ts)
-        except tk.TclError:
-            pass
         return "break"
 
     def _on_shift_tab(self, _e: tk.Event) -> str:
 
-        try:
+        with contextlib.suppress(tk.TclError):
             ts = self._cfg.get("tab_size", TAB_SIZE)
             if self.text.tag_ranges(tk.SEL):
                 start = int(self.text.index(
@@ -847,13 +835,11 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 remove = min(spaces, ts)
                 if remove:
                     self.text.delete(f"{line_num}.0", f"{line_num}.{remove}")
-        except tk.TclError:
-            pass
         return "break"
 
     def _on_backspace(self, _e: tk.Event) -> str | None:
 
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 return None
             pos = self.text.index(tk.INSERT)
@@ -864,13 +850,11 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 remove = col % ts or ts
                 self.text.delete(f"{pos} - {remove}c", pos)
                 return "break"
-        except tk.TclError:
-            pass
         return None
 
     def _on_delete_key(self, _e: tk.Event) -> str | None:
 
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 return None
             pos = self.text.index(tk.INSERT)
@@ -880,36 +864,19 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 remove = len(rest) % ts or ts
                 self.text.delete(pos, f"{pos}+{remove}c")
                 return "break"
-        except tk.TclError:
-            pass
         return None
 
     def _on_up(self, _: tk.Event) -> str | None:
-        """Trata o evento 'up'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if self.autocomplete.navigate(-1):
             return "break"
         return None
 
     def _on_down(self, _: tk.Event) -> str | None:
-        """Trata o evento 'down'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if self.autocomplete.navigate(+1):
             return "break"
         return None
 
     def _on_escape(self, _: tk.Event) -> str | None:
-        """Trata o evento 'escape'.
-
-        Args:
-            _: Parâmetro da operação.
-        """
         if self.autocomplete.is_visible():
             self.autocomplete.hide()
             return "break"
@@ -917,20 +884,18 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
 
     def _on_copy(self, _e: tk.Event) -> str:
         """Copia a seleção para o clipboard e retorna 'break' para suprimir o evento padrão."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 text = self.text.get(tk.SEL_FIRST, tk.SEL_LAST)
                 self.text.clipboard_clear()
                 self.text.clipboard_append(text)
                 if text and self._on_copy_cb:
                     self._on_copy_cb(text, "copy")
-        except tk.TclError:
-            pass
         return "break"
 
     def _on_cut(self, _e: tk.Event) -> str:
         """Recorta a seleção para o clipboard e retorna 'break' para suprimir o evento padrão."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 text = self.text.get(tk.SEL_FIRST, tk.SEL_LAST)
                 self.text.clipboard_clear()
@@ -938,20 +903,16 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 self.text.delete(tk.SEL_FIRST, tk.SEL_LAST)
                 if text and self._on_copy_cb:
                     self._on_copy_cb(text, "cut")
-        except tk.TclError:
-            pass
         return "break"
 
     def _on_paste(self, _e: tk.Event) -> str:
         """Colar: insere o conteúdo da área de transferência e reagenda o realce."""
-        try:
+        with contextlib.suppress(tk.TclError):
             content = self.text.clipboard_get()
             if self.text.tag_ranges(tk.SEL):
                 self.text.delete(tk.SEL_FIRST, tk.SEL_LAST)
             self.text.insert(tk.INSERT, content)
             self.text.after(50, self.hl.schedule)
-        except tk.TclError:
-            pass
         return "break"
 
     def _on_select_all(self, _: tk.Event) -> str:
@@ -962,14 +923,12 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
 
     def _on_drag_select(self, e: tk.Event) -> str | None:
 
-        try:
+        with contextlib.suppress(tk.TclError):
             pos = self.text.index(f"@{e.x},{e.y}")
             sel_start = tk.SEL_FIRST if self.text.tag_ranges(
                 tk.SEL) else tk.INSERT
             self.text.tag_add(tk.SEL, sel_start, pos)
             self.text.mark_set(tk.INSERT, pos)
-        except tk.TclError:
-            pass
 
     def _on_mousewheel(self, e: tk.Event) -> str | None:
         """Rolagem com Ctrl+Roda do mouse = zoom; roda normal = scroll com sensibilidade configurável."""
@@ -1022,7 +981,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
 
     def set_content(self, text: str, preserve_pos: bool = True) -> None:
         """Substitui o conteúdo do editor, preservando a posição do cursor se solicitado."""
-        try:
+        with contextlib.suppress(tk.TclError):
             text, _r, _t = self._sanitize_for_display(text)
             pos = self.text.index(tk.INSERT) if preserve_pos else "1.0"
             self.text.delete("1.0", "end")
@@ -1031,8 +990,6 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 with contextlib.suppress(tk.TclError):
                     self.text.mark_set(tk.INSERT, pos)
             self.hl.schedule()
-        except tk.TclError:
-            pass
 
     def deliver_diags(self, diags: list[Diag]) -> None:
         """Recebe diagnósticos do LintManager e aplica."""
@@ -1169,11 +1126,9 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         if lig_enabled and lig_mode in ("native", "both"):
             with contextlib.suppress(Exception):
                 f = tkfont.Font(family=self._font_family, size=self._font_size)
-                try:
+                with contextlib.suppress(tk.TclError):
                     f.configure(features="liga")
                     self.text.config(font=f)
-                except tk.TclError:
-                    pass
 
         self._scroll_speed = max(1, min(15, cfg.get("scroll_speed", 3)))
 
@@ -1257,12 +1212,10 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             str: 'break' para suprimir o comportamento padrão do Tkinter.
         """
         if self.code_folding:
-            try:
+            with contextlib.suppress(tk.TclError, ValueError):
                 idx = self.text.index(tk.INSERT)
                 ln = int(idx.split(".", 1)[0])
                 self.code_folding.toggle_fold(ln)
-            except (tk.TclError, ValueError):
-                pass
         return "break"
 
     def _unfold_at_cursor(self) -> str:
@@ -1272,14 +1225,12 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             str: 'break' para suprimir o comportamento padrão do Tkinter.
         """
         if self.code_folding:
-            try:
+            with contextlib.suppress(tk.TclError, ValueError, AttributeError):
                 idx = self.text.index(tk.INSERT)
                 ln = int(idx.split(".", 1)[0])
                 region = self.code_folding._find_region_at(ln)
                 if region and region.folded:
                     self.code_folding.unfold(region)
-            except (tk.TclError, ValueError, AttributeError):
-                pass
         return "break"
 
     def _on_ctrl_k_prefix(self, _event: tk.Event) -> None:
@@ -1360,7 +1311,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
 
     def _show_word_count_tip(self) -> None:
         """Mostra contagem de palavras/linhas/chars em um tooltip rápido."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self.text.tag_ranges(tk.SEL):
                 content = self.text.get(tk.SEL_FIRST, tk.SEL_LAST)
                 scope = "seleção"
@@ -1372,8 +1323,6 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             chars = len(content)
             msg = f"{scope}: {words} palavras - {lines} linhas - {chars} chars"
             self._show_context_info(msg)
-        except tk.TclError:
-            pass
 
     def _on_fold_gutter_update(self, fold_map: dict) -> None:
         """Atualiza o gutter com ícones de fold/unfold.
@@ -1412,7 +1361,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             line: Número da linha (1-based) onde a cor está.
             col: Coluna (0-based) de início do valor de cor.
         """
-        try:
+        with contextlib.suppress(tk.TclError):
             line_text = self.text.get(f"{line}.0", f"{line}.end")
             pos = line_text.find(old_text, col)
             if pos >= 0:
@@ -1421,8 +1370,6 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 self.text.delete(start, end)
                 self.text.insert(start, new_hex)
                 self.modified = True
-        except tk.TclError:
-            pass
 
     @staticmethod
     def _detect_git_root(path: Path) -> Path | None:
@@ -1436,78 +1383,127 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         Returns:
             Path | None: Caminho da raiz do repositório ou None.
         """
-        try:
+        with contextlib.suppress(OSError):
             current = path.parent if path.is_file() else path
             for parent in (current, *current.parents):
                 if (parent / ".git").exists():
                     return parent
-        except OSError:
-            pass
         return None
 
+    _BOMS = (
+        (b"\xff\xfe\x00\x00", "utf-32-le", "UTF-32-LE"),
+        (b"\x00\x00\xfe\xff", "utf-32-be", "UTF-32-BE"),
+        (b"\xef\xbb\xbf", "utf-8", "UTF-8 BOM"),
+        (b"\xff\xfe", "utf-16-le", "UTF-16-LE"),
+        (b"\xfe\xff", "utf-16-be", "UTF-16-BE"),
+    )
+
     def _decode_bytes(self, raw: bytes) -> str:
-        """Detecta encoding e decodifica bytes, atualizando self.encoding.
+        """Detecta a codificação e decodifica os bytes, guardando como regravar o arquivo.
 
         Ordem de tentativa:
-        1. chardet / charset_normalizer se disponível (detecção automática)
-        2. BOM UTF-8 / UTF-16 / UTF-32
-        3. Lista de encodings comuns por tentativa
+        1. BOM (UTF-32, UTF-8, UTF-16)
+        2. UTF-8 estrito: texto que decodifica como UTF-8 praticamente nunca é outra codificação.
+           Os detectores erram em arquivos curtos (um UTF-8 com emoji chegou a ser lido como
+           GB18030), então só entram depois.
+        3. charset_normalizer / chardet, se instalados
+        4. Lista de codificações comuns
         """
-        _detected: str | None = None
+        self._file_codec, self._file_bom = None, b""
+        for bom, codec, label in self._BOMS:
+            if raw.startswith(bom):
+                with contextlib.suppress(UnicodeDecodeError):
+                    content = raw[len(bom):].decode(codec)
+                    self.encoding, self._file_codec, self._file_bom = label, codec, bom
+                    return content
+
+        with contextlib.suppress(UnicodeDecodeError):
+            content = raw.decode("utf-8")
+            self.encoding, self._file_codec = "UTF-8", "utf-8"
+            return content
+
+        detected: str | None = None
         with contextlib.suppress(ImportError, Exception):
             import charset_normalizer as _cn
 
             result = _cn.from_bytes(raw).best()
             if result and result.encoding:
-                _detected = str(result.encoding)
-        if _detected is None:
+                detected = str(result.encoding)
+        if detected is None:
             with contextlib.suppress(ImportError, Exception):
                 import chardet as _cd
 
                 guess = _cd.detect(raw)
                 if guess and guess.get("confidence", 0) > 0.7:
-                    _detected = guess["encoding"]
+                    detected = guess["encoding"]
 
-        if _detected:
-            with contextlib.suppress(UnicodeDecodeError, LookupError):
-                content = raw.decode(_detected)
-                self.encoding = _detected.upper().replace("-SIG", "")
-                return content
-
-        if raw.startswith(b"\xef\xbb\xbf"):
-            self.encoding = "UTF-8"
-            return raw[3:].decode("utf-8", errors="replace")
-        if raw.startswith(b"\xff\xfe\x00\x00"):
-            self.encoding = "UTF-32-LE"
-            return raw[4:].decode("utf-32-le", errors="replace")
-        if raw.startswith(b"\x00\x00\xfe\xff"):
-            self.encoding = "UTF-32-BE"
-            return raw[4:].decode("utf-32-be", errors="replace")
-        if raw.startswith(b"\xff\xfe"):
-            self.encoding = "UTF-16-LE"
-            return raw[2:].decode("utf-16-le", errors="replace")
-        if raw.startswith(b"\xfe\xff"):
-            self.encoding = "UTF-16-BE"
-            return raw[2:].decode("utf-16-be", errors="replace")
-
-        for enc in (
-            "utf-8",
-            "cp1252",
-            "cp1250",
-            "iso-8859-1",
-            "iso-8859-2",
-            "shift-jis",
-            "gb2312",
-            "euc-kr",
-            "latin-1",
-        ):
+        candidates = [detected] if detected else []
+        candidates += ["cp1252", "cp1250", "iso-8859-2", "shift-jis", "gb2312", "euc-kr"]
+        for enc in candidates:
             with contextlib.suppress(UnicodeDecodeError, LookupError):
                 content = raw.decode(enc)
-                self.encoding = enc.upper()
+                self.encoding, self._file_codec = enc.upper(), enc
                 return content
 
-        self.encoding = "LATIN-1"
-        return raw.decode("latin-1", errors="replace")
+        self.encoding, self._file_codec = "LATIN-1", "latin-1"
+        return raw.decode("latin-1")
+
+    _SAVE_ENCODINGS: dict[str, tuple[str, bytes]] = {
+        "UTF-8": ("utf-8", b""),
+        "UTF-8 BOM": ("utf-8", b"\xef\xbb\xbf"),
+        "UTF-16": ("utf-16-le", b"\xff\xfe"),
+        "UTF-16-LE": ("utf-16-le", b""),
+        "UTF-16-BE": ("utf-16-be", b""),
+    }
+
+    def set_save_encoding(self, label: str) -> bool:
+        """Define a codificação em que o arquivo será gravado (seletor da barra de status).
+
+        Devolve ``False`` se o nome não corresponde a um codec conhecido.
+        """
+        name = label.strip().upper().replace("_", "-")
+        if name == "UTF-8-BOM":
+            name = "UTF-8 BOM"
+        if name in self._SAVE_ENCODINGS:
+            codec, bom = self._SAVE_ENCODINGS[name]
+        else:
+            codec, bom = name.lower(), b""
+            try:
+                "".encode(codec)
+            except LookupError:
+                return False
+        self.encoding, self._file_codec, self._file_bom = name, codec, bom
+        return True
+
+    def _save_codec(self) -> tuple[str, bytes]:
+        """Codec e BOM para gravar: os do arquivo como foi aberto, ou a config em arquivo novo."""
+        if self._file_codec:
+            return self._file_codec, self._file_bom
+        wanted = str(self._cfg.get("encoding", "utf-8") or "utf-8").lower()
+        if wanted in ("utf-8-bom", "utf-8-sig", "utf8-bom"):
+            return "utf-8", b"\xef\xbb\xbf"
+        return wanted.replace("_", "-"), b""
+
+    def _encode_for_save(self, text: str) -> bytes:
+        """Codifica ``text`` na codificação do arquivo.
+
+        Se o texto passou a ter caracteres que a codificação original não guarda (um emoji
+        digitado em um arquivo Windows-1252, por exemplo), pergunta antes de converter para
+        UTF-8 em vez de falhar ou de perder os caracteres.
+        """
+        codec, bom = self._save_codec()
+        try:
+            return bom + text.encode(codec)
+        except UnicodeEncodeError:
+            label = self.encoding or codec.upper()
+            if not messagebox.askyesno(
+                _t("err.title"), _t("err.encoding_lossy", enc=label), icon="warning", parent=self
+            ):
+                raise SaveDeclined from None
+            self.encoding, self._file_codec, self._file_bom = "UTF-8", "utf-8", b""
+            return text.encode("utf-8")
+        except LookupError as exc:
+            raise UnicodeError(f"codificação desconhecida: {codec}") from exc
 
     def _sanitize_for_display(self, content: str) -> tuple[str, int, int]:
         """Remove/substitui caracteres invisíveis que destroem a performance do Tk.
@@ -1527,18 +1523,16 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         n_removed = original_len - len(sanitized)
 
         n_truncated = 0
-        if any(len(ln) > MAX_LINE_RENDER_CHARS for ln in sanitized.split("\n", 500)):
-            lines_out: list[str] = []
-            for ln in sanitized.split("\n"):
+        lines = sanitized.split("\n")
+        if max(map(len, lines)) > MAX_LINE_RENDER_CHARS:
+            for i, ln in enumerate(lines):
                 if len(ln) > MAX_LINE_RENDER_CHARS:
-                    lines_out.append(
+                    lines[i] = (
                         ln[:MAX_LINE_RENDER_CHARS]
                         + f"  [...+{len(ln) - MAX_LINE_RENDER_CHARS} chars truncados]"
                     )
                     n_truncated += 1
-                else:
-                    lines_out.append(ln)
-            sanitized = "\n".join(lines_out)
+            sanitized = "\n".join(lines)
 
         return sanitized, n_removed, n_truncated
 
@@ -1558,7 +1552,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             "Sanitizacao aplicada: " +
             ", ".join(parts) + "  (arquivo original intacto)"
         )
-        try:
+        with contextlib.suppress(tk.TclError):
             t = self._tmgr.theme
             lbl = tk.Label(
                 self._editor_frame,
@@ -1576,8 +1570,6 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             )
             self.after(12_000, lambda: lbl.destroy()
                        if lbl.winfo_exists() else None)
-        except tk.TclError:
-            pass
 
     def _normalize_eol(self, content: str) -> tuple[str, str]:
         """Detecta e normaliza final de linha; retorna (content_lf, eol_original)."""
@@ -1624,6 +1616,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         with contextlib.suppress(tk.TclError):
             if self.code_folding:
                 self.code_folding.unfold_all()
+                self.code_folding.suspend(True)
         with contextlib.suppress(tk.TclError):
             if self.inline_blame:
                 self.inline_blame.set_enabled(False)
@@ -1633,13 +1626,18 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         with contextlib.suppress(tk.TclError):
             if self.inlay_hints:
                 self.inlay_hints.set_enabled(False)
+        with contextlib.suppress(tk.TclError):
+            if self.complexity_lens:
+                self.complexity_lens.set_enabled(False)
         with contextlib.suppress(Exception):
             self._lint_mgr.schedule(None, "", "text")
 
     def _restore_full_features(self) -> None:
-        """
-        IMPORTANTE: chamar somente DEPOIS que o conteúdo correto já está no widget.
-        """
+        """Reativa os recursos suspensos; só chamar depois que o conteúdo correto já está no widget."""
+        if self.code_folding:
+            self.code_folding.suspend(False)
+        if self.complexity_lens:
+            self.complexity_lens.set_enabled(True)
         with contextlib.suppress(tk.TclError):
             if self.sticky_scroll and self._cfg.get("sticky_scroll", True):
                 self.after(
@@ -1822,7 +1820,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         """Exibe banner de carregamento centralizado sobre o editor."""
         self._hide_loading_overlay()
         t = self._tmgr.theme
-        try:
+        with contextlib.suppress(tk.TclError):
             overlay = tk.Frame(
                 self._editor_frame,
                 bg=getattr(t, "floating_bg", t.editor_bg),
@@ -1845,25 +1843,19 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             overlay.place(relx=0.5, rely=0.5, anchor="center")
             self._loading_overlay = overlay
             self._loading_label = lbl
-        except tk.TclError:
-            pass
 
     def _update_loading_overlay(self, text: str) -> None:
         """Atualiza o texto do banner de carregamento."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self._loading_label and self._loading_label.winfo_exists():
                 self._loading_label.config(text=text)
-        except tk.TclError:
-            pass
 
     def _hide_loading_overlay(self) -> None:
         """Remove o banner de carregamento."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self._loading_overlay and self._loading_overlay.winfo_exists():
                 self._loading_overlay.place_forget()
                 self._loading_overlay.destroy()
-        except tk.TclError:
-            pass
         self._loading_overlay = None
         self._loading_label = None
 
@@ -1875,7 +1867,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             n_lines: Número de linhas do arquivo atual.
         """
         self._hide_perf_banner()
-        try:
+        with contextlib.suppress(tk.TclError):
             t = self._tmgr.theme
             msg = (
                 f"Arquivo com {n_lines:,} linhas - {reason} ativo. "
@@ -1895,27 +1887,24 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             self._perf_banner.pack(side="bottom", fill="x")
             self._perf_banner.bind(
                 "<Button-1>", lambda _e: self.purge_memory())
-        except tk.TclError:
-            pass
 
     def _hide_perf_banner(self) -> None:
         """Remove o banner de performance se estiver visível."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self._perf_banner and self._perf_banner.winfo_exists():
                 self._perf_banner.destroy()
-        except tk.TclError:
-            pass
         self._perf_banner = None
 
     def purge_memory(self) -> None:
-        """Libera toda a memória não-essencial da aba atual.
+        """Libera a memória não essencial da aba atual.
 
-        grandes - o arquivo permanece editável mas sem realce de sintaxe até
-        recarregar.
-
-        Pode ser chamado via botão no banner de performance ou via comando/menu.
+        Desliga o realce de sintaxe, remove as tags, zera o histórico de desfazer e
+        os diagnósticos. O arquivo continua editável, mas sem realce até ser
+        recarregado. Chamado pelo banner de performance e pelo menu.
         """
         import gc
+
+        from src import memtrim
 
         self.hl.disable_large_file()
         with contextlib.suppress(tk.TclError):
@@ -1936,9 +1925,10 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
         self.gutter.set_lint_lines([])
         self.gutter.set_kdocs_lines([])
         gc.collect()
+        memtrim.trim_allocator_async()
         self._hide_perf_banner()
 
-        try:
+        with contextlib.suppress(tk.TclError):
             t = self._tmgr.theme
             lbl = tk.Label(
                 self._editor_frame,
@@ -1952,12 +1942,10 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             lbl.pack(side="bottom", fill="x")
             self.after(4000, lambda: lbl.destroy()
                        if lbl.winfo_exists() else None)
-        except tk.TclError:
-            pass
 
     def _show_giant_status_label(self) -> None:
         """Cria a faixa de posição exibida em modo giant."""
-        try:
+        with contextlib.suppress(tk.TclError):
             if self._giant_status and self._giant_status.winfo_exists():
                 self._giant_status.destroy()
             t = self._tmgr.theme
@@ -1971,21 +1959,19 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                 padx=8,
             )
             self._giant_status.pack(side="bottom", fill="x")
-        except tk.TclError:
-            pass
 
     def _update_giant_status(self) -> None:
         """Atualiza a faixa de posição com a linha atual no arquivo completo."""
         vfb = self._vfb
         if not self._is_giant_mode or vfb is None:
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             if not vfb.is_ready:
                 return
             total = vfb.total_lines
             start = self._viewport_start + 1
-            end = min(self._viewport_start + VIEWPORT_LINES, total)
-            edits = len(vfb._edits)
+            end = min(self._viewport_start + self._window_len, total)
+            edits = vfb.edit_count()
             edit_s = f"  -  {edits} linha(s) editada(s)" if edits else ""
             text = (
                 f"  📄  Exibindo linhas {start:,}–{end:,} "
@@ -1994,8 +1980,6 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
             )
             if self._giant_status and self._giant_status.winfo_exists():
                 self._giant_status.config(text=text)
-        except tk.TclError:
-            pass
 
     def _show_large_file_notice(self) -> None:
         """Exibe brevemente uma mensagem sobre os recursos desativados."""
@@ -2033,6 +2017,10 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
                     self.line_numbers.after_cancel(after_id)
                 self.line_numbers._after_id = None
 
+        if self.file_watcher is not None:
+            self.file_watcher.stop()
+            self.file_watcher = None
+
         self._close_vfb()
 
         if self._vp_shift_job:
@@ -2051,7 +2039,7 @@ class EditorPane(_PaneLSPMixin, tk.Frame):
 
         if hasattr(self, "autocomplete"):
             with contextlib.suppress(tk.TclError):
-                self.autocomplete.hide()
+                self.autocomplete.destroy()
         with contextlib.suppress(tk.TclError):
             self._hide_hover()
         with contextlib.suppress(tk.TclError):

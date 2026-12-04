@@ -64,7 +64,8 @@ class MattermostAdapter(AsyncAdapter):
         pick = next((t for t in teams if want and want in (t.get("name"), t.get("display_name"))), None) or (
             teams[0] if teams else {})
         self._team = pick.get("id", "")
-        self._label.clear(); self._id.clear()
+        self._label.clear()
+        self._id.clear()
         if self._team:
             _, chs = self._api("GET", f"/users/me/teams/{self._team}/channels")
             for ch in chs if isinstance(chs, list) else []:

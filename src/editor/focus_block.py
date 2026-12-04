@@ -131,7 +131,6 @@ class FocusBlock:
     """
 
     def __init__(self, txt: tk.Text, theme: Theme) -> None:
-        """Inicializa o realce de bloco focado para o widget de texto ``txt``."""
         self._txt = txt
         self._theme = theme
         self._enabled = False
@@ -185,14 +184,12 @@ class FocusBlock:
         fg = getattr(t, "fg", "#cdd6f4")
         bg = getattr(t, "bg", "#1e1e2e")
         dim_color = _mix_hex(fg, bg, _DIM_ALPHA)
-        try:
+        with contextlib.suppress(tk.TclError):
             self._txt.tag_configure(
                 _TAG_DIM,
                 foreground=dim_color,
             )
             self._txt.tag_lower(_TAG_DIM)
-        except tk.TclError:
-            pass
 
     def _schedule(self, _e=None) -> None:
         if not self._enabled:

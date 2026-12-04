@@ -37,13 +37,14 @@ API compatível com ``tk.Menu``:
 from __future__ import annotations
 
 import contextlib
-import time
 import logging
+import time
 import tkinter as tk
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from src.constants import FONT_UI
+from src.theme.colors import mix
 
 logger = logging.getLogger("Codis.MenuBar")
 
@@ -184,20 +185,6 @@ _PAD_X = 18
 _EDGE_GAP = 6
 
 
-def _mix(c1: str, c2: str, t: float) -> str:
-    """Interpola entre duas cores hex (#rrggbb)."""
-    try:
-        t = max(0.0, min(1.0, t))
-        r1, g1, b1 = int(c1[1:3], 16), int(c1[3:5], 16), int(c1[5:7], 16)
-        r2, g2, b2 = int(c2[1:3], 16), int(c2[3:5], 16), int(c2[5:7], 16)
-        r = int(r1 + (r2 - r1) * t)
-        g = int(g1 + (g2 - g1) * t)
-        b = int(b1 + (b2 - b1) * t)
-        return f"#{r:02x}{g:02x}{b:02x}"
-    except (ValueError, TypeError, IndexError):
-        return c1
-
-
 class _HoloPalette:
     """Deriva uma paleta holográfica a partir do tema ativo, sem exigir
     campos extras no dataclass Theme - usa apenas atributos que já existem
@@ -222,16 +209,16 @@ class _HoloPalette:
         accent = getattr(t, "accent", "#89b4fa")
         border = getattr(t, "floating_border", "") or t.border
 
-        self.bg = _mix(base_bg, "#000000", 0.12)
-        self.border = _mix(border, accent, 0.35)
-        self.edge_glow = _mix(accent, "#ffffff", 0.15)
+        self.bg = mix(base_bg, "#000000", 0.12)
+        self.border = mix(border, accent, 0.35)
+        self.edge_glow = mix(accent, "#ffffff", 0.15)
         self.fg = t.fg
         self.fg_muted = t.fg_muted
         self.accent = accent
-        self.hover_bg = _mix(base_bg, accent, 0.22)
-        self.hover_glow = _mix(accent, "#ffffff", 0.25)
-        self.sep = _mix(border, accent, 0.15)
-        self.scrollglow = _mix(accent, base_bg, 0.7)
+        self.hover_bg = mix(base_bg, accent, 0.22)
+        self.hover_glow = mix(accent, "#ffffff", 0.25)
+        self.sep = mix(border, accent, 0.15)
+        self.scrollglow = mix(accent, base_bg, 0.7)
 
 
 class _DropMenu:
@@ -734,11 +721,9 @@ class MenuBar(tk.Frame):
         abertos sejam fechados quando o usuário minimizar o Codis.
         """
         self._anchor(root)
-        try:
+        with contextlib.suppress(tk.TclError):
             toplevel = root.winfo_toplevel()
             toplevel.bind("<Unmap>", lambda _e: self._close_all(), add="+")
-        except tk.TclError:
-            pass
 
     def _anchor(self, root: tk.Widget) -> None:
         """Reempacota a barra como primeiro filho (``position="top"``) ou

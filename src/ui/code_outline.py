@@ -7,6 +7,7 @@ atualizado automaticamente a cada edição.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import tkinter as tk
@@ -159,7 +160,6 @@ class CodeOutline(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         hdr = tk.Frame(self, bg=t.panel_bg, height=32)
@@ -212,7 +212,7 @@ class CodeOutline(tk.Frame):
         tree_frame.pack(fill="both", expand=True)
 
         style = ttk.Style()
-        try:
+        with contextlib.suppress(tk.TclError):
             style.configure(
                 "Outline.Treeview",
                 background=t.sidebar_bg,
@@ -231,8 +231,6 @@ class CodeOutline(tk.Frame):
                 background=[("selected", t.sel_bg)],
                 foreground=[("selected", t.sel_fg)],
             )
-        except tk.TclError:
-            pass
 
         self._tree = ttk.Treeview(
             tree_frame,
@@ -274,7 +272,6 @@ class CodeOutline(tk.Frame):
 
         Args:
             content: Dado textual a processar.
-            lang: Parâmetro da operação.
         """
         patterns = self.PATTERNS.get(lang, [])
         self._all_items = []
@@ -330,20 +327,13 @@ class CodeOutline(tk.Frame):
         self._count_lbl.config(
             text=f"{total} symbol{'s' if total != 1 else ''}")
 
-        try:
+        with contextlib.suppress(tk.TclError):
             t = self._tmgr.theme
             self._tree.tag_configure(
                 "header", foreground=t.accent, font=(FONT_UI, 8, "bold")
             )
-        except tk.TclError:
-            pass
 
     def _on_activate(self, _e: Any = None) -> None:
-        """Trata o evento 'activate'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         sel = self._tree.selection()
         if not sel:
             return
@@ -359,7 +349,7 @@ class CodeOutline(tk.Frame):
     def apply_theme(self, t: Theme) -> None:
         """Reaplica o tema ao painel de outline e ao Treeview TTK."""
         self.config(bg=t.sidebar_bg)
-        try:
+        with contextlib.suppress(tk.TclError):
             style = ttk.Style()
             style.configure(
                 "Outline.Treeview",
@@ -372,5 +362,3 @@ class CodeOutline(tk.Frame):
                 background=[("selected", t.sel_bg)],
                 foreground=[("selected", t.sel_fg)],
             )
-        except tk.TclError:
-            pass

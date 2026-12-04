@@ -1,4 +1,4 @@
-# 💻 Terminal
+# Terminal
 
 O Codis possui um terminal integrado completo com suporte a múltiplos shells e REPLs interativos.
 
@@ -9,7 +9,7 @@ O Codis possui um terminal integrado completo com suporte a múltiplos shells e 
 | Método | Ação |
 |--------|------|
 | `Ctrl+`` ` `` | Abre o painel inferior na aba Terminal |
-| Menu **Terminal → Novo Terminal** | Abre um novo terminal adicional *(o menu exibe o rótulo "Ctrl+Shift+`", mas não há bind de teclado funcional para essa combinação no código atual)* |
+| Menu **Terminal → Novo Terminal** | Abre um novo terminal adicional |
 | Menu **Terminal → Novo Terminal** | Cria nova instância |
 | Painel inferior → aba **Terminal** | Clique direto |
 
@@ -82,6 +82,44 @@ O Codis detecta automaticamente os shells disponíveis no sistema e os lista no 
 | Racket | `racket -i` disponível |
 | SWI-Prolog | `swipl` disponível |
 
+### Python interno (Codis)
+
+Além dos shells e REPLs acima, o seletor do terminal sempre oferece **Python interno (Codis)**. Ele não abre um processo
+separado: o código digitado roda **dentro do próprio processo do Codis**, com acesso direto aos objetos em uso. É a forma de
+inspecionar e alterar o programa em tempo real.
+
+> **Risco real.** Alterar o Codis em tempo real pode causar bugs difíceis de diagnosticar, travar ou fechar o programa e perder
+> trabalho não salvo. Antes de abrir a primeira aba, o Codis mostra um aviso e só continua se você confirmar. A caixa
+> **Não mostrar este aviso novamente** desliga os avisos futuros; para religar, use a opção
+> `terminal_internal_python_warning` (Configurações → Terminal).
+
+Nada é aberto na rede: o único ponto de acesso é a aba do terminal.
+
+| Nome no REPL | O que é |
+|--------------|---------|
+| `app` | A instância principal do Codis (`None` no terminal standalone) |
+| `root` | A janela raiz do Tkinter |
+| `cfg` | O gerenciador de configurações |
+| `tmgr` | O gerenciador de temas |
+| `terminal` | O painel de terminal que hospeda a aba |
+| `cwd` | Diretório de trabalho da aba |
+| `src` | O pacote do Codis (`src.terminal`, `src.lsp` ...) |
+| `ui(fn, *args)` | Executa `fn` na thread da interface e devolve o resultado |
+| `reload(modulo)` | Recarrega um módulo (por objeto ou nome). Instâncias já criadas mantêm o código antigo |
+| `modules(prefixo)` | Lista os módulos carregados (padrão: `src`) |
+| `cd(caminho)` | Muda a variável `cwd`; não altera o diretório do processo |
+| `run_file(caminho)` | Executa um arquivo `.py` como `__main__` neste processo |
+
+Comportamento:
+
+- O código roda numa thread própria, então a interface continua respondendo. **Ctrl+C** interrompe o que estiver em execução,
+  inclusive um laço infinito; código preso em chamada nativa só para quando ela retornar.
+- Para mexer em widgets com segurança, use `ui(...)`; chamadas diretas ao Tk a partir do REPL são repassadas à thread principal
+  pelo `_tkinter`, mas estruturas do Codis alteradas ao mesmo tempo pela interface podem sofrer condições de corrida.
+- `print`, erros e tracebacks aparecem na aba. `exit()` não fecha o Codis e `input()` falha com `EOFError`.
+- Fechar a aba interrompe o código em execução. O que foi alterado no processo continua valendo até reiniciar o Codis.
+- O seletor de shell padrão (`default_shell`) não lista essa opção, para que ela nunca abra sem um clique deliberado.
+
 Se nenhum shell ou REPL estiver disponível, o fallback final é `cmd.exe` no Windows ou `/bin/sh` no Linux/macOS.
 
 ---
@@ -92,6 +130,7 @@ Se nenhum shell ou REPL estiver disponível, o fallback final é `cmd.exe` no Wi
 |-------|--------|-----------|
 | `default_shell` | detectado automaticamente | Shell inicial ao abrir o terminal |
 | `terminal_font_size` | `12` | Tamanho da fonte |
+| `terminal_internal_python_warning` | `true` | Mostra o aviso de risco antes de abrir o Python interno |
 
 O shell padrão pode ser alterado via `Ctrl+,` ou clicando no nome do shell na barra de status do terminal.
 
@@ -103,7 +142,7 @@ O shell padrão pode ser alterado via `Ctrl+,` ou clicando no nome do shell na b
 
 | Comando | Atalho | Descrição |
 |---------|--------|-----------|
-| Novo Terminal | - *(rótulo "Ctrl+Shift+`" no menu, sem bind funcional)* | Cria uma nova instância de terminal |
+| Novo Terminal | - | Cria uma nova instância de terminal |
 | Limpar Terminal | - | Limpa o buffer de saída do terminal ativo |
 | Matar Terminal | - | Encerra o processo do terminal ativo |
 | Executar Seleção | - | Envia o texto selecionado no editor para o terminal |

@@ -29,6 +29,8 @@ defusedxml>=0.7.1
 mutagen>=1.47
 
 # Opcionais, instalados à parte (executados fora do binário):
-#   python-mpv, python-vlc   - vídeo no Zen Media (exigem libmpv / VLC)
+#   python-mpv, python-vlc   - vídeo no Zen Media (exigem libmpv / VLC no sistema)
 #   python-lsp-server[all]   - LSP para Python
 #   black, isort, pycodestyle, pyflakes - formatadores e verificadores
+#   pyinstaller              - necessário só para compilar o Codis (package_codis.py)
+# A aba "Codis Deps" do Gerenciador de Pacotes lista todos, com perfis prontos.

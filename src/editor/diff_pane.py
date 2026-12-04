@@ -564,24 +564,20 @@ class DiffPane(tk.Frame):
             return
         hunk = self._hunks[idx]
         if self._mode == "inline" and self._inline_txt is not None:
-            try:
+            with contextlib.suppress(tk.TclError, ValueError, AttributeError):
                 total = int(self._inline_txt.index("end").split(".", 1)[0])
                 frac = max(0.0, (hunk.a_start - 3) / max(total, 1))
                 self._inline_txt.yview_moveto(frac)
-            except (tk.TclError, ValueError, AttributeError):
-                pass
         elif (
             self._mode == "side"
             and self._left_txt is not None
             and self._right_txt is not None
         ):
-            try:
+            with contextlib.suppress(tk.TclError, ValueError, AttributeError):
                 total = int(self._left_txt.index("end").split(".", 1)[0])
                 frac = max(0.0, (hunk.a_start - 3) / max(total, 1))
                 self._left_txt.yview_moveto(frac)
                 self._right_txt.yview_moveto(frac)
-            except (tk.TclError, ValueError, AttributeError):
-                pass
 
     def copy_patch(self) -> None:
         """Copia o diff unificado para a área de transferência."""

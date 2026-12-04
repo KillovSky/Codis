@@ -138,13 +138,6 @@ class InlineBlame:
         theme: Theme,
         mode: str = "cursor",
     ) -> None:
-        """Inicializa o sistema de blame inline.
-
-        Args:
-            txt: Widget tk.Text do editor.
-            theme: Objeto Theme com as cores do tema ativo.
-            mode: Modo de exibição ('cursor' ou 'all').
-        """
         self._txt = txt
         self._theme = theme
         self._mode = mode
@@ -386,7 +379,7 @@ class InlineBlame:
             if len(blame_text) > _BLAME_MAX_LEN:
                 blame_text = blame_text[:_BLAME_MAX_LEN] + "..."
 
-        try:
+        with contextlib.suppress(tk.TclError):
             end_of_line = f"{line_num}.end"
             info = self._txt.dlineinfo(end_of_line)
             if info is None:
@@ -412,8 +405,6 @@ class InlineBlame:
             )
             lbl.place(in_=self._txt, x=pos_x, y=y, anchor="nw")
             lbl.lift()
-        except tk.TclError:
-            pass
 
     def apply_theme(self, theme: Theme) -> None:
         """Aplica novo tema às anotações de blame.

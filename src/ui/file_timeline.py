@@ -75,7 +75,7 @@ class FileTimeline(tk.Toplevel):
         cls, filepath: str, content: str, max_backups: int = 20, max_age_days: int = 30
     ) -> None:
         """Save a versioned backup. Call on every file save."""
-        try:
+        with contextlib.suppress(OSError):
             stem = Path(filepath).name
             bdir = BACKUP_DIR / re.sub(r"[^\w\-.]", "_", stem)
             bdir.mkdir(parents=True, exist_ok=True)
@@ -96,15 +96,8 @@ class FileTimeline(tk.Toplevel):
             for bak in backups[max_backups:]:
                 with contextlib.suppress(OSError):
                     bak.unlink()
-        except OSError:
-            pass
 
     def _build(self, t: Theme) -> None:
-        """Constrói os widgets e layout interno do componente.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         hdr = tk.Frame(self, bg=t.activity_bg, height=44)
         hdr.pack(fill="x")
         hdr.pack_propagate(False)
@@ -274,7 +267,7 @@ class FileTimeline(tk.Toplevel):
         """Exibe o diff da versão selecionada.
 
         Args:
-            e: Evento de seleção.
+            _e: Evento de seleção.
         """
         sel = self._lb.curselection()
         if not sel or sel[0] >= len(self._versions):
@@ -289,12 +282,6 @@ class FileTimeline(tk.Toplevel):
         self._diff_lbl.config(text=f"  {bak_path.name}  <->  atual")
 
     def _show_diff(self, old: str, new: str) -> None:
-        """Executa a operação 'show diff'.
-
-        Args:
-            old: Parâmetro da operação.
-            new: Parâmetro da operação.
-        """
         self._diff_text.config(state="normal")
         self._diff_text.delete("1.0", "end")
         diff = list(

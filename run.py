@@ -104,6 +104,7 @@ def _warn_if_root() -> None:
         stacklevel=2,
     )
 
+
 import multiprocessing  # noqa: E402
 
 multiprocessing.freeze_support()
@@ -126,6 +127,7 @@ def _apply_font_safety() -> None:
         apply_font_safety()
     except (ImportError, OSError):
         pass
+
 
 _apply_font_safety()
 
@@ -165,6 +167,9 @@ def _normalize_subcommand(args: list[str]) -> list[str] | None:
 
 def main() -> None:
     """Executa a inicialização do aplicativo e o dispatch do CLI."""
+    import multiprocessing
+
+    multiprocessing.freeze_support()  # necessário no executável congelado (plugins isolados)
     _setup_signals()
     try:
         from src.standalone import dispatch
@@ -179,6 +184,7 @@ def main() -> None:
         app_main()
     except KeyboardInterrupt:
         raise SystemExit(0) from None
+
 
 if __name__ == "__main__":
     main()

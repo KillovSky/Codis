@@ -21,8 +21,8 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
-from src.config import ConfigManager
 from src._shells import SHELL_OPTIONS, fast_which
+from src.config import ConfigManager
 from src.constants import (
     FONT_MAX,
     FONT_MIN,
@@ -30,8 +30,15 @@ from src.constants import (
     FONT_SIZE,
     FONT_UI,
 )
+from src.i18n import _t
+from src.terminal.internal import (
+    InternalPythonBackend,
+    build_namespace,
+    make_banner,
+)
 from src.terminal.session import DEFAULT_HISTORY, TerminalSession
 from src.terminal.shells import (
+    INTERNAL_PYTHON_ARGV0,
     cd_command,
     echo_command,
     run_file_command,
@@ -41,6 +48,7 @@ from src.terminal.view import TerminalView
 from src.theme.base import Theme
 from src.theme.manager import ThemeManager
 from src.ui.dropdown import DropDown
+from src.ui.internal_python_dialog import confirm_internal_python
 
 logger = logging.getLogger("Codis")
 
@@ -82,11 +90,15 @@ class TerminalPanel(tk.Frame):
         tmgr: ThemeManager,
         cfg: ConfigManager,
         cwd: str | None = None,
+        app: Any = None,
     ) -> None:
         t = tmgr.theme
         super().__init__(parent, bg=t.terminal_bg)
         self._tmgr = tmgr
         self._cfg = cfg
+        self._app = app
+        self._internal_label = _t("terminal.internal_python", "Python interno (Codis)")
+        self._prev_label = ""
         self._cwd = cwd or str(Path.home())
         self._sessions: list[TerminalSession] = []
         self._commands: list[list[str]] = []
@@ -119,7 +131,7 @@ class TerminalPanel(tk.Frame):
         DropDown(
             self._tabbar,
             textvariable=self._shell_var,
-            values=avail,
+            values=[*avail, self._internal_label],
             width=16,
             font=(FONT_UI, 8),
             state="readonly",
@@ -221,8 +233,13 @@ class TerminalPanel(tk.Frame):
             self._tick_job = self.after(delay, self._tick)
 
     def _wake(self) -> None:
-        """Acelera o próximo ciclo (chamado ao digitar) para o eco aparecer na hora."""
+        """Acelera o próximo ciclo (chamado ao digitar) para o eco aparecer na hora.
+
+        O eco local é escrito direto na tela do emulador, sem passar pela saída do
+        backend; por isso o redesenho precisa ser pedido aqui.
+        """
         self._last_activity = time.monotonic()
+        self._needs_render = True
         self._schedule_tick(2)
 
     def _tick(self) -> None:
@@ -265,6 +282,8 @@ class TerminalPanel(tk.Frame):
         return None
 
     def _command_for(self, label: str) -> list[str]:
+        if label == self._internal_label:
+            return [INTERNAL_PYTHON_ARGV0]
         cmd = SHELL_OPTIONS.get(label, [])
         if cmd:
             return list(cmd)
@@ -285,12 +304,33 @@ class TerminalPanel(tk.Frame):
             load_rc=bool(self._cfg.get("terminal_load_shell_rc", True)),
             prefer_conpty=bool(self._cfg.get("terminal_conpty", True)),
             history=int(self._cfg.get("terminal_scrollback", DEFAULT_HISTORY)),
+            backend=self._internal_backend() if cmd[:1] == [INTERNAL_PYTHON_ARGV0] else None,
         )
+
+    def _internal_backend(self) -> InternalPythonBackend:
+        """REPL dentro do processo do Codis, com os objetos vivos no espaço de nomes."""
+        root = getattr(self._app, "_root", None) or self.winfo_toplevel()
+        namespace = build_namespace(
+            app=self._app, root=root, cfg=self._cfg, tmgr=self._tmgr, panel=self, cwd=self._cwd
+        )
+        banner = make_banner(
+            _t("terminal.internal_banner", "Terminal Python interno do Codis (executa dentro do processo)"),
+            _t("terminal.internal_hint", "Ctrl+C interrompe o código em execução. Salve seus arquivos antes."),
+        )
+        return InternalPythonBackend(namespace, banner)
 
     def new_shell(self) -> None:
         """Abre uma nova aba com o shell selecionado."""
-        cmd = self._command_for(self._shell_var.get())
-        session = self._make_session(self._shell_var.get() or Path(cmd[0]).name, cmd)
+        label = self._shell_var.get()
+        cmd = self._command_for(label)
+        if cmd[:1] == [INTERNAL_PYTHON_ARGV0] and not confirm_internal_python(
+            self, self._tmgr, self._cfg
+        ):
+            if self._prev_label:
+                self._shell_var.set(self._prev_label)
+            return
+        self._prev_label = label
+        session = self._make_session(label or Path(cmd[0]).name, cmd)
         self._sessions.append(session)
         self._commands.append(cmd)
         self._switch_shell(len(self._sessions) - 1)
@@ -424,8 +464,16 @@ class TerminalPanel(tk.Frame):
             self._filter_input(b"\r", "Return")
             return
         text = cmd.replace("\r\n", "\n").replace("\n", "\r")
-        session.type_input(text.encode("utf-8", errors="replace") + b"\r")
+        data = text.encode("utf-8", errors="replace") + b"\r"
+        if "\r" in text and session.cmd[:1] == [INTERNAL_PYTHON_ARGV0]:
+            data += b"\r"  # linha em branco que fecha um bloco (for, def, if ...) colado de uma vez
+        session.type_input(data)
         self._wake()
+
+    def active_is_internal(self) -> bool:
+        """``True`` se a aba ativa é o Python interno (que roda dentro do processo do Codis)."""
+        session = self._current()
+        return session is not None and not session.exited and session.cmd[:1] == [INTERNAL_PYTHON_ARGV0]
 
     def set_cwd(self, path: str) -> None:
         """Define o diretório de trabalho de novas abas e faz ``cd`` no shell ativo."""

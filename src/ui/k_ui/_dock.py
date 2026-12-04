@@ -543,4 +543,3 @@ class KDock:
         with contextlib.suppress(tk.TclError):
             self._set_width(self._clamp(self._sb.winfo_width()))
         self._width_override = None
-

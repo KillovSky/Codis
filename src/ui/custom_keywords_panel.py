@@ -21,22 +21,13 @@ from typing import TYPE_CHECKING
 
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
+from src.theme.colors import lighten
 
 if TYPE_CHECKING:
     from src.config import ConfigManager
     from src.theme.manager import ThemeManager
 
 logger = logging.getLogger("Codis.CustomKeywords")
-
-
-def _lighten(hex_color: str, amount: int = 20) -> str:
-    """Retorna uma versão mais clara da cor hex fornecida."""
-    try:
-        hex_color = hex_color.lstrip("#")
-        r, g, b = (int(hex_color[i: i + 2], 16) for i in (0, 2, 4))
-        return f"#{min(255, r + amount):02x}{min(255, g + amount):02x}{min(255, b + amount):02x}"
-    except Exception:
-        return hex_color
 
 
 CFG_KEY = "custom_keywords"
@@ -205,7 +196,7 @@ class CustomKeywordsPanel(tk.Frame):
         add_btn.pack(side="left")
         add_btn.bind("<Button-1>", lambda _: self._add_row())
         add_btn.bind("<Enter>", lambda _: add_btn.config(
-            bg=_lighten(t.accent)))
+            bg=lighten(t.accent)))
         add_btn.bind("<Leave>", lambda _: add_btn.config(bg=t.accent))
 
         clear_btn = tk.Label(

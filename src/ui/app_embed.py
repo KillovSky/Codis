@@ -231,7 +231,7 @@ def launch_external(spec: AppSpec) -> None:
     import subprocess
 
     try:
-        subprocess.Popen(  # noqa: S603
+        subprocess.Popen(
             [str(spec.exe), *spec.args], cwd=str(spec.cwd or spec.exe.parent),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
@@ -347,7 +347,7 @@ class AppEmbedDialog(tk.Toplevel):
     def _refresh(self) -> None:
         try:
             self._windows = list_candidate_windows(self._backend) if self._backend else []
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("Falha ao listar janelas: %s", exc)
             self._windows = []
         self._fill()
@@ -421,7 +421,7 @@ class AppEmbedDialog(tk.Toplevel):
             return []
         try:
             return [str(x) for x in (self._cfg.get(_RECENT_KEY, []) or [])][:_RECENT_MAX]
-        except Exception:  # noqa: BLE001
+        except Exception:
             return []
 
     def _remember(self, entry: str) -> None:
@@ -430,5 +430,5 @@ class AppEmbedDialog(tk.Toplevel):
         items = [entry] + [e for e in self._load_recent() if e != entry]
         try:
             self._cfg.set(_RECENT_KEY, items[:_RECENT_MAX])
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("Não salvou recentes: %s", exc)

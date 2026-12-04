@@ -30,7 +30,6 @@ class BookmarkManager:
     """
 
     def __init__(self) -> None:
-        """Inicializa o gerenciador de bookmarks com persistência em JSON."""
         self._data: dict[str, list[dict[str, Any]]] = {}
         self._load()
 
@@ -140,7 +139,6 @@ class BookmarksPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         hdr = tk.Frame(self, bg=t.activity_bg, height=36)

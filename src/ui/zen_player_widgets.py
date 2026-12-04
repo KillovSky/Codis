@@ -485,7 +485,7 @@ class EqualizerPanel(tk.Frame):
 
     def _commit(self) -> None:
         self._player.set_equalizer(self._gains, self._enabled)
-        with contextlib.suppress(Exception):  # noqa: BLE001
+        with contextlib.suppress(Exception):
             self._cfg.set("zen_eq_gains", self._gains)
             self._cfg.set("zen_eq_enabled", self._enabled)
         self._redraw()
@@ -498,7 +498,7 @@ class EqualizerPanel(tk.Frame):
         if not name or name in za.EQ_PRESETS:
             return
         self._custom[name] = list(self._gains)
-        with contextlib.suppress(Exception):  # noqa: BLE001
+        with contextlib.suppress(Exception):
             self._cfg.set("zen_eq_custom", self._custom)
         self._rebuild_menu()
         self._redraw()
@@ -507,7 +507,7 @@ class EqualizerPanel(tk.Frame):
         name = self.current_preset_name()
         if name in self._custom:
             del self._custom[name]
-            with contextlib.suppress(Exception):  # noqa: BLE001
+            with contextlib.suppress(Exception):
                 self._cfg.set("zen_eq_custom", self._custom)
             self._rebuild_menu()
             self._redraw()
@@ -665,7 +665,7 @@ class QueuePanel(tk.Frame):
                 self._lb.see(cur)
 
     def _persist(self) -> None:
-        with contextlib.suppress(Exception):  # noqa: BLE001
+        with contextlib.suppress(Exception):
             self._cfg.set("zen_media_playlist", self._player.playlist)
         self.refresh()
         if self._on_changed:

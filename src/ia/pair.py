@@ -157,7 +157,7 @@ def resolve_mentions(text: str, src: ContextSources, budget_tokens: int = 12_000
                 else:
                     blocks.append(blk[0])
                     res.names.append(blk[1])
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("menção %s falhou: %s", m.raw, exc, exc_info=True)
             res.warnings.append(f"{m.raw}: erro ao ler")
     res.attachment = "\n\n".join(blocks)

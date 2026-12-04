@@ -253,7 +253,6 @@ class DBConnection:
     """Abstração sobre diferentes drivers de BD."""
 
     def __init__(self, profile: Connection) -> None:
-        """Inicializa a conexão de banco de dados."""
         self._profile = profile
         self._conn: Any = None
         self._driver = profile.driver
@@ -344,15 +343,14 @@ class DBConnection:
                     rows = [tuple(r) for r in rows]
                     n_rows = len(rows)
                     msg = _t(
-                        "sql.rows_fetched", f"{n_rows} linha(s) em {elapsed_ms:.1f} ms"
+                        "sql.rows_fetched", n=n_rows, ms=f"{elapsed_ms:.1f}"
                     )
                 else:
                     cols = []
                     rows = []
                     count = getattr(cur, "rowcount", 0) or 0
                     msg = _t(
-                        "sql.rows_affected",
-                        f"OK - {count} linha(s) afetada(s) em {elapsed_ms:.1f} ms",
+                        "sql.rows_affected", n=count, ms=f"{elapsed_ms:.1f}"
                     )
                     with contextlib.suppress(Exception):
                         self._conn.commit()
@@ -453,7 +451,6 @@ class SQLStudioPanel(tk.Frame):
     """SQL Studio integrado ao Codis."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel principal do SQL Studio."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -634,7 +631,7 @@ class SQLStudioPanel(tk.Frame):
         self._schema = schema
         self._render_schema(schema)
         self._set_status(
-            _t("sql.schema_loaded", f"{len(schema)} tabela(s) carregada(s)")
+            _t("sql.schema_loaded", n=len(schema))
         )
 
     def _render_schema(self, schema: dict[str, list[dict]]) -> None:
@@ -1338,7 +1335,7 @@ class SQLStudioPanel(tk.Frame):
         name = self._connections[idx].name
         if messagebox.askyesno(
             _t("sql.del_conn_title", "Remover"),
-            _t("sql.del_conn_confirm", f"Remover '{name}'?"),
+            _t("sql.del_conn_confirm", name=name),
         ):
             self._connections.pop(idx)
             _save_connections(self._connections)
@@ -1363,7 +1360,6 @@ class _HistoryWindow(tk.Toplevel):
     def __init__(
         self, parent: tk.Widget, tmgr: Any, history: list[dict], on_select: Any
     ) -> None:
-        """Inicializa a janela de histórico de queries SQL."""
         super().__init__(parent)
         t = tmgr.theme
         self.title(_t("sql.history_title", "Histórico de Queries"))
@@ -1528,7 +1524,6 @@ class _ConnectionDialog(tk.Toplevel):
     def __init__(
         self, parent: tk.Widget, tmgr: Any, conn: Connection | None, on_save: Any
     ) -> None:
-        """Inicializa o diálogo de configuração de conexão com banco de dados."""
         super().__init__(parent)
         t = tmgr.theme
         self._tmgr = tmgr

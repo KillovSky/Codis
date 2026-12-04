@@ -55,7 +55,6 @@ class PomodoroPanel(tk.Frame):
         self._refresh()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -304,7 +303,6 @@ class PomodoroPanel(tk.Frame):
 
     def _beep(self) -> None:
         """Toca um bip de alerta usando recursos nativos do sistema."""
-        import contextlib
         import sys
 
         with contextlib.suppress(Exception):
@@ -349,7 +347,6 @@ class PomodoroPanel(tk.Frame):
             self._remaining = self._work_var.get() * 60
 
     def _on_dur_change(self) -> None:
-        """Trata o evento 'dur change'."""
         if not self._running:
             if self._mode == "work":
                 self._remaining = self._work_var.get() * 60
@@ -401,7 +398,6 @@ class PomodoroPanel(tk.Frame):
 
     def _update_history_ui(self) -> None:
         """Atualiza a lista de histórico de sessões no painel."""
-        import contextlib
 
         with contextlib.suppress(tk.TclError):
             for lbl in self._hist_labels:

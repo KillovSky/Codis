@@ -18,7 +18,7 @@ jobs:
     if: github.event_name == 'pull_request_target'
 
     steps:
-      - uses: actions/labeler@v5
+      - uses: actions/labeler@v6
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           configuration-path: ".github/labeler.yml"
@@ -30,7 +30,7 @@ jobs:
     if: github.event_name == 'issues'
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: github/issue-labeler@v3
         with:

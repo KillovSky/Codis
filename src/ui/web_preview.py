@@ -53,7 +53,7 @@ def markdown_page(text: str, title: str, tmgr: Any) -> str:
         )
     except ImportError:
         body = rp.markdown_to_html(text)
-    return rp._TEMPLATE.format(  # noqa: SLF001
+    return rp._TEMPLATE.format(
         title=title, body=body, extra_head="", extra_scripts="", **rp._theme_vars(tmgr)
     )
 
@@ -292,15 +292,13 @@ class WebPreviewPanel(tk.Frame):
         self._pump_job = None
         if self._closed:
             return
-        try:
+        with contextlib.suppress(queue.Empty):
             while True:
                 kind, payload = self._events.get_nowait()
                 if kind == "console":
                     self._add_console(payload)
                 elif kind == "nav" and payload and not payload.startswith(("about:", "chrome-error:")):
                     self._url_var.set(payload)
-        except queue.Empty:
-            pass
         with contextlib.suppress(tk.TclError):
             self._pump_job = self.after(150, self._pump)
 

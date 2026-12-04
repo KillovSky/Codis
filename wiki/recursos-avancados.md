@@ -1,4 +1,4 @@
-# 🚀 Recursos Avançados
+# Recursos Avançados
 
 Esta página documenta funcionalidades avançadas do Codis que vão além do editor básico.
 
@@ -12,23 +12,23 @@ O LSP integra servidores de linguagem externos para fornecer inteligência de c�
 
 | Linguagem | Servidores candidatos (em ordem de preferência) | Instalação | Status |
 |-----------|------------------------------------------------|------------|--------|
-| Python | `pylsp`, `pyright-langserver`, `jedi-language-server` | `pip install python-lsp-server[all]` | ✅ Completo |
-| JavaScript | `typescript-language-server`, `tsserver` | `npm install -g typescript-language-server` | ✅ |
-| TypeScript | `typescript-language-server` | `npm install -g typescript-language-server` | ✅ |
-| Rust | `rust-analyzer` | [rust-analyzer.github.io](https://rust-analyzer.github.io) | ✅ |
-| Go | `gopls` | `go install golang.org/x/tools/gopls@latest` | ✅ |
-| C/C++ | `clangd` | `sudo apt install clangd` | ✅ |
-| JSON | `vscode-json-languageserver` | `npm install -g vscode-langservers-extracted` | ✅ |
-| HTML | `vscode-html-languageserver` | `npm install -g vscode-langservers-extracted` | ✅ |
-| CSS | `vscode-css-languageserver` | `npm install -g vscode-langservers-extracted` | ✅ |
-| Markdown | `marksman` | [github.com/artempyanykh/marksman](https://github.com/artempyanykh/marksman) | ✅ |
-| Java | `eclipse.jdt.ls` | [eclipse.org/jdt-ls](https://github.com/eclipse/eclipse.jdt.ls) | ⚠️ Limitações conhecidas |
-| PHP | `intelephense` | `npm install -g intelephense` | ⚠️ Limitações conhecidas |
-| Ruby | `solargraph` | `gem install solargraph` | ⚠️ Limitações conhecidas |
-| Lua | `lua-language-server` | [github.com/LuaLS/lua-language-server](https://github.com/LuaLS/lua-language-server) | ✅ |
-| Bash | `bash-language-server` | `npm install -g bash-language-server` | ✅ |
+| Python | `pylsp`, `pyright-langserver`, `jedi-language-server` | `pip install python-lsp-server[all]` | Completo |
+| JavaScript | `typescript-language-server`, `tsserver` | `npm install -g typescript-language-server` | Sim |
+| TypeScript | `typescript-language-server` | `npm install -g typescript-language-server` | Sim |
+| Rust | `rust-analyzer` | [rust-analyzer.github.io](https://rust-analyzer.github.io) | Sim |
+| Go | `gopls` | `go install golang.org/x/tools/gopls@latest` | Sim |
+| C/C++ | `clangd` | `sudo apt install clangd` | Sim |
+| JSON | `vscode-json-languageserver` | `npm install -g vscode-langservers-extracted` | Sim |
+| HTML | `vscode-html-languageserver` | `npm install -g vscode-langservers-extracted` | Sim |
+| CSS | `vscode-css-languageserver` | `npm install -g vscode-langservers-extracted` | Sim |
+| Markdown | `marksman` | [github.com/artempyanykh/marksman](https://github.com/artempyanykh/marksman) | Sim |
+| Java | `eclipse.jdt.ls` | [eclipse.org/jdt-ls](https://github.com/eclipse/eclipse.jdt.ls) | Limitações conhecidas |
+| PHP | `intelephense` | `npm install -g intelephense` | Limitações conhecidas |
+| Ruby | `solargraph` | `gem install solargraph` | Limitações conhecidas |
+| Lua | `lua-language-server` | [github.com/LuaLS/lua-language-server](https://github.com/LuaLS/lua-language-server) | Sim |
+| Bash | `bash-language-server` | `npm install -g bash-language-server` | Sim |
 
-> **Legenda:** ✅ Testado e funcional · ⚠️ Funcional com limitações conhecidas
+> **Legenda:** Sim: testado e funcional · Parcial: funcional com limitações conhecidas
 
 ### Funcionalidades LSP
 
@@ -44,6 +44,13 @@ O LSP integra servidores de linguagem externos para fornecer inteligência de c�
 | Formatar via LSP | `Shift+Alt+F` | `textDocument/formatting` |
 | Renomear símbolo | `F6` | `textDocument/rename` |
 | Diagnósticos | Automático | `textDocument/publishDiagnostics` |
+
+**Como as edições do servidor são aplicadas** (renomear símbolo, correções rápidas e refatorações):
+
+- as alterações valem para **todos os arquivos** que o servidor citar; os que não estão abertos são abertos em uma aba;
+- nada é gravado em disco: ficam como alterações pendentes para você revisar e salvar, e `Ctrl+Z` desfaz tudo em cada arquivo de uma vez;
+- várias alterações na mesma linha são aplicadas sem deslocar as colunas, e as colunas do protocolo (UTF-16) são convertidas para o editor, inclusive em linhas com emoji;
+- a barra de status informa em quantos arquivos houve alteração.
 
 ### Configuração
 
@@ -82,7 +89,7 @@ O sistema de bookmarks permite marcar posições específicas nos arquivos para 
 
 ### Painel de Bookmarks
 
-O painel de Bookmarks (sidebar → 🔖) lista todos os marcadores de todos os arquivos, com:
+O painel de Bookmarks (sidebar → ) lista todos os marcadores de todos os arquivos, com:
 - Arquivo, linha, coluna e snippet da linha
 - Nota associada ao bookmark
 - Clique para navegar diretamente
@@ -156,6 +163,14 @@ A busca em arquivos (`Ctrl+Shift+F`) pesquisa texto em todo o workspace.
 
 **Atalho no resultado:** clique em qualquer resultado para abrir o arquivo na linha correspondente.
 
+**Substituir em todos os arquivos** mostra uma prévia com o diff de cada arquivo e só grava os que você deixar marcados. Para não danificar o que não deve mudar:
+
+- os arquivos são lidos e gravados como bytes, com o **final de linha original** (CRLF continua CRLF, LF continua LF);
+- arquivos que **não são UTF-8 válido** (por exemplo, código antigo em Windows-1252) e binários são **ignorados**, com um aviso na barra de status com a contagem, porque regravá-los trocaria os caracteres por `U+FFFD`;
+- a gravação é atômica e preserva as permissões (um script executável continua executável);
+- no modo de texto simples (sem a opção de regex) a substituição é **literal**: `C:\temp\novo` entra exatamente assim. Só com regex valem `\1`, `\n` etc., e um modelo inválido (como `\9` sem esse grupo) é avisado em vez de falhar;
+- **Desfazer substituição** restaura os bytes exatos de antes.
+
 ---
 
 ## Debug Panel
@@ -199,7 +214,7 @@ O conteúdo é salvo automaticamente e sobrevive ao reinício do Codis.
 
 ## Code Stats
 
-O painel **📊 Code Stats** (Activity Bar → 📊) exibe estatísticas do workspace:
+O painel **Code Stats** (Activity Bar → 📊) exibe estatísticas do workspace:
 - Contagem de arquivos por linguagem
 - Total de linhas de código
 - Tamanho total dos arquivos
@@ -209,13 +224,13 @@ O painel **📊 Code Stats** (Activity Bar → 📊) exibe estatísticas do work
 
 ## Todo Tree
 
-O painel **✅ Todo Tree** (Activity Bar → ✅) varre todos os arquivos do workspace em busca de comentários `TODO`, `FIXME`, `HACK`, `NOTE` e exibe uma lista navegável. Clicar em um item abre o arquivo na linha correspondente.
+O painel **Todo Tree** (Activity Bar → ✅) varre todos os arquivos do workspace em busca de comentários `TODO`, `FIXME`, `HACK`, `NOTE` e exibe uma lista navegável. Clicar em um item abre o arquivo na linha correspondente.
 
 ---
 
 ## REST Client
 
-O painel **🌍 REST Client** (Activity Bar → 🌍) permite fazer requisições HTTP diretamente do editor:
+O painel **REST Client** (Activity Bar → 🌍) permite fazer requisições HTTP diretamente do editor:
 - Métodos: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
 - Headers customizáveis
 - Body (JSON, form-data, raw)
@@ -225,7 +240,7 @@ O painel **🌍 REST Client** (Activity Bar → 🌍) permite fazer requisiçõe
 
 ## Preview / Render Panel
 
-O painel **🌐 Preview** (Activity Bar → 🌐) renderiza o arquivo ativo:
+O painel **Preview** (Activity Bar → 🌐) renderiza o arquivo ativo:
 - **HTML** - renderiza como página web com suporte a CSS e JavaScript local
 - **Markdown** - converte e exibe com formatação rica (detecta tema claro/escuro pelo brilho do tema ativo)
 - **SVG** - renderiza o gráfico diretamente
@@ -236,7 +251,7 @@ Atualiza automaticamente ao salvar o arquivo.
 
 ## Flowchart Panel
 
-O painel **🔀 Flowchart** (Activity Bar → 🔀) gera um fluxograma visual do código ativo automaticamente, usando análise de fluxo de controle.
+O painel **Flowchart** (Activity Bar → 🔀) gera um fluxograma visual do código ativo automaticamente, usando análise de fluxo de controle.
 
 ---
 
@@ -295,7 +310,7 @@ O **SQL Studio** é um ambiente completo de banco de dados integrado ao Codis, d
 Conexões são salvas em `~/.codis/sql_connections.json`. Cada perfil inclui:
 - Nome, driver, caminho (SQLite/DuckDB) ou host/porta/database/usuário/senha (outros)
 - Flag somente leitura para conexões SQLite/DuckDB em modo seguro
-- Botão **🔗 Testar** antes de salvar verifica se a conexão funciona
+- Botão **Testar** antes de salvar verifica se a conexão funciona
 
 ### Editor SQL
 
@@ -304,7 +319,7 @@ Conexões são salvas em `~/.codis/sql_connections.json`. Cada perfil inclui:
 - Autocomplete `Ctrl+Space` - keywords SQL + tabelas + colunas do esquema ativo
 - `F5` ou `Ctrl+Enter` - executa a query completa
 - Botão **▶ Seleção** - executa apenas o texto selecionado
-- Botão **📊 EXPLAIN** - exibe o plano de execução sem rodar a query
+- Botão **EXPLAIN** - exibe o plano de execução sem rodar a query
 - Botão **⬛ Formatar** - UPPER-CASE em keywords e quebras de linha semânticas
 - Salvar / abrir arquivos `.sql` diretamente
 
@@ -322,8 +337,8 @@ A coluna lateral esquerda exibe a árvore de tabelas do banco conectado:
 ### Grid de Resultados
 
 - Clique no cabeçalho de qualquer coluna para ordenar
-- **📤 CSV** - exporta os resultados para arquivo `.csv`
-- **📤 JSON** - exporta para arquivo `.json` com objetos por linha
+- **CSV** - exporta os resultados para arquivo `.csv`
+- **JSON** - exporta para arquivo `.json` com objetos por linha
 - Máximo de 5.000 linhas exibidas por query (configurável em `src/ui/sql_studio.py`)
 
 ### Histórico
@@ -334,7 +349,7 @@ Até 500 queries salvas automaticamente em `~/.codis/sql_history.json`, acessív
 
 ## Gerenciador de Tarefas
 
-O **Gerenciador de Tarefas** (Activity Bar → `✅`, sem atalho de teclado dedicado) oferece três visões:
+O **Gerenciador de Tarefas** (`Ctrl+Alt+T` ou Activity Bar → `✅`) oferece três visões:
 
 ### Kanban
 
@@ -345,7 +360,7 @@ Backlog  →  Em Andamento  →  Revisão  →  Concluído
 ```
 
 Cada cartão exibe:
-- Faixa de cor por prioridade (🔴 Crítico · 🟠 Alto · 🟡 Médio · 🟢 Baixo)
+- Faixa de cor por prioridade (Crítico · Alto · Médio · Baixo)
 - Título, preview da descrição
 - Badge de vencimento com cores por urgência (atraso em vermelho, hoje em amarelo, próximo em laranja)
 - Tags coloridas (cor calculada automaticamente por hash do nome)

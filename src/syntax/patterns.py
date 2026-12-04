@@ -580,4 +580,5 @@ def _compile_all_patterns() -> None:
         except re.error as e:
             logger.warning("Pattern compile error for %s: %s", lang, e)
 
+
 _compile_all_patterns()

@@ -1,8 +1,8 @@
-# 🏗️ Arquitetura
+# Arquitetura
 
 Esta página descreve a estrutura interna do Codis: módulos, responsabilidades e fluxo de execução.
 
-> **Versão:** 1.0.1 · Para contribuir, veja [CONTRIBUTING.md](../CONTRIBUTING.md). Para testes, veja [tests/README.md](../tests/README.md).
+> **Versão:** <!--v-->1.1.0<!--/v--> · Para contribuir, veja [CONTRIBUTING.md](../CONTRIBUTING.md). Para testes, veja [tests/README.md](../tests/README.md).
 
 ---
 
@@ -58,7 +58,15 @@ src/
 ├── config.py            ← ConfigManager: configuração persistente
 ├── constants.py         ← Constantes globais (paths, fontes, linguagens)
 ├── i18n.py              ← Sistema de internacionalização (I18n)
-├── standalone.py        ← Roteamento dos 29 modos --flag standalone + 4 aliases (sem o editor completo)
+├── fs_ops.py            ← Regras de nomes e caminhos do explorador (validar, remapear abas, cópias)
+├── fileio.py            ← Escrita atômica que preserva modo, links simbólicos e finais de linha
+├── recovery.py          ← Cópias periódicas das alterações não salvas e recuperação após queda
+├── dep_catalog.py       ← Catálogo de dependências opcionais/build/dev e verificação sem importar os pacotes
+├── system_profile.py    ← Detecta tela, DPI, tema do sistema, idioma, fontes e hardware; calcula os padrões do wizard
+├── dpi.py               ← Ajuste de DPI no Windows (editor e modos standalone)
+├── standalone.py        ← Roteamento dos 41 modos --flag standalone + 4 aliases (sem o editor completo)
+├── pyexec.py            ← Python real para subprocessos, proteção contra auto-relançamento do executável compilado
+├── venv_runtime.py      ← Adota um venv como ambiente do Codis (sys.path à frente do bundle, PATH, Python dos subprocessos)
 │
 ├── _app_build.py        ← _AppBuildMixin: construção dos painéis principais da UI
 ├── _app_editor.py       ← _AppEditorMixin: abrir/salvar/fechar arquivos, tabs, recentes
@@ -83,7 +91,7 @@ src/
 │   ├── inlay_hints.py   ← Hints de tipo injetados (LSP)
 │   ├── inline_blame.py  ← Git blame inline
 │   ├── kdocs.py         ← KDocs: motor de documentação
-│   ├── large_file.py    ← Virtual file buffer em 3 camadas para arquivos gigantes
+│   ├── large_file.py    ← Buffer virtual (mmap, índice esparso e tabela de pedaços) para arquivos gigantes
 │   ├── ligatures.py     ← Ligatures: ligaturas pseudo via destaque visual (->, !=, >= etc.)
 │   ├── line_numbers.py  ← Painel de numeração de linhas
 │   ├── minimap.py       ← Minimapa do código
@@ -176,7 +184,7 @@ src/
     ├── paint_panel.py   ← PaintPanel: editor de imagens integrado (estilo Paint)
     ├── panel_detach.py  ← PanelDetachManager: destacamento de painéis em janelas flutuantes
     ├── performance_panel.py ← PerformancePanel: 13 features de performance + presets
-    ├── pip_manager.py   ← PipManagerPanel: gerenciador visual de pacotes pip e venvs
+    ├── pip_manager.py   ← PipManagerPanel: gerenciador visual de pacotes pip e venvs (adota o venv como ambiente do Codis)
     ├── plugin_panel.py  ← PluginPanel: gerenciador de plugins
     ├── pomodoro_panel.py ← PomodoroPanel: timer Pomodoro
     ├── problems.py      ← ProblemsPanel: diagnósticos de lint/LSP
@@ -279,9 +287,11 @@ _init_app()
         8. _bind_shortcuts() - todos os atalhos de teclado
         9. Conectar callbacks: theme change, locale change, config change
        10. lint_mgr.attach(root), _load_plugins()
-       11. _restore_session_or_welcome()
-       12. _setup_autosave()
-       13. _init_exclusive_features() - Zen Media, K-UI theme, Easter Eggs, Vim/KUI restore
+       11. _recovery_start() - abre a sessão de recuperação e separa as sessões que caíram
+       12. _restore_session_or_welcome()
+       13. _recovery_offer() - diálogo de restauração, se houver alterações guardadas
+       14. _setup_autosave()
+       15. _init_exclusive_features() - Zen Media, K-UI theme, Easter Eggs, Vim/KUI restore
 ```
 
 ---
@@ -371,8 +381,8 @@ Definidas em `src/constants.py`:
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
 | `APP_NAME` | `"Codis"` | Nome da aplicação |
-| `APP_VERSION` | `"1.0.1"` | Versão |
-| `APP_CODENAME` | `"Aether"` | Codinome |
+| `APP_VERSION` | texto `MAJOR.MINOR.PATCH` | Versão atual; fonte única de onde o restante deriva (ver `tools/sync_version.py`) |
+| `APP_CODENAME` | `"Caelus"` | Codinome |
 | `CONFIG_DIR` | `~/.codis` | Diretório de dados |
 | `CONFIG_FILE` | `~/.codis/config.json` | Arquivo de configuração |
 | `PLUGINS_DIR` | `~/.codis/plugins` | Diretório de plugins |

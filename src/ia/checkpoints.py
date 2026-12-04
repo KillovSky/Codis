@@ -41,7 +41,7 @@ _META = "meta.json"
 
 def _sha(path: Path) -> str | None:
     try:
-        h = hashlib.sha1()  # noqa: S324
+        h = hashlib.sha1()
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)

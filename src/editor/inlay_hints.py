@@ -24,6 +24,7 @@ import contextlib
 import logging
 import re
 import tkinter as tk
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from src.constants import FONT_SIZE, FONT_UI
@@ -44,7 +45,7 @@ _CALL_PATTERN = re.compile(
     re.MULTILINE,
 )
 
-_LITERAL_TYPES: dict[type, str] = {
+_LITERAL_TYPES: dict[type, Callable[[Any], str]] = {
     ast.Constant: lambda n: type(n.value).__name__ if n.value is not None else "None",
     ast.List: lambda _: "list",
     ast.Dict: lambda _: "dict",
@@ -97,13 +98,6 @@ class InlayHints:
         theme: Theme,
         lang: str = "python",
     ) -> None:
-        """Inicializa o sistema de inlay hints.
-
-        Args:
-            txt: Widget tk.Text do editor.
-            theme: Objeto Theme com as cores do tema ativo.
-            lang: Identificador de linguagem ('python', 'javascript', etc.).
-        """
         self._txt = txt
         self._theme = theme
         self._lang = lang
@@ -115,10 +109,7 @@ class InlayHints:
         self._lsp_hints: list[dict] = []
 
     def set_enabled(self, enabled: bool) -> None:
-        """Habilita ou desabilita os inlay hints.
-
-        Args:
-        """
+        """Habilita ou desabilita os inlay hints."""
         self._enabled = enabled
         if enabled:
             self._schedule_scan()
@@ -144,15 +135,13 @@ class InlayHints:
 
     def clear(self) -> None:
         """Remove todas as annotations de inlay hint do widget de texto."""
-        try:
+        with contextlib.suppress(tk.TclError):
             for tag in self._txt.tag_names():
                 if tag.startswith(_HINT_TAG_PREFIX):
                     ranges = self._txt.tag_ranges(tag)
                     if ranges:
                         self._txt.delete(ranges[0], ranges[1])
                     self._txt.tag_delete(tag)
-        except tk.TclError:
-            pass
         self._hints.clear()
 
     def apply_theme(self, theme: Theme) -> None:
@@ -343,7 +332,7 @@ class InlayHints:
         else:
             fg = t.fg_muted
 
-        try:
+        with contextlib.suppress(tk.TclError):
             self._txt.tag_configure(
                 tag,
                 foreground=fg,
@@ -352,8 +341,6 @@ class InlayHints:
             )
             pos = f"{line}.{col}"
             self._txt.insert(pos, text, (tag,))
-        except tk.TclError:
-            pass
 
     def _hint_bg(self) -> str:
         """Calcula a cor de fundo sutil para hints.

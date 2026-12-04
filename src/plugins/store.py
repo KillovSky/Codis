@@ -52,6 +52,7 @@ Categorias válidas: editor, git, ui, language, ai, tools, themes, other
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import logging
@@ -72,6 +73,7 @@ from typing import Any
 
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
+from src.ui.thread_safe_tk import after_alive
 
 logger = logging.getLogger("Codis.PluginStore")
 
@@ -104,6 +106,7 @@ def _read_limited(resp: Any, limit: int = _MAX_DOWNLOAD_BYTES) -> bytes:
         raise ValueError("Download excede o tamanho máximo permitido.")
     return data
 
+
 CATEGORIES = [
     ("all", "plugin.store_cat_all"),
     ("editor", "plugin.store_cat_editor"),
@@ -135,6 +138,7 @@ class PluginEntry:
     updated: str = ""
     homepage: str = ""
     download_url: str = ""
+    sha256: str = ""  # opcional; confere o arquivo baixado por download_url
     readme_url: str = ""
     license: str = ""
     permissions: list[str] = field(default_factory=list)
@@ -157,6 +161,7 @@ class PluginEntry:
             updated=data.get("updated", ""),
             homepage=data.get("homepage", ""),
             download_url=data.get("download_url", ""),
+            sha256=str(data.get("sha256", "")).lower(),
             readme_url=data.get("readme_url", ""),
             license=data.get("license", ""),
             permissions=data.get("permissions", []),
@@ -270,7 +275,7 @@ class PluginStoreClient:
                 with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT) as resp:
                     return _read_limited(resp, 2_000_000).decode("utf-8", errors="replace")
             except Exception:
-                logger.debug("Suppressed error", exc_info=True)
+                logger.debug("fetch_readme: erro ignorado", exc_info=True)
         if not entry.path:
             return ""
         base = f"{RAW_BASE.format(repo=self._repo, branch=self._branch)}/{PROJECT_PREFIX}/{entry.path}"
@@ -282,7 +287,7 @@ class PluginStoreClient:
                 )
                 with urllib.request.urlopen(req, timeout=_REQUEST_TIMEOUT) as resp:
                     return _read_limited(resp, 2_000_000).decode("utf-8", errors="replace")
-            except Exception:
+            except (OSError, ValueError):
                 continue
         return ""
 
@@ -296,7 +301,10 @@ class PluginStoreClient:
              Caminho no archive: <PROJECT_PREFIX>/<entry.path>/
         """
         if entry.download_url:
-            return self._get_bytes(entry.download_url)
+            data = self._get_bytes(entry.download_url)
+            if entry.sha256 and hashlib.sha256(data).hexdigest() != entry.sha256:
+                raise ValueError(f"O arquivo baixado de '{entry.id}' não confere com o hash do índice.")
+            return data
 
         raw_base = (
             f"{RAW_BASE.format(repo=self._repo, branch=self._branch)}/{PROJECT_PREFIX}"
@@ -310,7 +318,7 @@ class PluginStoreClient:
                 return zip_bytes
             except Exception:
                 logger.debug(
-                    "Suppressed error (arquivo único fallback)", exc_info=True)
+                    "download_plugin: erro ignorado (arquivo único fallback)", exc_info=True)
 
         archive_url = (
             f"https://api.github.com/repos/{self._repo}/zipball/{self._branch}"
@@ -403,7 +411,7 @@ class PluginStoreClient:
           - URL direta de JSON:   ``https://example.com/my-index.json``
           - Caminho local de JSON: ``/path/to/index.json`` ou ``C:\\path\\index.json``
         """
-        repo = repo.strip().strip("/")
+        repo = repo.strip()
         self._branch = branch.strip() or "main"
         self._cache = []
         self._last_fetch = 0
@@ -411,20 +419,18 @@ class PluginStoreClient:
         self._local_path: str = ""
 
         if repo.startswith("https://github.com/"):
-            repo = repo.replace("https://github.com/", "").strip("/")
-            self._repo = repo
+            self._repo = repo.removeprefix("https://github.com/").strip("/")
         elif repo.startswith(("http://", "https://")):
-            self._custom_url = repo
-            self._repo = repo
+            self._custom_url = repo.rstrip("/")
+            self._repo = self._custom_url
         elif repo.endswith(".json") and ("/" in repo or "\\" in repo):
-            p = Path(repo)
-            if p.is_absolute() or p.exists():
-                self._local_path = str(p.resolve())
-                self._repo = repo
-            else:
-                self._repo = repo
-        else:
+            # caminho local: a barra inicial de um caminho absoluto precisa ser preservada
+            path = Path(repo)
+            if path.is_absolute() or path.exists():
+                self._local_path = str(path.resolve())
             self._repo = repo
+        else:
+            self._repo = repo.strip("/")
 
         if self._cfg:
             self._cfg.set("plugin_store_repo", self._repo)
@@ -891,19 +897,16 @@ class PluginStorePanel(tk.Toplevel):
         def _fetch():
             try:
                 entries = self._client.fetch_index(force=force)
-                self.after(0, lambda e=entries: self._on_loaded(e))
+                after_alive(self, self._on_loaded, entries)
             except RuntimeError as exc:
                 msg = str(exc)
                 if msg == "rate_limit":
-                    self.after(0, lambda: self._on_error(
-                        _t("plugin.store_rate_limit")))
+                    after_alive(self, self._on_error, _t("plugin.store_rate_limit"))
                 elif msg == "network":
-                    self.after(0, lambda: self._on_error(
-                        _t("plugin.store_net_err")))
+                    after_alive(self, self._on_error, _t("plugin.store_net_err"))
                 else:
-                    self.after(
-                        0, lambda m=msg: self._on_error(
-                            _t("plugin.store_error", err=m))
+                    after_alive(
+                        self, self._on_error, _t("plugin.store_error", err=msg)
                     )
 
         threading.Thread(target=_fetch, daemon=True).start()
@@ -1050,7 +1053,7 @@ class PluginStorePanel(tk.Toplevel):
         except Exception:
             text = ""
         display = text or _t("plugin.store_no_readme")
-        self.after(0, lambda d=display: self._set_readme(d))
+        after_alive(self, self._set_readme, display)
 
     def _set_readme(self, text: str) -> None:
         """Substitui o conteúdo do widget de README pelo texto fornecido."""
@@ -1075,66 +1078,53 @@ class PluginStorePanel(tk.Toplevel):
         )
         self._set_status(_t("plugin.store_installing", name=entry.name))
 
+        def _fail(message: str, name: str = entry.name) -> None:
+            self._installing = False
+            self._set_status(_t("plugin.store_install_err", name=name, err=message))
+            self._install_btn.config(state="normal", text=_t("plugin.store_install"))
+
+        def _confirm_cb(pid, blocked, warned):
+            lines = [f"O plugin '{pid}' pede atenção antes de ser instalado."]
+            if blocked:
+                lines.append("\nBloqueado pela verificação:\n  " + "\n  ".join(blocked))
+            if warned:
+                lines.append("\nUsa módulos sensíveis:\n  " + "\n  ".join(warned))
+            lines.append("\nInstalar mesmo assim?")
+            return messagebox.askyesno("Plugin", "\n".join(lines), parent=self)
+
+        def _install_on_ui(tmp_path: Path) -> None:
+            """Instala e ativa na thread da interface: o plugin cria widgets ao ativar."""
+            try:
+                ok = self._loader.install_from_path(tmp_path, confirm_cb=_confirm_cb, plugin_id=entry.id)
+            except Exception as exc:
+                _fail(str(exc))
+                return
+            finally:
+                tmp_path.unlink(missing_ok=True)
+            if not ok:
+                reason = self._loader.errors.get(entry.id, "")
+                _fail(reason.strip().splitlines()[-1] if reason else "instalação cancelada ou recusada")
+                return
+            self._installing = False
+            self._set_status(_t("plugin.store_install_ok", name=entry.name))
+            self._refilter()
+            if self._on_refresh:
+                self._on_refresh()
+            if self._selected and self._selected.id == entry.id:
+                self._show_detail(entry, set(self._loader.all_plugin_ids()))
+
         def _do_install():
             try:
                 zip_bytes = self._client.download_plugin(entry)
                 with tempfile.NamedTemporaryFile(
-                    suffix=".zip",
-                    prefix=f"codis_plugin_{entry.id}_",
-                    delete=False,
+                    suffix=".zip", prefix=f"codis_plugin_{entry.id}_", delete=False
                 ) as tmp:
                     tmp.write(zip_bytes)
                     tmp_path = Path(tmp.name)
-
-                def _confirm_cb(pid, blocked, warned):
-                    return messagebox.askyesno(
-                        "⚠ Plugin",
-                        f"Plugin '{pid}' contém imports suspeitos:\n{blocked}\n\nInstalar mesmo assim?",
-                        parent=self,
-                    )
-
-                ok = self._loader.install_from_path(
-                    tmp_path, confirm_cb=_confirm_cb)
-                tmp_path.unlink(missing_ok=True)
-
-                def _finish(success=ok, name=entry.name):
-                    self._installing = False
-                    if success:
-                        self._set_status(
-                            _t("plugin.store_install_ok", name=name))
-                        self._refilter()
-                        if self._on_refresh:
-                            self._on_refresh()
-                    else:
-                        self._set_status(
-                            _t(
-                                "plugin.store_install_err",
-                                name=name,
-                                err="loader retornou False",
-                            )
-                        )
-                    if self._selected and self._selected.id == entry.id:
-                        installed_now = (
-                            set(self._loader.all_plugin_ids())
-                            if self._loader
-                            else set()
-                        )
-                        self._show_detail(entry, installed_now)
-
-                self.after(0, _finish)
-
             except Exception as exc:
-                err_msg = str(exc)
-
-                def _on_err(e=err_msg, n=entry.name):
-                    self._installing = False
-                    self._set_status(
-                        _t("plugin.store_install_err", name=n, err=e))
-                    self._install_btn.config(
-                        state="normal", text=_t("plugin.store_install")
-                    )
-
-                self.after(0, _on_err)
+                after_alive(self, lambda e=str(exc): _fail(e))
+                return
+            after_alive(self, lambda p=tmp_path: _install_on_ui(p))
 
         threading.Thread(target=_do_install, daemon=True).start()
 

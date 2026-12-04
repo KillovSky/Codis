@@ -78,7 +78,6 @@ class ProblemsPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         tb = tk.Frame(self, bg=t.panel_bg, height=32)
@@ -237,11 +236,6 @@ class ProblemsPanel(tk.Frame):
         self._diag_map: dict[str, Diag] = {}
 
     def _configure_tags(self, t: Theme) -> None:
-        """Executa a operação 'configure tags'.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         self._tree.tag_configure("error", foreground=t.err_fg)
         self._tree.tag_configure("warning", foreground=t.warn_fg)
         self._tree.tag_configure("info", foreground=t.info_fg)
@@ -273,7 +267,6 @@ class ProblemsPanel(tk.Frame):
         self._render()
 
     def _on_open_only_toggle(self) -> None:
-        """Trata o evento 'open only toggle'."""
         self._open_files_only = self._open_only_var.get()
         self._render()
 
@@ -322,11 +315,6 @@ class ProblemsPanel(tk.Frame):
             self._render_flat(visible)
 
     def _render_grouped(self, visible: list[Diag]) -> None:
-        """Executa a operação 'render grouped'.
-
-        Args:
-            visible: True para habilitar, False para desabilitar.
-        """
         groups: dict[str, list[Diag]] = {}
         for d in visible:
             src = getattr(d, "file", self._file) or self._file or "Unknown"
@@ -347,21 +335,10 @@ class ProblemsPanel(tk.Frame):
                 self._insert_diag(node, d)
 
     def _render_flat(self, visible: list[Diag]) -> None:
-        """Executa a operação 'render flat'.
-
-        Args:
-            visible: True para habilitar, False para desabilitar.
-        """
         for d in sorted(visible, key=lambda x: (x.severity, x.line)):
             self._insert_diag("", d)
 
     def _insert_diag(self, parent: str, d: Diag) -> None:
-        """Executa a operação 'insert diag'.
-
-        Args:
-            parent: Widget pai Tkinter.
-            d: Parâmetro da operação.
-        """
         _, tag, _ = self._SEV_META.get(d.severity, ("-", "info", "info_fg"))
         icon = self._SEV_META[d.severity][0]
         loc = f"  {icon} {d.line}:{d.col + 1}"
@@ -376,11 +353,6 @@ class ProblemsPanel(tk.Frame):
         self._diag_map[iid] = d
 
     def _toggle_sev(self, sev: int) -> None:
-        """Executa a operação 'toggle sev'.
-
-        Args:
-            sev: Parâmetro da operação.
-        """
         if sev in self._filter:
             self._filter.discard(sev)
         else:
@@ -388,11 +360,6 @@ class ProblemsPanel(tk.Frame):
         self._render()
 
     def _on_double(self, _e: Any = None) -> None:
-        """Trata o evento 'double'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         sel = self._tree.selection()
         if not sel:
             return
@@ -404,11 +371,6 @@ class ProblemsPanel(tk.Frame):
         self._on_goto(d.line, d.col)
 
     def _on_ctx(self, e: tk.Event) -> None:
-        """Trata o evento 'ctx'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         item = self._tree.identify_row(e.y)
         if not item:
             return
@@ -529,11 +491,6 @@ class ProblemsPanel(tk.Frame):
             self.clipboard_append(text)
 
     def _on_motion(self, e: tk.Event) -> None:
-        """Trata o evento 'motion'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         item = self._tree.identify_row(e.y)
         d = self._diag_map.get(item)
         if d:
@@ -542,12 +499,6 @@ class ProblemsPanel(tk.Frame):
             self._hide_tooltip()
 
     def _show_tooltip(self, e: tk.Event, text: str) -> None:
-        """Executa a operação 'show tooltip'.
-
-        Args:
-            e: Evento Tkinter.
-            text: Dado textual a processar.
-        """
         self._hide_tooltip()
         t = self._tmgr.theme
         tw = tk.Toplevel(self)

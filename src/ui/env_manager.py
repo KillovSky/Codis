@@ -20,7 +20,9 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
+from src import fs_ops
 from src.constants import CONFIG_DIR, FONT_MONO, FONT_UI
+from src.fileio import write_atomic
 from src.i18n import _t
 from src.theme.utils import make_toolbar_button
 from src.ui.grab_safe import safe_grab_set
@@ -54,7 +56,6 @@ class EnvManagerPanel(tk.Frame):
     """Gerenciador de variáveis de ambiente integrado ao Codis."""
 
     def __init__(self, parent: tk.Widget, tmgr: Any, cfg: Any) -> None:
-        """Inicializa o painel de gerenciamento de variáveis de ambiente."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr
@@ -453,10 +454,20 @@ class EnvManagerPanel(tk.Frame):
         )
         if not name:
             return
-        path = self._profiles_dir / f"{name}.env"
-        path.write_text(_dump_dotenv(
-            self._session_overrides), encoding="utf-8")
+        problem = fs_ops.check_new_name(f"{name}.env", self._profiles_dir)
+        if problem:
+            self._profile_name_error(name, problem)
+            return
+        write_atomic(
+            self._profiles_dir / f"{name}.env",
+            _dump_dotenv(self._session_overrides).encode("utf-8"),
+            mode=0o600,
+        )
         self._refresh_profiles_list()
+
+    def _profile_name_error(self, name: str, problem: str) -> None:
+        key = "filetree.err_exists" if problem == fs_ops.EXISTS else "filetree.err_invalid"
+        messagebox.showerror(_t("env.new_profile_title", "Novo perfil"), _t(key, name=f"{name}.env"), parent=self)
 
     def _import_profile(self) -> None:
         path = filedialog.askopenfilename(
@@ -464,8 +475,19 @@ class EnvManagerPanel(tk.Frame):
         if not path:
             return
         dest = self._profiles_dir / Path(path).name
-        dest.write_text(Path(path).read_text(
-            encoding="utf-8"), encoding="utf-8")
+        if dest.exists() and not messagebox.askyesno(
+            _t("filetree.replace_title", "Replace?"),
+            _t("filetree.replace_prompt", name=dest.name),
+            icon="warning",
+            default="no",
+            parent=self,
+        ):
+            return
+        try:
+            write_atomic(dest, Path(path).read_bytes(), mode=0o600)
+        except OSError as exc:
+            messagebox.showerror(_t("env.new_profile_title", "Novo perfil"), str(exc), parent=self)
+            return
         self._refresh_profiles_list()
 
     def _apply_profile(self) -> None:
@@ -549,7 +571,6 @@ class _EnvVarDialog(tk.Toplevel):
         val: str | None,
         on_save: Any,
     ) -> None:
-        """Inicializa o diálogo de adição/edição de variável de ambiente."""
         super().__init__(parent)
         t = tmgr.theme
         self.title(_t("env.edit_var_title", "Variável de Ambiente"))

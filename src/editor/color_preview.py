@@ -201,13 +201,6 @@ class ColorPreview:
         theme: Theme,
         on_edit_callback: callable | None = None,
     ) -> None:
-        """Inicializa o ColorPreview.
-
-        Args:
-            txt: Widget tk.Text do editor.
-            theme: Objeto Theme com as cores do tema ativo.
-            on_edit_callback: Callback(old_text, new_hex, line, col) para edição de cor.
-        """
         self._txt = txt
         self._theme = theme
         self._on_edit = on_edit_callback
@@ -218,10 +211,7 @@ class ColorPreview:
         self._swatch_counter = 0
 
     def set_enabled(self, enabled: bool) -> None:
-        """Habilita ou desabilita os swatches de cor.
-
-        Args:
-        """
+        """Habilita ou desabilita os swatches de cor."""
         self._enabled = enabled
         if enabled:
             self._schedule_scan()
@@ -330,7 +320,7 @@ class ColorPreview:
         self._swatch_counter += 1
 
         end_col = col + len(original_text)
-        try:
+        with contextlib.suppress(tk.TclError):
             self._txt.tag_configure(
                 tag, background=hex_color, foreground=fg, relief="raised", borderwidth=1
             )
@@ -347,8 +337,6 @@ class ColorPreview:
             )
             self._txt.tag_bind(
                 tag, "<Leave>", lambda _e: self._txt.config(cursor=""))
-        except tk.TclError:
-            pass
 
     def _remove_swatch(self, tag: str) -> None:
         """Remove um swatch específico (apenas a tag, sem deletar conteúdo).
@@ -356,11 +344,9 @@ class ColorPreview:
         Args:
             tag: Nome da tag Tkinter do swatch a remover.
         """
-        try:
+        with contextlib.suppress(tk.TclError):
             self._txt.tag_remove(tag, "1.0", "end")
             self._txt.tag_delete(tag)
-        except tk.TclError:
-            pass
 
     def _on_swatch_click(self, tag: str) -> None:
         """Abre o color picker ao clicar em um swatch.
@@ -373,8 +359,6 @@ class ColorPreview:
             return
 
         line, col, original_text, current_hex = info
-
-        _hex_to_rgb(current_hex) or (128, 128, 128)
 
         result = tkcc.askcolor(
             color=current_hex,

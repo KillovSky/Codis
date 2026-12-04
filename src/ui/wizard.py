@@ -3,7 +3,9 @@
 
 Implementa ``FirstRunWizard``, o wizard de configuração inicial exibido
 na primeira vez que o usuário abre o aplicativo, guiando a escolha de
-tema, fonte, linguagem e configurações de IA.
+tema, fonte, linguagem e configurações de IA. Os valores já marcados vêm da
+detecção do sistema (``src.system_profile``): tela, DPI, tema claro/escuro,
+idioma, fontes instaladas, acessibilidade e capacidade da máquina.
 """
 
 from __future__ import annotations
@@ -16,22 +18,63 @@ from dataclasses import dataclass
 from tkinter import ttk
 from typing import Any
 
-from src.config import ConfigManager
 from src._shells import SHELL_OPTIONS, get_default_shell
+from src.config import ConfigManager
 from src.constants import (
     APP_NAME,
     FONT_MONO,
-    FONT_SIZE,
     FONT_UI,
     TAB_SIZE,
 )
 from src.i18n import I18n, _t
+from src.system_profile import SystemProfile, auto_ui_percent, describe, detect_profile, recommend
 from src.theme.base import THEME_ORDER, THEMES
 from src.theme.manager import ThemeManager, _patch_theme
 from src.ui.dropdown import DropDown
 from src.ui.grab_safe import safe_grab_set
 
 logger = logging.getLogger("Codis.Wizard")
+
+
+def _luminance(color: str) -> float:
+    try:
+        raw = color.lstrip("#")
+        channels = [int(raw[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    except (ValueError, IndexError):
+        return 0.0
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _contrast(a: str, b: str) -> float:
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def readable_surface(theme: Any) -> str:
+    """Fundo de cartões em que ``fg`` e ``fg_muted`` do tema continuam legíveis.
+
+    Em alguns temas (ex.: ``fluent_light``) a barra de atividades é escura e o texto também,
+    então ela não serve de fundo para os textos do assistente.
+    """
+    candidates = [getattr(theme, name, "") for name in ("activity_bg", "sidebar_bg", "editor_bg", "floating_bg")]
+
+    def score(bg: str) -> float:
+        return min(_contrast(bg, theme.fg) / 4.5, _contrast(bg, theme.fg_muted) / 3.0)
+
+    valid = [c for c in candidates if isinstance(c, str) and c.startswith("#") and len(c) >= 7]
+    return max(valid, key=score) if valid else theme.floating_bg
+
+
+class _WizardPalette:
+    """Tema do assistente: o tema ativo, com ``activity_bg`` trocado por um fundo legível."""
+
+    def __init__(self, theme: Any) -> None:
+        self._theme = theme
+        self.activity_bg = readable_surface(theme)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._theme, name)
 
 
 @dataclass(frozen=True)
@@ -115,9 +158,18 @@ A11Y_TOGGLES: tuple[WizardToggle, ...] = (
 ALL_TOGGLES: tuple[WizardToggle, ...] = FEATURE_TOGGLES + EXTRA_TOGGLES + A11Y_TOGGLES
 
 
-def initial_toggle_values(cfg_get: Callable[[str, Any], Any]) -> dict[str, bool]:
-    """Valores iniciais das opções: o que já está salvo, ou o padrão da opção."""
-    return {tg.key: bool(cfg_get(tg.key, tg.default)) for tg in ALL_TOGGLES}
+def initial_toggle_values(
+    cfg_get: Callable[[str, Any], Any], overrides: Mapping[str, bool] | None = None
+) -> dict[str, bool]:
+    """Valores iniciais das opções.
+
+    Vale o que já está salvo ou o padrão da opção; ``overrides`` (as recomendações
+    para o sistema) substitui esses valores.
+    """
+    values = {tg.key: bool(cfg_get(tg.key, tg.default)) for tg in ALL_TOGGLES}
+    if overrides:
+        values.update({key: bool(val) for key, val in overrides.items() if key in values})
+    return values
 
 
 def apply_toggles(cfg: Any, values: Mapping[str, bool]) -> None:
@@ -127,23 +179,18 @@ def apply_toggles(cfg: Any, values: Mapping[str, bool]) -> None:
             cfg.set(tg.key, bool(values[tg.key]))
 
 
-def _lighten(hex_color: str, amount: int = 20) -> str:
-    try:
-        hex_color = hex_color.lstrip("#")
-        r, g, b = (int(hex_color[i: i + 2], 16) for i in (0, 2, 4))
-        return f"#{min(255, r + amount):02x}{min(255, g + amount):02x}{min(255, b + amount):02x}"
-    except Exception:
-        return hex_color
-
-
 class FirstRunWizard(tk.Toplevel):
     """Assistente de configuracao inicial exibido na primeira execucao do Codis."""
 
-    STEPS = 9
+    STEPS = 10
+
+    _STEP_LANG = 1
+    _STEP_DISPLAY = 2
 
     _NAV_KEYS = [
         "wiz.nav_welcome",
         "wiz.nav_lang",
+        "wiz.nav_display",
         "wiz.nav_theme",
         "wiz.nav_font",
         "wiz.nav_indent",
@@ -155,6 +202,7 @@ class FirstRunWizard(tk.Toplevel):
     _NAV_ICONS = [
         "\u2736",
         "\U0001f310",
+        "\U0001f5a5",
         "\U0001f3a8",
         "\u2712",
         "\u21e5",
@@ -171,14 +219,9 @@ class FirstRunWizard(tk.Toplevel):
         tmgr: ThemeManager,
         on_finish: Callable,
     ) -> None:
-        """Inicializa o wizard de configuração inicial do Codis."""
-        t = tmgr.theme
         super().__init__(parent)
         self.title(f"{APP_NAME} \u2014 Setup")
         self.resizable(True, True)
-        self.config(bg=t.floating_bg)
-        self.wm_attributes("-topmost", True)
-        safe_grab_set(self)
 
         self._cfg = cfg
         self._tmgr = tmgr
@@ -186,38 +229,72 @@ class FirstRunWizard(tk.Toplevel):
         self._step = 0
         self._nav_labels: list[tuple] = []
 
-        self._locale_var = tk.StringVar(value=cfg.get("language", "en"))
-        self._theme_var = tk.StringVar(value=cfg.get("theme", "fluent_dark"))
-        self._font_var = tk.StringVar(value=cfg.get("font_family", FONT_MONO))
-        self._size_var = tk.IntVar(value=cfg.get("font_size", FONT_SIZE))
-        self._tab_var = tk.IntVar(value=cfg.get("tab_size", TAB_SIZE))
-        initial = initial_toggle_values(cfg.get)
+        self._profile: SystemProfile = detect_profile(parent)
+        self._rec = recommend(self._profile, FONT_MONO, TAB_SIZE)
+        self._auto_pct = auto_ui_percent(self._profile)
+
+        self._locale_var = tk.StringVar(value=self._rec.language)
+        self._theme_var = tk.StringVar(value=self._rec.theme)
+        self._font_var = tk.StringVar(value=self._rec.font_family)
+        self._size_var = tk.IntVar(value=self._rec.font_size)
+        self._tab_var = tk.IntVar(value=self._rec.tab_size)
+        self._scale_auto = tk.BooleanVar(value=True)
+        self._scale_manual = tk.IntVar(value=self._auto_pct)
+        initial = initial_toggle_values(cfg.get, self._rec.toggles)
         self._opts: dict[str, tk.BooleanVar] = {
             key: tk.BooleanVar(value=value) for key, value in initial.items()
         }
-        self._opts["lint_enabled"]
-        self._opts["autocomplete"]
-        self._opts["minimap"]
         self._fmt_var = self._opts["format_on_save"]
-        self._opts["timeline_enabled"]
         self._autosave_var = self._opts["autosave"]
         self._tts_bridge: Any = None
         self._tts_status: tk.Label | None = None
         self._shell_var2 = tk.StringVar(
             value=cfg.get("default_shell") or get_default_shell())
 
+        # O wizard já abre no idioma e no tema do sistema.
+        with contextlib.suppress(Exception):
+            I18n.get_instance().set_locale(self._rec.language)
+        if self._rec.theme in THEMES and self._tmgr.theme.name != self._rec.theme:
+            with contextlib.suppress(Exception):
+                self._tmgr.set(self._rec.theme)
+                _patch_theme(self._tmgr.theme)
+        t = self._palette()
+        self.config(bg=t.floating_bg)
+        self.wm_attributes("-topmost", True)
+        safe_grab_set(self)
+
         I18n.get_instance().on_change(self._on_locale_changed)
 
         self._build_layout()
         self._show_step(0)
+        self._bind_keys()
 
         self.update_idletasks()
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
-        w = min(1100, max(820, int(sw * 0.78)))
-        h = min(720, max(540, int(sh * 0.82)))
-        self.minsize(720, 500)
+        zoom = min(2.0, self._profile.os_scale)
+        w = min(int(sw * 0.94), int(min(1100, max(820, sw * 0.78 / zoom)) * zoom))
+        h = min(int(sh * 0.92), int(min(720, max(540, sh * 0.82 / zoom)) * zoom))
+        self.minsize(min(w, int(720 * zoom)), min(h, int(500 * zoom)))
         self.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
+
+    def _bind_keys(self) -> None:
+        """Rolagem (Windows, macOS e Linux) e atalhos de teclado do assistente."""
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.bind(sequence, self._on_scroll)
+        self.bind("<Return>", lambda _e: self._next())
+        self.bind("<Alt-Right>", lambda _e: self._next())
+        self.bind("<Alt-Left>", lambda _e: self._prev())
+
+    def _palette(self) -> _WizardPalette:
+        return _WizardPalette(self._tmgr.theme)
+
+    def _rebuild_all(self) -> None:
+        """Reconstrói a janela inteira (barra lateral, topo e rodapé) com o tema atual."""
+        self.config(bg=self._tmgr.theme.floating_bg)
+        self._root_frame.destroy()
+        self._build_layout()
+        self._show_step(self._step)
 
     def _on_locale_changed(self) -> None:
         with contextlib.suppress(tk.TclError):
@@ -226,9 +303,10 @@ class FirstRunWizard(tk.Toplevel):
             self._show_step(self._step)
 
     def _build_layout(self) -> None:
-        t = self._tmgr.theme
+        t = self._palette()
         root_frame = tk.Frame(self, bg=t.floating_bg, highlightthickness=0)
         root_frame.pack(fill="both", expand=True)
+        self._root_frame = root_frame
 
         self._sidebar = tk.Frame(
             root_frame, bg=t.activity_bg, width=190, highlightthickness=0, bd=0
@@ -281,8 +359,6 @@ class FirstRunWizard(tk.Toplevel):
             "<Configure>",
             lambda e: self._canvas.itemconfig(self._canvas_win, width=e.width),
         )
-        self._canvas.bind("<MouseWheel>", self._on_scroll)
-        self._content.bind("<MouseWheel>", self._on_scroll)
 
         self._footer = tk.Frame(
             right, bg=t.floating_bg, height=56, highlightthickness=0, bd=0
@@ -295,10 +371,18 @@ class FirstRunWizard(tk.Toplevel):
         self._build_footer()
 
     def _on_scroll(self, evt: Any) -> None:
-        self._canvas.yview_scroll(int(-1 * (evt.delta / 120)), "units")
+        if getattr(evt, "num", 0) == 4:
+            units = -1
+        elif getattr(evt, "num", 0) == 5:
+            units = 1
+        else:
+            delta = getattr(evt, "delta", 0)
+            units = 0 if not delta else -1 * (int(delta / 120) or (1 if delta > 0 else -1))
+        with contextlib.suppress(tk.TclError):
+            self._canvas.yview_scroll(units, "units")
 
     def _build_sidebar(self) -> None:
-        t = self._tmgr.theme
+        t = self._palette()
         for w in self._sidebar.winfo_children():
             w.destroy()
         self._nav_labels.clear()
@@ -379,7 +463,7 @@ class FirstRunWizard(tk.Toplevel):
         ).pack(pady=(0, 10))
 
     def _build_topbar(self) -> None:
-        t = self._tmgr.theme
+        t = self._palette()
         for w in self._top_bar.winfo_children():
             w.destroy()
         self._top_title = tk.Label(
@@ -396,7 +480,7 @@ class FirstRunWizard(tk.Toplevel):
         self._step_lbl.pack(side="right", padx=20)
 
     def _build_footer(self) -> None:
-        t = self._tmgr.theme
+        t = self._palette()
         for w in self._footer.winfo_children():
             w.destroy()
         tk.Frame(self._footer, bg=t.border, height=1).pack(fill="x")
@@ -461,7 +545,7 @@ class FirstRunWizard(tk.Toplevel):
     def _update_nav_highlight(self, step: int) -> None:
         if not self._nav_labels:
             return
-        t = self._tmgr.theme
+        t = self._palette()
         with contextlib.suppress(tk.TclError):
             for i, (row, accent, icon_lbl, text_lbl) in enumerate(self._nav_labels):
                 if i == step:
@@ -497,7 +581,7 @@ class FirstRunWizard(tk.Toplevel):
     def _show_step(self, step: int) -> None:
         self._step = step
         self._clear()
-        t = self._tmgr.theme
+        t = self._palette()
 
         self._prog_bar.place(relwidth=(step + 1) / self.STEPS)
         self._update_nav_highlight(step)
@@ -523,13 +607,14 @@ class FirstRunWizard(tk.Toplevel):
         dispatch = {
             0: self._step_welcome,
             1: self._step_lang,
-            2: self._step_theme,
-            3: self._step_font,
-            4: self._step_indent,
-            5: self._step_features,
-            6: self._step_extra,
-            7: self._step_voice,
-            8: self._step_summary,
+            2: self._step_display,
+            3: self._step_theme,
+            4: self._step_font,
+            5: self._step_indent,
+            6: self._step_features,
+            7: self._step_extra,
+            8: self._step_voice,
+            9: self._step_summary,
         }
         dispatch.get(step, lambda _: None)(t)
 
@@ -675,7 +760,7 @@ class FirstRunWizard(tk.Toplevel):
 
             def _pick(c2=code):
                 self._apply_locale(c2)
-                self._show_step(1)
+                self._show_step(self._step)
 
             for w in [card, inner_card] + list(inner_card.winfo_children()):
                 w.bind("<Button-1>", lambda _, fn=_pick: fn(), add="+")
@@ -777,7 +862,7 @@ class FirstRunWizard(tk.Toplevel):
                 self._theme_var.set(n)
                 self._tmgr.set(n)
                 _patch_theme(self._tmgr.theme)
-                self._show_step(2)
+                self._rebuild_all()
 
             for w in [card, hdr, code_f, strip, row_f]:
                 w.bind("<Button-1>", lambda _, fn=_pick: fn(), add="+")
@@ -811,6 +896,11 @@ class FirstRunWizard(tk.Toplevel):
             "Liberation Mono",
             "DejaVu Sans Mono",
         ]
+        installed = {name.lower() for name in self._profile.fonts}
+        fonts = [f for f in fonts if not installed or f.lower() in installed]
+        for name in (self._rec.font_family, self._font_var.get()):
+            if name not in fonts:
+                fonts.insert(0, name)
         DropDown(
             body,
             textvariable=self._font_var,
@@ -876,6 +966,7 @@ class FirstRunWizard(tk.Toplevel):
             fg=t.t_func,
             font=(self._font_var.get(), self._size_var.get()),
             justify="left",
+            anchor="w",
             padx=16,
             pady=12,
         )
@@ -1233,6 +1324,7 @@ class FirstRunWizard(tk.Toplevel):
                 _t("wiz.sum_font"),
                 f"{self._font_var.get()}  {self._size_var.get()}px",
             ),
+            ("\U0001f5a5", _t("wiz.sum_scale"), self._scale_text()),
             ("\u21e5", _t("wiz.sum_tab"), _t("wiz.spaces", n=self._tab_var.get())),
             ("\U0001f4bb", _t("wiz.sum_shell"), self._shell_var2.get()),
         ]
@@ -1272,6 +1364,125 @@ class FirstRunWizard(tk.Toplevel):
                 anchor="w",
             ).pack(fill="x")
 
+    def _scale_text(self) -> str:
+        if self._scale_auto.get():
+            return _t("wiz.display_scale_auto", pct=self._auto_pct)
+        return f"{int(self._scale_manual.get())}%"
+
+    def _apply_recommended(self) -> None:
+        """Volta todas as opções para os valores recomendados ao sistema."""
+        rec = self._rec
+        self._locale_var.set(rec.language)
+        self._font_var.set(rec.font_family)
+        self._size_var.set(rec.font_size)
+        self._tab_var.set(rec.tab_size)
+        self._scale_auto.set(True)
+        self._scale_manual.set(self._auto_pct)
+        values = initial_toggle_values(self._cfg.get, rec.toggles)
+        for key, var in self._opts.items():
+            var.set(values[key])
+        with contextlib.suppress(Exception):
+            I18n.get_instance().set_locale(rec.language)
+        self._theme_var.set(rec.theme)
+        self._tmgr.set(rec.theme)
+        _patch_theme(self._tmgr.theme)
+        self._rebuild_all()
+
+    def _info_row(self, parent: tk.Misc, t: Any, label: str, value: str) -> None:
+        row = tk.Frame(parent, bg=t.activity_bg)
+        row.pack(fill="x", padx=14, pady=3)
+        tk.Label(
+            row, text=label, bg=t.activity_bg, fg=t.fg_muted, font=(FONT_UI, 9), anchor="w"
+        ).pack(side="left")
+        tk.Label(
+            row, text=value, bg=t.activity_bg, fg=t.fg, font=(FONT_UI, 9, "bold"), anchor="e"
+        ).pack(side="right")
+
+    def _step_display(self, t: Any) -> None:
+        self._section_title(_t("wiz.display_title"), t)
+        self._section_desc(_t("wiz.display_desc"), t)
+
+        info = describe(self._profile)
+        card = tk.Frame(
+            self._content, bg=t.activity_bg, highlightthickness=1, highlightbackground=t.border
+        )
+        card.pack(fill="x", padx=28, pady=(0, 12))
+        tk.Frame(card, bg=t.activity_bg, height=6).pack()
+        self._info_row(
+            card, t, _t("wiz.display_screen"),
+            f"{info['resolution']} \u00b7 {info['dpi']} DPI \u00b7 {info['os_zoom']}%",
+        )
+        self._info_row(card, t, _t("wiz.display_text_scale"), f"{info['text_scale']}%")
+        appearance = {True: "wiz.appearance_dark", False: "wiz.appearance_light"}.get(
+            info["dark"], "wiz.appearance_unknown"
+        )
+        self._info_row(card, t, _t("wiz.display_appearance"), _t(appearance))
+        memory = "\u2014" if info["memory_gb"] is None else f"{info['memory_gb']:g}"
+        self._info_row(
+            card, t, _t("wiz.display_hw"),
+            _t("wiz.display_hw_value", gb=memory, cpus=info["cpus"] or "\u2014"),
+        )
+        tk.Frame(card, bg=t.activity_bg, height=6).pack()
+        if info["low_end"]:
+            tk.Label(
+                self._content, text=_t("wiz.display_lowend"), bg=t.floating_bg, fg=t.fg_muted,
+                font=(FONT_UI, 9), anchor="w", justify="left", wraplength=680,
+            ).pack(fill="x", padx=28, pady=(0, 10))
+
+        tk.Label(
+            self._content, text=_t("wiz.display_scale"), bg=t.floating_bg, fg=t.fg,
+            font=(FONT_UI, 10, "bold"), anchor="w",
+        ).pack(fill="x", padx=28, pady=(4, 4))
+        scale_box = tk.Frame(self._content, bg=t.floating_bg)
+        scale_box.pack(fill="x", padx=28)
+
+        manual_row = tk.Frame(scale_box, bg=t.floating_bg)
+        slider = ttk.Scale(
+            manual_row, from_=70, to=200, orient="horizontal", length=240,
+            variable=self._scale_manual,
+        )
+        value_lbl = tk.Label(
+            manual_row, text=f"{int(self._scale_manual.get())}%", bg=t.activity_bg, fg=t.fg,
+            font=(FONT_MONO, 10), width=6, pady=3,
+        )
+
+        def _on_slide(raw: str) -> None:
+            snapped = int(round(float(raw) / 5.0) * 5)
+            self._scale_manual.set(snapped)
+            value_lbl.config(text=f"{snapped}%")
+
+        slider.config(command=_on_slide)
+
+        def _sync(*_: Any) -> None:
+            state = "disabled" if self._scale_auto.get() else "normal"
+            with contextlib.suppress(tk.TclError):
+                slider.state(["disabled"] if state == "disabled" else ["!disabled"])
+
+        radio_style = {
+            "bg": t.floating_bg, "fg": t.fg, "activebackground": t.floating_bg,
+            "activeforeground": t.fg, "selectcolor": t.activity_bg, "font": (FONT_UI, 9),
+            "highlightthickness": 0, "bd": 0, "anchor": "w", "cursor": "hand2",
+            "variable": self._scale_auto, "command": _sync,
+        }
+        tk.Radiobutton(
+            scale_box, text=_t("wiz.display_scale_auto", pct=self._auto_pct), value=True, **radio_style
+        ).pack(anchor="w")
+        tk.Radiobutton(
+            scale_box, text=_t("wiz.display_scale_manual"), value=False, **radio_style
+        ).pack(anchor="w", pady=(2, 0))
+        manual_row.pack(anchor="w", padx=(22, 0), pady=(4, 0))
+        slider.pack(side="left")
+        value_lbl.pack(side="left", padx=(8, 0))
+        _sync()
+
+        self._divider(t)
+        apply_btn = tk.Label(
+            self._content, text=_t("wiz.display_apply"), bg=t.btn_primary, fg="#000",
+            font=(FONT_UI, 9, "bold"), padx=18, pady=7, cursor="hand2",
+        )
+        apply_btn.pack(anchor="w", padx=28, pady=(0, 20))
+        apply_btn.bind("<Button-1>", lambda _e: self._apply_recommended())
+
     def _apply_locale(self, code: str) -> None:
         self._locale_var.set(code)
         I18n.get_instance().set_locale(code)
@@ -1292,6 +1503,7 @@ class FirstRunWizard(tk.Toplevel):
         self._cfg.set("font_family", self._font_var.get())
         self._cfg.set("font_size", int(self._size_var.get()))
         self._cfg.set("tab_size", int(self._tab_var.get()))
+        self._cfg.set("ui_scale", 0 if self._scale_auto.get() else int(self._scale_manual.get()))
         apply_toggles(self._cfg, {key: var.get() for key, var in self._opts.items()})
         self._cfg.set("default_shell", self._shell_var2.get())
         self._cfg.set("first_run_done", True)

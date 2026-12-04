@@ -1,4 +1,4 @@
-# 👥 Edição Colaborativa
+# Edição Colaborativa
 
 Edição simultânea do mesmo arquivo por várias pessoas em tempo real, via servidor WebSocket embutido no Codis. A convergência dos textos é garantida por **Operational Transformation (OT)** com servidor autoritativo.
 
@@ -17,9 +17,9 @@ Sem o pacote, o painel mostra o comando de instalação. Depois de instalar, rei
 ## Hospedando uma sessão
 
 1. Abra o arquivo (ou aba) que quer compartilhar.
-2. Abra o painel **Colaboração** em **Ferramentas → Remoto & Colaboração → Colaboração…** ou pelo ícone 👥 da barra de atividades (visível com `collab_enabled = true`).
-3. Informe seu nome e clique em **🌐 Hospedar**. A **senha é obrigatória**: se o campo estiver vazio, o Codis gera uma automaticamente e a mostra.
-4. Clique em **📋 Copiar convite** e envie aos participantes (IP, porta, ID da sala e senha).
+2. Abra o painel **Colaboração** em **Ferramentas → Remoto & Colaboração → Colaboração…** ou pelo ícone da barra de atividades (visível com `collab_enabled = true`).
+3. Informe seu nome e clique em **Hospedar**. A **senha é obrigatória**: se o campo estiver vazio, o Codis gera uma automaticamente e a mostra.
+4. Clique em **Copiar convite** e envie aos participantes (IP, porta, ID da sala e senha).
 
 O painel fica **preso à aba escolhida** ao hospedar. Trocar de aba depois não mistura arquivos; se a aba compartilhada for fechada, a sessão é encerrada com um aviso.
 
@@ -27,7 +27,7 @@ Para descobrir o IP manualmente: `hostname -I` (Linux) ou `ipconfig` (Windows). 
 
 ## Entrando em uma sessão
 
-1. Em **🔗 Entrar**, informe host, porta, ID da sala, senha e seu nome.
+1. Em **Entrar**, informe host, porta, ID da sala, senha e seu nome.
 2. O Codis abre uma **aba nova** com o documento da sala. O seu arquivo aberto não é sobrescrito.
 3. Mensagens de erro claras: sala não encontrada, senha incorreta, nome já em uso, sala cheia.
 
@@ -111,4 +111,4 @@ Testes: `tests/test_collab_ot.py` (propriedades), `tests/test_collab_net.py` (so
 
 ## Plugins
 
-O evento `collab_peer_join`, citado em versões anteriores desta página, **nunca existiu**: nenhum código o emite. Plugins ainda não conseguem observar a sessão de colaboração.
+Nenhum evento de colaboração é emitido para plugins: eles ainda não conseguem observar a sessão.

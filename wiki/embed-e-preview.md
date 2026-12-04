@@ -15,7 +15,7 @@ No terminal do Codis:
 * Código: `src/ui/app_embed.py` (+ `window_embed.py`: `list_windows`, `find_window_in`, `detach(restore=True)`).
 
 ## 2. Preview Web (navegador real embutido)
-`Ferramentas > Sistema > Preview Web` (`Ctrl+Alt+Y`) ou botão **🚀 Preview Web** no painel Preview.
+`Ferramentas > Sistema > Preview Web` (`Ctrl+Alt+Y`) ou botão **Preview Web** no painel Preview.
 
 * Usa **Edge / Chrome / Brave / Chromium já instalados** (nenhuma API key, nenhum download). HTML, CSS e JS completos (grid, módulos ES, fetch, WebGL…); **F12** abre o DevTools.
 * Servidor local `127.0.0.1` com **live reload**: CSS troca sem recarregar; o que você digita **sem salvar** já aparece.

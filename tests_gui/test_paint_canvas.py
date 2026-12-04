@@ -94,6 +94,7 @@ def test_stroke_updates_model_and_screen_identically_and_flush_is_coalesced(pc):
 
 def test_every_visible_pixel_matches_a_fresh_render_after_many_edits(pc):
     """Atualizações incrementais por retângulo não podem deixar resíduo na tela."""
+    from src.theme.colors import hex_to_rgb
     from src.ui import paint_engine as pe
     c = pc.c
     for z in (1.0, 3.0, 0.5):
@@ -108,7 +109,7 @@ def test_every_visible_pixel_matches_a_fresh_render_after_many_edits(pc):
         c.undo()
         pc.upd()
         vw, vh = c._photo_size
-        ref = pe.render_rect(c.image, c._zoom, tuple(c._pan), (0, 0, vw, vh), pe.hex_to_rgb("#404040"),
+        ref = pe.render_rect(c.image, c._zoom, tuple(c._pan), (0, 0, vw, vh), hex_to_rgb("#404040"),
                              c.doc.maybe_transparent)
         for sx in range(0, vw, 37):
             for sy in range(0, vh, 29):
@@ -251,13 +252,13 @@ def test_switching_tool_commits_float_and_pan_tool_moves_view(pc):
     c.tool = "brush"
     assert not c._float and px(c, 130, 130) == (255, 0, 0)
     c.tool = "pan"
-    p0 = list(c._pan)
+    p0, modified_before = list(c._pan), c.modified
     c._on_press(Ev(200, 200), True)
     c._on_drag(Ev(230, 215), True)
     c._on_release(Ev(230, 215), True)
     pc.upd()
     assert c._pan == [p0[0] + 30, p0[1] + 15]
-    assert not c.modified or True
+    assert c.modified == modified_before, "mover a vista não altera a imagem"
 
 
 def test_zoom_wheel_scroll_and_scrollbar_protocol(pc):

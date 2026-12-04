@@ -40,9 +40,11 @@ def _to_bool(value: Any, default: bool = False) -> bool:
         return default
     return bool(value)
 
+
 _CHOICES: dict[str, tuple[str, ...]] = {
     "exit_save_mode": ("ask", "save", "discard"),
     "trash_backend": ("workspace", "system"),
+    "startup_screen": ("editor", "launcher"),
 }
 
 
@@ -113,6 +115,7 @@ class ConfigManager:
             "sidebar_width",
             "panel_height",
             "autosave_delay",
+            "recovery_interval",
             "git_fetch_interval",
             "terminal_font_size",
             "ui_font_size",
@@ -152,6 +155,7 @@ class ConfigManager:
             "hover_docs",
             "show_welcome",
             "session_restore",
+            "recovery_enabled",
             "format_on_save",
             "trim_trailing_whitespace",
             "insert_final_newline",
@@ -292,39 +296,28 @@ class ConfigManager:
         if cb not in self._change_callbacks[key]:
             self._change_callbacks[key].append(cb)
 
+    def off_change(self, key: str, cb: Callable[[Any], None]) -> None:
+        """Cancela um callback registrado com :meth:`on_change`."""
+        callbacks = self._change_callbacks.get(key)
+        if callbacks and cb in callbacks:
+            callbacks.remove(cb)
+
+    def _push_recent(self, key: str, path: Path) -> None:
+        """Move ``path`` para o topo da lista ``key`` e a trunca em ``MAX_RECENT``."""
+        recent: list[str] = self._data.get(key, [])
+        entry = str(path)
+        if entry in recent:
+            recent.remove(entry)
+        recent.insert(0, entry)
+        self._data[key] = recent[:MAX_RECENT]
+
     def add_recent_file(self, path: Path) -> None:
-        """
-        Adiciona um caminho de arquivo à lista de arquivos recentes.
-
-        O arquivo é movido para o topo da lista e a lista é truncada para
-        o tamanho máximo definido em MAX_RECENT.
-
-        Args:
-            path: Caminho do arquivo a ser adicionado.
-        """
-        recent: list[str] = self._data.get("recent_files", [])
-        s = str(path)
-        if s in recent:
-            recent.remove(s)
-        recent.insert(0, s)
-        self._data["recent_files"] = recent[:MAX_RECENT]
+        """Adiciona ``path`` ao topo dos arquivos recentes (sem repetir, no máximo ``MAX_RECENT``)."""
+        self._push_recent("recent_files", path)
 
     def add_recent_folder(self, path: Path) -> None:
-        """
-        Adiciona um caminho de pasta à lista de pastas recentes.
-
-        A pasta é movida para o topo da lista e a lista é truncada para
-        o tamanho máximo definido em MAX_RECENT.
-
-        Args:
-            path: Caminho da pasta a ser adicionada.
-        """
-        recent: list[str] = self._data.get("recent_folders", [])
-        s = str(path)
-        if s in recent:
-            recent.remove(s)
-        recent.insert(0, s)
-        self._data["recent_folders"] = recent[:MAX_RECENT]
+        """Adiciona ``path`` ao topo das pastas recentes (sem repetir, no máximo ``MAX_RECENT``)."""
+        self._push_recent("recent_folders", path)
 
     def get_recent_files(self) -> list[Path]:
         """Retorna arquivos recentes ainda existentes no disco.

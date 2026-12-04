@@ -37,7 +37,7 @@ def env(tk_root, monkeypatch):
             time.sleep(0.01)
         return cond()
 
-    class E:  # noqa: N801
+    class E:
         pass
     e = E()
     e.root, e.srv, e.panel, e.pump, e.cp, e.tm, e.saved, e.prof = tk_root, srv, panel, pump, cp, tm, saved, prof
@@ -168,7 +168,7 @@ def test_urls_are_clickable_only_for_http(env, monkeypatch):
     assert len(rng) == 2
     x, y, *_ = e.panel._text.bbox(rng[0])
 
-    class Ev:  # noqa: N801
+    class Ev:
         pass
     ev = Ev(); ev.x, ev.y = x + 2, y + 2
     e.panel._on_url_click(ev)

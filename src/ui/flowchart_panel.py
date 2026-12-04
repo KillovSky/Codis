@@ -60,11 +60,6 @@ _DARK_COLORS = {
 
 
 def _is_dark(bg_hex: str) -> bool:
-    """Executa 'is dark' e retorna o resultado.
-
-    Args:
-        bg_hex: Parâmetro da operação.
-    """
     bg_hex = bg_hex.lstrip("#")
     r, g, b = int(bg_hex[0:2], 16), int(bg_hex[2:4], 16), int(bg_hex[4:6], 16)
     return (0.299 * r + 0.587 * g + 0.114 * b) < 128
@@ -89,7 +84,6 @@ class FlowNode:
     _counter = 0
 
     def __init__(self, kind: str, label: str, lineno: int = 0) -> None:
-        """Inicializa um nó do flowchart."""
         FlowNode._counter += 1
         self.id = FlowNode._counter
         self.kind = kind
@@ -240,7 +234,6 @@ class _FlowCanvas(tk.Canvas):
     """Zoomable, scrollable canvas that renders FlowNode trees."""
 
     def __init__(self, parent: tk.Widget, **kw: Any) -> None:
-        """Inicializa o canvas de renderização do flowchart."""
         super().__init__(parent, **kw)
         self._scale = 1.0
         self._nodes: list[FlowNode] = []
@@ -256,18 +249,13 @@ class _FlowCanvas(tk.Canvas):
         self.bind("<Button-5>", self._on_wheel)
 
     def set_nodes(self, nodes: list[FlowNode], dark: bool = False) -> None:
-        """Define 'nodes'.
-
-        Args:
-            nodes: Parâmetro da operação.
-            dark: True para paleta escura.
-        """
+        """Define os nós a desenhar e a paleta (escura ou clara)."""
         self._nodes = nodes
         self._dark = dark
         self.render()
 
     def render(self) -> None:
-        """Renderiza e exibe o conteúdo."""
+        """Redesenha os nós com o pan e o zoom atuais."""
         self.delete("all")
         pal = _DARK_COLORS if self._dark else _COLORS
         s = self._scale
@@ -373,15 +361,6 @@ class _FlowCanvas(tk.Canvas):
     def _draw_arrows(
         self, n: FlowNode, s: float, px: float, py: float, color: str
     ) -> None:
-        """Executa 'draw arrows' e retorna o resultado.
-
-        Args:
-            n: Parâmetro da operação.
-            s: Parâmetro da operação.
-            px: Parâmetro da operação.
-            py: Parâmetro da operação.
-            color: Parâmetro da operação.
-        """
 
         def sx(v: float) -> float:
             return v * s + px
@@ -463,19 +442,9 @@ class _FlowCanvas(tk.Canvas):
         self.render()
 
     def _on_press(self, e: Any) -> None:
-        """Trata o evento 'press'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         self._drag_start = (e.x, e.y)
 
     def _on_drag(self, e: Any) -> None:
-        """Trata o evento 'drag'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         if self._drag_start:
             dx = e.x - self._drag_start[0]
             dy = e.y - self._drag_start[1]
@@ -485,11 +454,6 @@ class _FlowCanvas(tk.Canvas):
             self.render()
 
     def _on_wheel(self, e: Any) -> None:
-        """Trata o evento 'wheel'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         factor = 1.1
         if e.num == 5 or (hasattr(e, "delta") and e.delta < 0):
             factor = 1 / factor
@@ -552,7 +516,7 @@ class FlowchartPanel(tk.Frame):
 
         Args:
             parent: Widget pai Tkinter.
-            config: Instância de ConfigManager.
+            cfg: Instância de ConfigManager.
         """
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
@@ -564,7 +528,6 @@ class FlowchartPanel(tk.Frame):
         self._build()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -692,7 +655,7 @@ class FlowchartPanel(tk.Frame):
         self._canvas.pack(fill="both", expand=True)
 
     def notify_active_file(self, path: str | None) -> None:
-        """Called when the active editor tab changes."""
+        """Atualiza o fluxograma quando a aba ativa muda."""
         self._current_path = path
         auto = self._cfg.get("flowchart_auto", False)
         if auto and path and path.endswith(".py"):
@@ -703,17 +666,13 @@ class FlowchartPanel(tk.Frame):
             self._status_var.set(_t("flowchart.no_file"))
 
     def notify_file_saved(self, path: str) -> None:
-        """Executa a operação 'notify file saved'.
-
-        Args:
-            path: Caminho do arquivo ou diretório.
-        """
+        """Regera o fluxograma ao salvar o arquivo atual, se a geração automática estiver ligada."""
         auto = self._cfg.get("flowchart_auto", False)
         if auto and path.endswith(".py") and path == self._current_path:
             self._generate()
 
     def _generate(self) -> None:
-        """Gera e retorna o conteúdo."""
+        """Gera o fluxograma do arquivo ativo e o exibe no canvas."""
         p = self._current_path
         if not p:
             self._status_var.set(_t("flowchart.no_file"))
@@ -757,11 +716,6 @@ class FlowchartPanel(tk.Frame):
             self._canvas.export_svg(path)
 
     def apply_theme(self, tmgr: ThemeManager) -> None:
-        """Executa a operação 'apply theme'.
-
-        Args:
-            tmgr: Parâmetro da operação.
-        """
         self._tmgr = tmgr
         t = tmgr.theme
         self.config(bg=t.panel_bg)

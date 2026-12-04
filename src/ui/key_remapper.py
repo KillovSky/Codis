@@ -186,7 +186,7 @@ def _get_default_bindings() -> list[dict[str, str]]:
         {
             "id": "view.problems",
             "label": _t("keyremap.cmd.view_problems"),
-            "default": "<Control-M>",
+            "default": "<Control-Shift-M>",
             "current": "",
         },
         {
@@ -312,7 +312,7 @@ def _get_default_bindings() -> list[dict[str, str]]:
         {
             "id": "tools.zen_mode",
             "label": _t("keyremap.cmd.tools_zen_mode"),
-            "default": "",
+            "default": "<Control-Alt-z>",
             "current": "",
         },
         {
@@ -340,7 +340,6 @@ class KeyRemapperStore:
     """Persiste e lê o arquivo keybindings.json."""
 
     def __init__(self) -> None:
-        """Inicializa a store de atalhos de teclado com persistência em arquivo."""
         self._bindings: list[dict[str, str]] = []
         self._load()
 
@@ -397,7 +396,6 @@ class KeyRemapperManager:
     """Aplica os keybindings no widget raiz do Tkinter."""
 
     def __init__(self, root: tk.Tk, store: KeyRemapperStore) -> None:
-        """Inicializa o gerenciador de atalhos de teclado."""
         self._root = root
         self._store = store
         self._handlers: dict[str, Callable] = {}
@@ -501,7 +499,6 @@ class KeyRemapperDialog(tk.Toplevel):
         store: KeyRemapperStore,
         on_apply: Callable[[], None],
     ) -> None:
-        """Inicializa o diálogo de remapeamento de atalhos de teclado."""
         t = tmgr.theme
         super().__init__(parent)
         self.title(_t("keyremap.window_title"))

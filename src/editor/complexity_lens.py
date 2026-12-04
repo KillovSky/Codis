@@ -141,7 +141,6 @@ class ComplexityLens:
     """
 
     def __init__(self, txt: tk.Text, theme: Theme) -> None:
-        """Inicializa o lens de complexidade ciclomática no editor."""
         self._txt = txt
         self._theme = theme
         self._after_id: str | None = None
@@ -263,13 +262,11 @@ class ComplexityLens:
             fg=fg,
         )
 
-        try:
+        with contextlib.suppress(tk.TclError):
             x = self._txt.winfo_width() - _BADGE_PAD_X
             y = _BADGE_PAD_Y
             self._badge.place(in_=self._txt, x=x, y=y, anchor="ne")
             self._badge.lift()
-        except tk.TclError:
-            pass
 
     def _hide_badge(self) -> None:
         if self._badge and self._badge.winfo_exists():

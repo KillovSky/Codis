@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from src import trash_core as tc
+from src.textfmt import format_size
 
 SHM = Path("/dev/shm")
 
@@ -168,7 +169,7 @@ def test_purge_expired_by_age(ws: Path) -> None:
 def test_purge_expired_by_size_cap_removes_oldest_first(ws: Path) -> None:
     st = tc.TrashStore.for_root(ws)
     ids = []
-    for i, n in enumerate(("a", "b", "c")):
+    for n in ("a", "b", "c"):
         (ws / n).write_bytes(b"x" * 1000)
         ids.append(st.put(ws / n).id)
     raw = st._read()
@@ -199,9 +200,9 @@ def test_tree_size_and_human_size(ws: Path) -> None:
     (ws / "d" / "a").write_bytes(b"1" * 10)
     (ws / "d" / "b").write_bytes(b"1" * 20)
     assert tc.tree_size(ws / "d") == 30
-    assert tc.human_size(None) == "…"
-    assert tc.human_size(512) == "512 B"
-    assert tc.human_size(1536) == "1.5 KB"
+    assert format_size(None, "…") == "…"
+    assert format_size(512) == "512 B"
+    assert format_size(1536) == "1.5 KB"
 
 
 def test_tree_size_honours_cancel(ws: Path) -> None:

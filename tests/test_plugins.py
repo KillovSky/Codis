@@ -113,36 +113,33 @@ class TestNormalizeManifest:
 
 
 class TestSandboxCheckImports:
-    """Verifica a análise de importações pelo sandbox."""
+    """Análise estática de imports e chamadas dinâmicas."""
 
     @staticmethod
-    def test_safe_code_returns_lists():
-        """Código seguro deve retornar listas (possivelmente vazias)."""
-        code = "import os\nimport json\nfrom pathlib import Path\n"
-        blocked, warned = _sandbox_check_imports(code)
-        assert isinstance(blocked, list)
-        assert isinstance(warned, list)
+    def test_os_is_blocked_and_pathlib_only_warns():
+        blocked, warned = _sandbox_check_imports("import os\nimport json\nfrom pathlib import Path\n")
+        assert blocked == ["os"]
+        assert warned == ["pathlib"]
 
     @staticmethod
-    def test_dangerous_import_detected():
-        """Importação perigosa como subprocess deve gerar resultado nas listas."""
-        code = "import subprocess\nos.system('rm -rf /')\n"
-        blocked, warned = _sandbox_check_imports(code)
-        assert isinstance(blocked, list) and isinstance(warned, list)
+    def test_subprocess_is_blocked():
+        blocked, _ = _sandbox_check_imports("import subprocess\n")
+        assert blocked == ["subprocess"]
 
     @staticmethod
-    def test_empty_code():
-        """Código vazio deve retornar listas vazias sem lançar exceção."""
-        blocked, warned = _sandbox_check_imports("")
-        assert isinstance(blocked, list)
-        assert isinstance(warned, list)
+    def test_dynamic_calls_are_reported_as_blocked():
+        blocked, _ = _sandbox_check_imports("exec('x')\n")
+        assert blocked == ["exec()"]
 
     @staticmethod
-    def test_invalid_syntax_handled():
-        """Código com sintaxe inválida deve ser tratado sem lançar exceção."""
-        blocked, warned = _sandbox_check_imports("def (:")
-        assert isinstance(blocked, list)
-        assert isinstance(warned, list)
+    def test_empty_code_has_no_findings():
+        assert _sandbox_check_imports("") == ([], [])
+
+    @staticmethod
+    def test_invalid_syntax_still_checks_imports():
+        blocked, warned = _sandbox_check_imports("import socket\nimport shutil\ndef (:")
+        assert blocked == ["socket"]
+        assert warned == ["shutil"]
 
 
 class TestPluginStorage:

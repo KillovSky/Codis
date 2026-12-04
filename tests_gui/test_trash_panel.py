@@ -21,7 +21,7 @@ def pump(root, cond, timeout: float = 6.0) -> bool:
 
 
 class Cfg(dict):
-    def get(self, k, d=None):  # noqa: D401
+    def get(self, k, d=None):
         return dict.get(self, k, d)
 
 
@@ -29,7 +29,7 @@ class Cfg(dict):
 def ws(tmp_path, monkeypatch):
     w = tmp_path / "proj"
     w.mkdir()
-    reg = tm.TrashRegistry(legacy_dir=tmp_path / "legacy_home_trash")
+    reg = tm.TrashRegistry()
     monkeypatch.setattr(tm.TrashManager, "_registry", reg)
     monkeypatch.setattr(tm.TrashManager, "_undo", [])
     tm.TrashManager.set_context(w, Cfg())
@@ -175,30 +175,6 @@ def test_panel_restore_to_other_folder(tk_root, panel, ws, tmp_path):
     assert (out / "mv.txt").read_text() == "dest"
     assert not f.exists()
 
-
-def test_panel_shows_legacy_items(tk_root, ws, tmp_path, monkeypatch):
-    import json
-
-    from src.theme.manager import ThemeManager
-
-    leg = tmp_path / "legacy_home_trash"
-    leg.mkdir()
-    (leg / "20200101_000000_ab_old.txt").write_text("L")
-    (leg / ".meta.json").write_text(json.dumps([{
-        "id": "20200101_000000_ab_old.txt", "original": str(ws / "old.txt"), "name": "old.txt",
-        "is_dir": False, "deleted_at": "2020-01-01T00:00:00"}]))
-    monkeypatch.setattr(tm.messagebox, "askyesno", lambda *a, **k: True)
-    p = tm.TrashPanel(tk_root, ThemeManager("fluent_dark"), Cfg())
-    p.pack()
-    tk_root.update()
-    try:
-        (iid,) = p._tree.get_children()
-        assert "old.txt" in p._tree.item(iid, "values")[0]
-        p._select_all()
-        p._on_restore()
-        assert (ws / "old.txt").read_text() == "L"
-    finally:
-        p.destroy()
 
 
 def test_panel_apply_theme_rebuilds_and_keeps_data(tk_root, panel, ws):

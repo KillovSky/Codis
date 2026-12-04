@@ -25,6 +25,8 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 
+from src import proc_registry
+
 logger = logging.getLogger("Codis.Terminal")
 
 _NON_INTERACTIVE_FLAGS = frozenset({"-noninteractive"})
@@ -201,6 +203,7 @@ class PosixPtyBackend(Backend):
                 start_new_session=True,
                 preexec_fn=_become_session_leader,
             )
+            proc_registry.track(self._proc, "terminal", "terminal (pty)")
         except BaseException:
             os.close(master)
             raise
@@ -287,6 +290,7 @@ class PipeBackend(Backend):
             creationflags=flags,
             **extra,
         )
+        proc_registry.track(self._proc, "terminal", "terminal (pipe)")
         self.pid = self._proc.pid
 
     def read(self, size: int = 65536) -> bytes:
@@ -533,6 +537,9 @@ class ConPtyBackend(Backend):
         siex = self._SIEX()
         siex.StartupInfo.cb = ct.sizeof(self._SIEX)
         siex.lpAttributeList = attr_list
+        # Sem isso o shell herda o stdin do processo pai; quando o Codis nasce com
+        # stdin em NUL (launcher), o PowerShell lê EOF e fecha logo após o prompt.
+        siex.StartupInfo.dwFlags |= 0x00000100  # STARTF_USESTDHANDLES, handles nulos
         info = self._PI()
         env_block = "".join(f"{k}={v}\0" for k, v in env.items()) + "\0"
         env_buf = ct.create_unicode_buffer(env_block, len(env_block))
@@ -646,8 +653,6 @@ def spawn_backend(
                 return ConPtyBackend(argv, cwd, env, rows, cols)
             except (OSError, ImportError, AttributeError) as exc:
                 logger.warning("ConPTY falhou (%s); tentando alternativas.", exc)
-        try:
+        with contextlib.suppress(ImportError, OSError, AttributeError):
             return WinPtyBackend(argv, cwd, rows, cols)
-        except (ImportError, OSError, AttributeError):
-            pass
     return PipeBackend(cmd, cwd, env)

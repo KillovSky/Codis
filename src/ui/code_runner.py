@@ -18,7 +18,6 @@ from __future__ import annotations
 import json
 import logging
 import shutil
-import sys
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
@@ -26,7 +25,7 @@ from typing import Any
 
 from src.constants import CONFIG_DIR, FONT_MONO, FONT_UI
 from src.i18n import _t
-from src.pyexec import NoPythonError, is_frozen, python_executable
+from src.pyexec import NoPythonError, python_executable
 from src.ui.grab_safe import safe_grab_set
 
 logger = logging.getLogger("Codis")
@@ -45,9 +44,10 @@ def _resolve_cmd(cmd: str) -> str:
     except NoPythonError:
         return ""
 
+
 _BUILTIN_RUNNERS: dict[str, dict[str, Any]] = {
     "python": {
-        "cmd": sys.executable if not is_frozen() else _PY_SENTINEL,
+        "cmd": _PY_SENTINEL,
         "args": ["{file}"],
         "label": "Python",
         "ext": [".py", ".pyw"],
@@ -144,7 +144,6 @@ class CodeRunnerStore:
     """Gerencia configuração dos runners (builtin + customizados)."""
 
     def __init__(self) -> None:
-        """Inicializa a store de configurações de runners de código."""
         self._custom: dict[str, dict[str, Any]] = {}
         self._overrides: dict[str, dict[str, Any]] = {}
         self._load()
@@ -241,7 +240,6 @@ class CodeRunnerDialog(tk.Toplevel):
         store: CodeRunnerStore,
         on_change: Callable[[], None] | None = None,
     ) -> None:
-        """Inicializa o diálogo de configuração de runner de código."""
         t = tmgr.theme
         super().__init__(parent)
         self.title(_t("runner.title"))

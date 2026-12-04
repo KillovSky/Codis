@@ -18,6 +18,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 from typing import Any
 
+from src import proc_registry
 from src.config import ConfigManager
 from src.constants import (
     FONT_MONO,
@@ -32,13 +33,17 @@ from src.ui.grab_safe import safe_grab_set
 
 logger = logging.getLogger("Codis")
 
+def _run(*args, **kwargs):
+    """``subprocess.run`` registrado como tarefa do Git, para o Gerenciador de Processos poder encerrá-lo."""
+    return proc_registry.run(*args, kind="git", **kwargs)
+
+
 
 class _LogTextStub:
     """Stub que emula a interface mínima de tk.Text usada para o log de commits,
     redirecionando inserções para o Listbox interativo."""
 
     def __init__(self, listbox: tk.Listbox, hashes: list) -> None:
-        """Inicializa o adaptador de Listbox com interface de Text."""
         self._lb = listbox
         self._hashes = hashes
 
@@ -90,6 +95,7 @@ class GitPanel(tk.Frame):
         on_refresh: Callable | None = None,
         on_show_diff: Callable[[str, str, str, str], None] | None = None,
         root_win: tk.Tk | None = None,
+        on_commit: Callable[[str], None] | None = None,
     ) -> None:
         """Cria o painel de integração Git do Codis.
 
@@ -101,6 +107,7 @@ class GitPanel(tk.Frame):
             on_refresh: Callback chamado após refresh do status.
             on_show_diff: Callback(orig, mod, label_a, label_b) para exibir diff.
             root_win: Janela raiz Tkinter, necessária para diálogos de autenticação.
+            on_commit: Callback(mensagem) chamado depois de um commit bem-sucedido.
         """
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
@@ -109,6 +116,7 @@ class GitPanel(tk.Frame):
         self._git_root = root_path
         self._on_refresh = on_refresh
         self._on_show_diff = on_show_diff
+        self._on_commit = on_commit
         self._busy = False
         self._cached_remote_url: str | None = None
 
@@ -134,7 +142,6 @@ class GitPanel(tk.Frame):
             self.after(100, self.refresh)
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         accent_strip = tk.Frame(self, bg=getattr(
@@ -350,10 +357,6 @@ class GitPanel(tk.Frame):
         Args:
             parent: Widget pai Tkinter.
             text: Dado textual a processar.
-            cmd: Parâmetro da operação.
-            side: Parâmetro da operação.
-            bg: Parâmetro da operação.
-            fg: Parâmetro da operação.
         """
         t = self._tmgr.theme
         lbl = tk.Label(
@@ -373,6 +376,10 @@ class GitPanel(tk.Frame):
         lbl.bind("<Enter>", lambda _: lbl.config(bg=hover))
         lbl.bind("<Leave>", lambda _: lbl.config(bg=bg or t.btn_bg))
         return lbl
+
+    def _set_status(self, text: str) -> None:
+        """Mostra uma mensagem curta de resultado (ex.: ``Stash salvo.``) abaixo dos botões."""
+        self._status_lbl.config(text=text)
 
     def _git(self, *args, timeout: int = 15) -> tuple[int, str, str]:
         """Executa comando Git e retorna (returncode, stdout, stderr).
@@ -395,7 +402,7 @@ class GitPanel(tk.Frame):
             remote_url = self._cached_remote_url or None
             env = self._auth.build_env(remote_url) if remote_url else None
 
-            r = subprocess.run(
+            r = _run(
                 ["git"] + list(args),
                 capture_output=True,
                 text=True,
@@ -425,8 +432,8 @@ class GitPanel(tk.Frame):
         Returns:
             str | None: URL do remote ou None se não encontrado.
         """
-        try:
-            r = subprocess.run(
+        with contextlib.suppress(OSError, FileNotFoundError):
+            r = _run(
                 ["git", "remote", "get-url", "origin"],
                 capture_output=True,
                 text=True,
@@ -438,16 +445,10 @@ class GitPanel(tk.Frame):
             )
             if r.returncode == 0:
                 return r.stdout.strip()
-        except (OSError, FileNotFoundError):
-            pass
         return None
 
     def set_root(self, path: Path) -> None:
-        """Define 'root'.
-
-        Args:
-            path: Caminho do arquivo ou diretório.
-        """
+        """Aponta o painel para outro repositório e atualiza o status."""
         if self._git_root == path:
             return
         self._git_root = path
@@ -635,6 +636,8 @@ class GitPanel(tk.Frame):
             self._msg_text.insert("1.0", self._placeholder)
             self._msg_text.config(fg=self._tmgr.theme.fg_muted)
             self.refresh()
+            if self._on_commit is not None:
+                self._on_commit(msg)
         else:
             messagebox.showerror(
                 _t("hc.git_panel.commit_failed"), err or out, parent=self
@@ -1339,11 +1342,6 @@ class GitPanel(tk.Frame):
         self.refresh()
 
     def _on_double(self, _e: Any = None) -> None:
-        """Trata o evento 'double'.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         sel = self._tree.selection()
         if not sel:
             return
@@ -1354,11 +1352,6 @@ class GitPanel(tk.Frame):
         self._show_diff(fname, section == "staged")
 
     def _on_ctx(self, e: tk.Event) -> None:
-        """Trata o evento 'ctx'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         item = self._tree.identify_row(e.y)
         if not item:
             return

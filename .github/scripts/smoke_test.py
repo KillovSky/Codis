@@ -21,8 +21,11 @@ import time
 from pathlib import Path
 
 BAD_PATTERNS = re.compile(
-    r"Traceback|ModuleNotFoundError|ImportError|Fatal Python error|Segmentation fault"
+    r"Traceback|ModuleNotFoundError|ImportError|Fatal Python error|Segmentation fault|não disponível"
 )
+
+# Modos standalone que carregam módulos por nome; pegam o que o PyInstaller deixou de empacotar.
+STANDALONE_MODES = (["--home"], ["--encode"], ["--scratch"])
 
 
 def _describe_exit(code: int) -> str:
@@ -34,15 +37,14 @@ def _describe_exit(code: int) -> str:
     return f"código {code}"
 
 
-def run(binary: Path, seconds: int) -> int:
-    """Executa o binário e devolve 0 em caso de sucesso."""
+def _make_env() -> dict[str, str]:
+    """Ambiente com um HOME temporário que já passou do assistente de primeiro uso."""
     home = Path(tempfile.mkdtemp(prefix="codis-smoke-"))
     config_dir = home / ".codis"
     config_dir.mkdir()
     (config_dir / "config.json").write_text(
         json.dumps({"first_run_done": True}), encoding="utf-8"
     )
-
     env = dict(os.environ)
     env.update(
         HOME=str(home),
@@ -51,11 +53,16 @@ def run(binary: Path, seconds: int) -> int:
         PYTHONFAULTHANDLER="1",
         PYTHONIOENCODING="utf-8",
     )
+    return env
 
+
+def run_once(binary: Path, args: list[str], seconds: int) -> int:
+    """Executa ``binary args`` por ``seconds`` e devolve 0 se continuou vivo e sem erros no log."""
+    label = " ".join(args) or "editor"
     log_path = Path("smoke.log")
     with log_path.open("wb") as log:
         proc = subprocess.Popen(  # noqa: S603
-            [str(binary)], stdout=log, stderr=subprocess.STDOUT, env=env
+            [str(binary), *args], stdout=log, stderr=subprocess.STDOUT, env=_make_env()
         )
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
@@ -73,15 +80,26 @@ def run(binary: Path, seconds: int) -> int:
         exit_code = proc.returncode
 
     text = log_path.read_text(encoding="utf-8", errors="replace")
-    print(f"--- smoke.log ({_describe_exit(exit_code)}) ---")
+    print(f"--- smoke.log [{label}] ({_describe_exit(exit_code)}) ---")
     print(text)
     print("--- fim do smoke.log ---")
 
     if not alive:
-        print(f"ERRO: o binario encerrou sozinho: {_describe_exit(exit_code)}")
+        print(f"ERRO [{label}]: o binario encerrou sozinho: {_describe_exit(exit_code)}")
         return 1
     if BAD_PATTERNS.search(text):
-        print("ERRO: excecoes no log do smoke test")
+        print(f"ERRO [{label}]: excecoes no log do smoke test")
+        return 1
+    return 0
+
+
+def run(binary: Path, seconds: int) -> int:
+    """Roda o editor e os modos standalone; devolve 0 se todos passarem."""
+    failures = run_once(binary, [], seconds)
+    short = max(5, seconds // 3)
+    for mode in STANDALONE_MODES:
+        failures += run_once(binary, mode, short)
+    if failures:
         return 1
     print("Smoke test OK")
     return 0

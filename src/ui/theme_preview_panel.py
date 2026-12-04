@@ -64,7 +64,6 @@ class _ThemeCard(tk.Frame):
         *,
         active: bool = False,
     ) -> None:
-        """Inicializa um card de preview de tema."""
         t = theme
         border_color = t.accent if active else t.border
         super().__init__(
@@ -195,7 +194,6 @@ class _ThemePreview(tk.Frame):
     """Preview detalhado do tema selecionado."""
 
     def __init__(self, parent: tk.Widget) -> None:
-        """Inicializa a área de preview de tema com código de exemplo."""
         super().__init__(parent, bg="#1e1e1e")
         self._theme: Theme | None = None
         self._build_placeholder()
@@ -466,7 +464,6 @@ class ThemePreviewPanel(tk.Toplevel):
         on_fast: Callable[[str], None] | None = None,
         on_cancel: Callable[[], None] | None = None,
     ) -> None:
-        """Inicializa o painel de seleção e preview de temas."""
         super().__init__(parent)
         self._parent = parent
         self._on_full = on_full
@@ -811,13 +808,11 @@ class ThemePreviewPanel(tk.Toplevel):
             card.mark_active(True)
             if scroll:
                 self._canvas.update_idletasks()
-                try:
+                with contextlib.suppress(tk.TclError):
                     cy = card.winfo_y()
                     self._canvas.yview_moveto(
                         cy / max(self._card_frame.winfo_height(), 1)
                     )
-                except tk.TclError:
-                    pass
 
         try:
             self._preview.show(theme)

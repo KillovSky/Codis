@@ -20,6 +20,7 @@ from collections.abc import Callable
 from typing import Any
 
 from src.constants import FONT_UI
+from src.theme.colors import hex_to_rgb
 
 
 def cfg(widget: tk.Widget, **options: Any) -> None:
@@ -156,17 +157,6 @@ def _rgb01_to_hex(r: float, g: float, b: float) -> str:
     return f"#{ri:02x}{gi:02x}{bi:02x}"
 
 
-def hex_to_rgb(h: str) -> tuple[int, int, int]:
-    """Converte hex (#rgb ou #rrggbb) para RGB inteiro (0-255 por canal).
-
-    Usado por ``minimap``, ``task_manager`` e ``zen_media``.
-    """
-    h = h.lstrip("#")
-    if len(h) == 3:
-        h = "".join(c * 2 for c in h)
-    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
-
-
 def alpha_blend_hex(fg: str, bg: str, alpha: float) -> str:
     """Blenda ``fg`` sobre ``bg`` com opacidade ``alpha``; retorna hex #rrggbb.
 
@@ -217,20 +207,20 @@ def hex_blend(base: str, overlay: str, alpha: float) -> str:
 
 
 def _rgb_to_hsl(r: float, g: float, b: float) -> tuple[float, float, float]:
-    """Converte RGB (0-1) para HSL (h em 0-1, s em 0-1, l em 0-1)."""
+    """Converte RGB (0-1) para HSL (h em 0-1, s em 0-1, lightness em 0-1)."""
     mx, mn = max(r, g, b), min(r, g, b)
-    l = (mx + mn) / 2.0
+    lightness = (mx + mn) / 2.0
     if mx == mn:
-        return 0.0, 0.0, l
+        return 0.0, 0.0, lightness
     d = mx - mn
-    s = d / (2.0 - mx - mn) if l > 0.5 else d / (mx + mn)
+    s = d / (2.0 - mx - mn) if lightness > 0.5 else d / (mx + mn)
     if mx == r:
         h = (g - b) / d + (6.0 if g < b else 0.0)
     elif mx == g:
         h = (b - r) / d + 2.0
     else:
         h = (r - g) / d + 4.0
-    return h / 6.0, s, l
+    return h / 6.0, s, lightness
 
 
 def _hue_to_rgb(p: float, q: float, t: float) -> float:
@@ -254,12 +244,12 @@ def _hue_to_rgb(p: float, q: float, t: float) -> float:
     return p
 
 
-def _hsl_to_rgb(h: float, s: float, l: float) -> tuple[float, float, float]:
+def _hsl_to_rgb(h: float, s: float, lightness: float) -> tuple[float, float, float]:
     """Converte HSL (0-1 cada) para RGB (0-1)."""
     if s == 0:
-        return l, l, l
-    q = l * (1 + s) if l < 0.5 else l + s - l * s
-    p = 2 * l - q
+        return lightness, lightness, lightness
+    q = lightness * (1 + s) if lightness < 0.5 else lightness + s - lightness * s
+    p = 2 * lightness - q
     r = _hue_to_rgb(p, q, h + 1.0 / 3.0)
     g = _hue_to_rgb(p, q, h)
     b = _hue_to_rgb(p, q, h - 1.0 / 3.0)
@@ -291,13 +281,13 @@ def hex_vibrance(
     """
     try:
         r, g, b = _hex_to_rgb01(hex_color)
-        h, s, l = _rgb_to_hsl(r, g, b)
+        h, s, lightness = _rgb_to_hsl(r, g, b)
         if s <= 0.0:
-            l = max(0.0, min(1.0, l + light_boost))
-            return _rgb01_to_hex(l, l, l)
+            lightness = max(0.0, min(1.0, lightness + light_boost))
+            return _rgb01_to_hex(lightness, lightness, lightness)
         s = max(0.0, min(1.0, s + sat_boost))
-        l = max(0.0, min(1.0, l + light_boost))
-        r2, g2, b2 = _hsl_to_rgb(h, s, l)
+        lightness = max(0.0, min(1.0, lightness + light_boost))
+        r2, g2, b2 = _hsl_to_rgb(h, s, lightness)
         return _rgb01_to_hex(r2, g2, b2)
     except (ValueError, IndexError, ZeroDivisionError):
         return hex_color

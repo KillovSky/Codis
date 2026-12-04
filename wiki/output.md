@@ -1,4 +1,4 @@
-# 📤 Painel de Saída
+# Painel de Saída
 
 O **Output Panel** (`src/ui/output_panel.py`) é o painel de log centralizado do Codis. Ele exibe mensagens de todos os subsistemas em canais separados, com filtragem por nível.
 

@@ -30,7 +30,7 @@ from src.plugins.api import (
 )
 from src.plugins.loader import PluginLoader
 from src.plugins.store import open_plugin_store
-from src.ui._perf_utils import debounce_canvas
+from src.ui._perf_utils import bg_recursive, debounce_canvas
 from src.ui.dropdown import DropDown
 from src.ui.grab_safe import safe_grab_set
 
@@ -52,7 +52,6 @@ class _PluginTrustDialog(tk.Toplevel):
         blocked: list[str],
         warned: list[str],
     ) -> None:
-        """Inicializa o diálogo de confirmação de confiança para um plugin."""
         super().__init__(parent)
         t = tmgr.theme
         self.result = False
@@ -403,7 +402,6 @@ class PluginPanel(tk.Frame):
         self.refresh()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         hdr = tk.Frame(self, bg=t.panel_bg, height=36)
@@ -742,7 +740,6 @@ class PluginPanel(tk.Frame):
         return lbl
 
     def _update_pills(self) -> None:
-        """Atualiza 'pills'."""
         t = self._tmgr.theme
         mode = self._filter_mode.get()
         for m, lbl in self._pill_btns.items():
@@ -757,11 +754,6 @@ class PluginPanel(tk.Frame):
                            highlightbackground=t.border)
 
     def _on_mousewheel(self, e: Any) -> None:
-        """Trata o evento 'mousewheel'.
-
-        Args:
-            e: Evento Tkinter.
-        """
         self._canvas.yview_scroll(int(-1 * (e.delta / 120)), "units")
 
     def _collect_all_ids(self) -> list[str]:
@@ -811,11 +803,6 @@ class PluginPanel(tk.Frame):
         }
 
     def _set_filter(self, mode: str) -> None:
-        """Define o valor de 'filter'.
-
-        Args:
-            mode: Parâmetro da operação.
-        """
         self._filter_mode.set(mode)
         self._update_pills()
         self._apply_filter()
@@ -899,14 +886,14 @@ class PluginPanel(tk.Frame):
             self._create_card(info)
 
         self._canvas.update_idletasks()
-        self._on_cards_configure()
+        self._sync_cards_scrollregion()
+
+    def _sync_cards_scrollregion(self) -> None:
+        """Ajusta a área rolável e a largura da grade ao conteúdo recém-criado."""
+        self._canvas.config(scrollregion=self._canvas.bbox("all"))
+        self._canvas.itemconfig(self._canvas_window, width=self._canvas.winfo_width())
 
     def _create_card(self, info: dict) -> None:
-        """Executa a operação 'create card'.
-
-        Args:
-            info: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         pid = info["id"]
         m = info["manifest"]
@@ -1049,11 +1036,6 @@ class PluginPanel(tk.Frame):
         _bind_all(card)
 
     def _select_plugin(self, pid: str) -> None:
-        """Executa a operação 'select plugin'.
-
-        Args:
-            pid: Parâmetro da operação.
-        """
         old = self._selected_id
         self._selected_id = pid
 
@@ -1066,24 +1048,16 @@ class PluginPanel(tk.Frame):
         self._update_action_bar(pid)
 
     def _restyle_card(self, pid: str, selected: bool) -> None:
-        """Executa a operação 'restyle card'.
-
-        Args:
-            pid: Parâmetro da operação.
-            selected: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         card = self._card_widgets.get(pid)
         if not card or not card.winfo_exists():
             return
         bg = getattr(t, "sel_bg", t.input_bg) if selected else t.panel_bg
         bc = t.accent if selected else t.border
-        try:
+        with contextlib.suppress(tk.TclError):
             card.config(bg=bg, highlightbackground=bc)
             for child in card.winfo_children():
-                self._set_bg_recursive(child, bg)
-        except tk.TclError:
-            pass
+                bg_recursive(child, bg)
 
     def _toggle_multi_select(self, pid: str) -> None:
         """Ctrl+clique: adiciona/remove da seleção múltipla."""
@@ -1106,7 +1080,7 @@ class PluginPanel(tk.Frame):
         with contextlib.suppress(tk.TclError):
             card.config(highlightbackground=bc, bg=bg)
             for child in card.winfo_children():
-                self._set_bg_recursive(child, bg)
+                bg_recursive(child, bg)
 
     def _show_card_context_menu(self, e: tk.Event, pid: str) -> None:
         """Menu flutuante (botão direito) sobre um card de plugin."""
@@ -1335,24 +1309,7 @@ class PluginPanel(tk.Frame):
         self.refresh()
         self._install()
 
-    def _set_bg_recursive(self, widget: tk.Widget, bg: str) -> None:
-        """Define o valor de 'bg recursive'.
-
-        Args:
-            widget: Parâmetro da operação.
-            bg: Parâmetro da operação.
-        """
-        with contextlib.suppress(tk.TclError):
-            widget.config(bg=bg)
-        for child in widget.winfo_children():
-            self._set_bg_recursive(child, bg)
-
     def _update_readme(self, pid: str) -> None:
-        """Atualiza 'readme'.
-
-        Args:
-            pid: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         info = self._get_plugin_info(pid)
         m = info["manifest"]
@@ -1385,11 +1342,6 @@ class PluginPanel(tk.Frame):
             _render_markdown(self._readme, prefix + readme_content, t)
 
     def _update_action_bar(self, pid: str) -> None:
-        """Atualiza 'action bar'.
-
-        Args:
-            pid: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         info = self._get_plugin_info(pid)
         m = info["manifest"]
@@ -1474,20 +1426,12 @@ class PluginPanel(tk.Frame):
         )
 
     def _toggle(self, pid: str) -> None:
-        """Alterna o estado do componente (ativo/inativo ou visível/oculto).
-
-        Args:
-            pid: Parâmetro da operação.
-        """
+        """Alterna o estado do componente (ativo/inativo ou visível/oculto)."""
         _ = self._loader.toggle(pid)
         self.refresh(keep_selection=pid)
 
     def _reload(self, pid: str) -> None:
-        """Recarrega o componente sem reiniciar.
-
-        Args:
-            pid: Parâmetro da operação.
-        """
+        """Recarrega o componente sem reiniciar."""
         ok = self._loader.reload(pid)
         self.refresh(keep_selection=pid)
         if ok:
@@ -1560,11 +1504,7 @@ class PluginPanel(tk.Frame):
             )
 
     def _uninstall(self, pid: str) -> None:
-        """Remove componente ou plugin instalado.
-
-        Args:
-            pid: Parâmetro da operação.
-        """
+        """Remove componente ou plugin instalado."""
         info = self._get_plugin_info(pid)
         m = info["manifest"]
         if not messagebox.askyesno(
@@ -1596,11 +1536,6 @@ class PluginPanel(tk.Frame):
             )
 
     def _open_in_explorer(self, pid: str) -> None:
-        """Executa a operação 'open in explorer'.
-
-        Args:
-            pid: Parâmetro da operação.
-        """
         path = self._loader._paths.get(pid, PLUGINS_DIR)
         if path:
             folder = path.parent if path.is_file() else path
@@ -1647,10 +1582,5 @@ class PluginPanel(tk.Frame):
         )
 
     def apply_theme(self, t: Any) -> None:
-        """Executa a operação 'apply theme'.
-
-        Args:
-            t: Parâmetro da operação.
-        """
         self.config(bg=t.panel_bg)
         self.refresh()

@@ -11,6 +11,7 @@ Tipos suportados: .html .htm .xhtml .md .markdown .svg .rst
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import re
 import threading
 import time
@@ -22,8 +23,6 @@ from tkinter import ttk
 
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
-
-import importlib.util
 
 _TKWEB = importlib.util.find_spec("tkinterweb") is not None
 _tkweb = None  # type: ignore
@@ -41,6 +40,7 @@ def _load_tkweb():
             _TKWEB = False
             raise
     return _tkweb
+
 
 _H_RE = re.compile(r"^(#{1,6})\s+(.+)$", re.M)
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*", re.DOTALL)
@@ -105,6 +105,7 @@ def markdown_to_html(text: str) -> str:
         else:
             paragraphs.append(f"<p>{block}</p>")
     return "\n".join(paragraphs)
+
 
 _TEMPLATE = """<!DOCTYPE html>
 <html data-theme="{theme}"><head>
@@ -396,7 +397,6 @@ class _TextRenderer(tk.Frame):
     """Renderizador usando tk.Text - fallback quando tkinterweb não está disponível."""
 
     def __init__(self, parent: tk.Widget, tmgr) -> None:
-        """Inicializa o renderer de Markdown baseado em widget de texto."""
         t = tmgr.theme
         super().__init__(parent, bg=t.editor_bg)
         self._tmgr = tmgr
@@ -662,7 +662,7 @@ class _TextRenderer(tk.Frame):
         for i in range(1, 7):
             html = re.sub(
                 rf"<h{i}[^>]*>(.*?)</h{i}>",
-                lambda m, l=i: f"\n\x00H{l}\x00{_strip_html(m.group(1)).strip()}\x01\n",
+                lambda m, level=i: f"\n\x00H{level}\x00{_strip_html(m.group(1)).strip()}\x01\n",
                 html,
                 flags=re.DOTALL | re.I,
             )
@@ -823,7 +823,6 @@ class _WebRenderer(tk.Frame):
     """Renderizador usando tkinterweb - suporta CSS/JS real."""
 
     def __init__(self, parent: tk.Widget, tmgr) -> None:
-        """Inicializa o renderer HTML baseado em tkinterweb."""
         t = tmgr.theme
         super().__init__(parent, bg=t.editor_bg)
         self._tmgr = tmgr
@@ -991,7 +990,6 @@ class RenderPanel(tk.Frame):
     _SUPPORTED = {".html", ".htm", ".xhtml", ".md", ".markdown", ".svg"}
 
     def __init__(self, parent: tk.Widget, tmgr, cfg) -> None:
-        """Inicializa o painel de renderização unificado."""
         t = tmgr.theme
         super().__init__(parent, bg=t.panel_bg)
         self._tmgr = tmgr

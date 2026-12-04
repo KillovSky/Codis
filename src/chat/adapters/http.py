@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 import urllib.error
@@ -68,10 +69,8 @@ def request_json(
 def _retry_after(header: str | None, raw: bytes) -> float:
     for cand in (header,):
         if cand:
-            try:
+            with contextlib.suppress(ValueError):
                 return float(cand)
-            except ValueError:
-                pass
     try:
         d = json.loads(raw)
         return float(d.get("retry_after") or d.get("parameters", {}).get("retry_after") or 1)

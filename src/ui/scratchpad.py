@@ -40,7 +40,6 @@ class ScratchpadPane(tk.Frame):
     """
 
     def __init__(self, parent: tk.Widget, tmgr) -> None:
-        """Inicializa o painel de rascunho (scratchpad)."""
         t = tmgr.theme
         super().__init__(parent, bg=t.sidebar_bg)
         self._tmgr = tmgr

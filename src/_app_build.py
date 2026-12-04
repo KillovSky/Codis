@@ -16,15 +16,16 @@ from typing import TYPE_CHECKING, Any
 
 from src.constants import (
     APP_NAME,
+    CONFIG_FILE,
     FONT_UI,
     PLUGINS_DIR,
+    REPO_URL,
     WINDOW_MIN,
     WINDOW_SIZE,
 )
 from src.editor.diff_pane import DiffPane
 from src.i18n import _t
 from src.theme.base import THEME_ORDER
-from src.ui.lazy_panel import LazyPanel
 from src.ui.activity_bar import ActivityBar
 from src.ui.bookmarks import BookmarksPanel
 from src.ui.breadcrumb import BreadCrumb
@@ -37,6 +38,7 @@ from src.ui.find_in_files import FindInFilesPanel
 from src.ui.flowchart_panel import FlowchartPanel
 from src.ui.git_panel import GitPanel
 from src.ui.k_ui._dock import KDock
+from src.ui.lazy_panel import LazyPanel
 from src.ui.output_panel import OutputPanel
 from src.ui.plugin_panel import PluginPanel
 from src.ui.pomodoro_panel import PomodoroPanel
@@ -52,7 +54,6 @@ from src.ui.status_bar import StatusBar
 from src.ui.tab_bar import TabBar
 from src.ui.terminal import TerminalPanel
 from src.ui.todo_panel import TodoPanel
-from src.ui.welcome import WelcomeScreen
 
 try:
     from src.ui.sql_studio import SQLStudioPanel
@@ -435,6 +436,7 @@ class _AppBuildMixin:
             self._tmgr,
             self._cfg,
             on_open=self._open_file,
+            on_renamed=self._on_tree_path_renamed,
         )
 
         self._find_files = FindInFilesPanel(
@@ -453,6 +455,7 @@ class _AppBuildMixin:
             root_path=None,
             on_refresh=self._on_git_refresh,
             on_show_diff=self._show_file_diff_with_content,
+            on_commit=lambda msg: self._fire_hook("git_commit", msg),
         )
 
         self._plugin_panel = PluginPanel(
@@ -681,21 +684,7 @@ class _AppBuildMixin:
             pack_before=self._editor_container,
         )
 
-        recent = [str(p) for p in self._cfg.get_recent_files()[:12]]
-        self._welcome = WelcomeScreen(
-            self._editor_container,
-            self._tmgr,
-            self._cfg,
-            on_new=self.new_file,
-            on_open_file=self.open_file_dialog,
-            on_open_folder=self.open_folder_dialog,
-            on_open_recent=self._open_file,
-            recent_files=recent,
-            on_clone_success=self._on_clone_success,
-            on_log=lambda msg, ch, lv: self._output_panel.write(
-                msg, channel=ch, level=lv, timestamp=True
-            ),
-        )
+        self._welcome = self._new_welcome()
         self._welcome.pack(fill="both", expand=True)
 
     def _build_bottom_panel(self) -> None:
@@ -786,7 +775,7 @@ class _AppBuildMixin:
         )
 
         self._terminal = TerminalPanel(
-            self._panel_content, self._tmgr, self._cfg, cwd=cwd
+            self._panel_content, self._tmgr, self._cfg, cwd=cwd, app=self
         )
 
         self._output_panel = OutputPanel(
@@ -800,6 +789,7 @@ class _AppBuildMixin:
             self._cfg,
             root_path=None,
             on_refresh=self._on_git_refresh,
+            on_commit=lambda msg: self._fire_hook("git_commit", msg),
         )
 
         self._diff_pane = DiffPane(
@@ -898,6 +888,7 @@ class _AppBuildMixin:
         fm = _mk(mb, _t("menu.file"))
         _c(fm, _t("file.new"), self.new_file, "Ctrl+N")
         _c(fm, _t("file.new_window"), self._new_window)
+        _c(fm, _t("file.open_home", "Abrir Tela Inicial"), self._open_home)
         _s(fm)
         _c(fm, _t("file.open"), self.open_file_dialog, "Ctrl+O")
         _c(fm, _t("file.open_folder"), self.open_folder_dialog)
@@ -964,10 +955,10 @@ class _AppBuildMixin:
         _c(vm, _t("view.command_palette"), self._command_palette, "Ctrl+Shift+P")
         _s(vm)
         sb_m = _mk(vm, "Barra Lateral")
-        _c(sb_m, "Explorer", lambda: self._activity("explorer"))
-        _c(sb_m, "Pesquisar", lambda: self._activity("search"))
-        _c(sb_m, "Git", lambda: self._activity("git"))
-        _c(sb_m, "Extensions", lambda: self._activity("extensions"))
+        _c(sb_m, "Explorer", lambda: self._activity("explorer"), "Ctrl+Shift+E")
+        _c(sb_m, "Pesquisar", lambda: self._activity("search"), "Ctrl+Shift+F")
+        _c(sb_m, "Git", lambda: self._activity("git"), "Ctrl+Shift+G")
+        _c(sb_m, "Extensions", lambda: self._activity("extensions"), "Ctrl+Shift+X")
         if _IA_OK:
             _c(sb_m, "Assistente IA", lambda: self._activity("ia"), "Ctrl+Shift+A")
         pn_m = _mk(vm, "Paineis")
@@ -1063,7 +1054,7 @@ class _AppBuildMixin:
         _c(rm, _t("run.fix_all"), self._fix_all)
 
         trm = _mk(mb, _t("menu.terminal"))
-        _c(trm, _t("terminal.new"), self._new_terminal, "Ctrl+Shift+`")
+        _c(trm, _t("terminal.new"), self._new_terminal)
         _c(trm, _t("terminal.clear"), self._clear_terminal)
         _c(trm, _t("terminal.kill"), self._kill_terminal)
         _c(trm, _t("terminal.run_selection"), self._run_selection)
@@ -1071,6 +1062,7 @@ class _AppBuildMixin:
         pm = _mk(mb, _t("menu.plugins"))
         _c(pm, _t("menu.plugins_manage"), lambda: self._activity("extensions"))
         _c(pm, _t("menu.plugins_install"), self._install_plugin)
+        _c(pm, _t("menu.ext_compat", "Extensões de outros editores..."), self._open_ext_compat)
         _c(pm, _t("menu.plugins_folder"), lambda: self._open_extern(PLUGINS_DIR))
         self._plugin_menu_cache = pm
 
@@ -1083,7 +1075,7 @@ class _AppBuildMixin:
         _c(txt_m, _t("tools.session_notes"), self._open_session_notes)
         _c(txt_m, _t("tools.bookmark_add"), self._add_bookmark, "Ctrl+F2")
         _c(txt_m, _t("tools.bookmark_list"),
-           lambda: self._activity("bookmarks"), "F2")
+           lambda: self._activity("bookmarks"), "Ctrl+Shift+B")
 
         enc_m = _mk(xm, "Encode & Hash")
         _c(enc_m, _t("tools.base64_enc"), self._base64_encode)
@@ -1181,7 +1173,7 @@ class _AppBuildMixin:
             sys_m,
             _t("tools.process_manager", "Gerenciador de Processos"),
             self._open_process_manager,
-            "Ctrl+Alt+M",
+            "Ctrl+Alt+X",
         )
         _c(
             sys_m,
@@ -1269,14 +1261,14 @@ class _AppBuildMixin:
         ws_m = _mk(xm, "Workspace & Editor")
         _c(ws_m, _t("ws.menu_item"), self._open_workspace_switcher, "Ctrl+Shift+W")
         _c(ws_m, _t("runner.menu_item"), self._open_code_runner_config)
-        _c(ws_m, _t("macro.menu_item"), self._open_macro_toolbar, "Ctrl+Shift+M")
+        _c(ws_m, _t("macro.menu_item"), self._open_macro_toolbar, "Ctrl+Alt+R")
         _c(ws_m, _t("tmpl.menu_item"), self._open_project_template)
         _c(ws_m, _t("mc.menu_item"), self._toggle_multi_cursor, "Ctrl+Alt+M")
         _s(ws_m)
         _c(ws_m, "Vim Mode", self._toggle_vim_mode, "Ctrl+Alt+V")
         _c(ws_m, "K-UI", self._toggle_kui, "Ctrl+Alt+N")
         _c(ws_m, "K-UI: Performance", self._show_kui_perf_picker)
-        _c(ws_m, "Zen Player", self._toggle_zen_player, "Ctrl+Alt+P")
+        _c(ws_m, "Zen Player", self._toggle_zen_player)
         _c(ws_m, "Zen Media Config...", self._open_zen_media_config)
         _s(ws_m)
         _c(ws_m, "Liberar memoria da aba", self._purge_active_tab_memory)
@@ -1290,10 +1282,10 @@ class _AppBuildMixin:
             "Ctrl+Shift+H",
         )
         _c(rm2, _t("menu.collab", "Colaboração..."), self._open_collab)
-        _c(rm2, _t("menu.chat", "Chat ao Vivo..."), self._open_chat)
+        _c(rm2, _t("menu.chat", "Chat ao Vivo..."), self._open_chat, "Ctrl+Alt+L")
 
         _s(xm)
-        _c(xm, _t("tools.zen_mode"), self._toggle_zen_mode, "Ctrl+K Z")
+        _c(xm, _t("tools.zen_mode"), self._toggle_zen_mode, "Ctrl+Alt+Z")
         _c(xm, _t("tools.focus_mode"), self._toggle_focus_mode)
         _c(xm, _t("tools.read_only"), self._toggle_read_only)
 
@@ -1352,8 +1344,7 @@ class _AppBuildMixin:
             _t("settings.advanced", "Editar JSON Diretamente..."),
             lambda: self._on_setting_change(
                 "_open_json",
-                str(__import__("src.constants", fromlist=[
-                    "CONFIG_FILE"]).CONFIG_FILE),
+                str(CONFIG_FILE),
             ),
         )
         _c(
@@ -1367,7 +1358,7 @@ class _AppBuildMixin:
         _c(
             hm,
             _t("help.docs"),
-            lambda: webbrowser.open("https://github.com/KillovSky/Codis"),
+            lambda: webbrowser.open(REPO_URL),
         )
         _c(
             hm,
@@ -1457,14 +1448,12 @@ class _AppBuildMixin:
         b("<Control-p>", lambda _: self._quick_open())
         b("<Control-g>", lambda _: self._goto_line())
         b("<Control-grave>", lambda _: self._show_panel("terminal"))
-        b("<Control-M>", lambda _: self._show_panel("problems"))
         b("<F11>", lambda _: self._toggle_fullscreen())
         b("<Control-Tab>", lambda _: self._next_tab())
         b("<Control-Shift-Tab>", lambda _: self._prev_tab())
         b("<Control-Next>", lambda _: self._next_tab())
         b("<Control-Prior>", lambda _: self._prev_tab())
         b("<Control-Shift-T>", lambda _: self._reopen_closed_tab())
-        b("<Control-Alt-Key-p>", lambda _: self._toggle_zen_player())
         for _n in range(1, 10):
             b(f"<Control-Key-{_n}>", lambda _e, n=_n: self._goto_tab_number(n))
         b("<F5>", lambda _: self._run_file())
@@ -1496,7 +1485,27 @@ class _AppBuildMixin:
         b("<Insert>", lambda _: self._toggle_overwrite_mode())
         b("<Control-Shift-V>", lambda _: self._paste_history_dialog())
         b("<Control-Shift-W>", lambda _: self._open_workspace_switcher())
-        b("<Control-Shift-M>", lambda _: self._open_macro_toolbar())
-        b("<Control-Alt-m>", lambda _: self._toggle_multi_cursor())
-        b("<Control-Alt-M>", lambda _: self._open_process_manager())
         b("<Control-backslash>", lambda _: self._toggle_dual_focus())
+
+        # Painéis da barra lateral e do rodapé: Ctrl+Shift+<letra>
+        b("<Control-Shift-E>", lambda _: self._activity("explorer"))
+        b("<Control-Shift-G>", lambda _: self._activity("git"))
+        b("<Control-Shift-D>", lambda _: self._activity("run"))
+        b("<Control-Shift-X>", lambda _: self._activity("extensions"))
+        b("<Control-Shift-B>", lambda _: self._activity("bookmarks"))
+        b("<Control-Shift-M>", lambda _: self._show_panel("problems"))
+        b("<Control-Shift-O>", lambda _: self._goto_symbol())
+
+        # Ferramentas, modos e janelas: Ctrl+Alt+<letra>
+        b("<Control-Alt-l>", lambda _: self._open_chat())
+        b("<Control-Alt-t>", lambda _: self._open_task_manager())
+        b("<Control-Alt-w>", lambda _: self._open_time_tracker())
+        b("<Control-Alt-d>", lambda _: self._open_diff())
+        b("<Control-Alt-f>", lambda _: self._open_formatter())
+        b("<Control-Alt-b>", lambda _: self._open_paint_panel())
+        b("<Control-Alt-c>", lambda _: self._open_calculator())
+        b("<Control-Alt-k>", lambda _: self._open_clock())
+        b("<Control-Alt-r>", lambda _: self._open_macro_toolbar())
+        b("<Control-Alt-m>", lambda _: self._toggle_multi_cursor())
+        b("<Control-Alt-x>", lambda _: self._open_process_manager())
+        b("<Control-Alt-z>", lambda _: self._toggle_zen_mode())

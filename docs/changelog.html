@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -105,22 +107,390 @@
 <h1 id="changelog---codis">Changelog - Codis<a class="anchor" href="#changelog---codis" aria-label="Link para esta seção">#</a></h1>
 <p>Formato baseado em <a href="https://keepachangelog.com/pt-BR/1.0.0/" target="_blank" rel="noopener">Keep a Changelog</a>,
 seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopener">Versionamento Semântico</a>.</p>
-<h2 id="101">[1.0.1]<a class="anchor" href="#101" aria-label="Link para esta seção">#</a></h2>
-<p>Correções de segurança apontadas pelo CodeQL e ajustes de CI.</p>
+<h2 id="110">[1.1.0]<a class="anchor" href="#110" aria-label="Link para esta seção">#</a></h2>
+<p>Revisão do sistema de plugins (recursos da API que ainda não estavam ligados ao app foram concluídos, o carregamento ficou mais seguro e a desativação passou a desfazer tudo), extensões de outros editores, tela inicial com novas ferramentas, recuperação de alterações não salvas, ambiente virtual como ambiente do Codis, atualizador com download verificado por SHA-256 e uma revisão geral de duplicações, código morto e tratamento de erros.</p>
 <h3 id="adicionado">Adicionado<a class="anchor" href="#adicionado" aria-label="Link para esta seção">#</a></h3>
 <ul>
-<li><strong>Documentação:</strong> página <a href="previews.html">Previews</a> com um tour visual do editor, painel por painel, e a pasta <code>docs/img/previews/</code> para as capturas (com checklist de nomes e o script <code>tools/check_previews.py</code> que lista as que faltam).</li>
+<li><strong>Extensões de outros editores</strong> (<code>src/extcompat/</code>, menu Plugins → <em>Extensões de outros editores...</em>): importa o que extensões declaram (temas de cores, snippets, linguagens e gramáticas TextMate convertidas para o realce do Codis) de <strong>VS Code</strong> (pasta ou <code>.vsix</code>), <strong>Zed</strong>, <strong>Vim/Neovim</strong>, <strong>Sublime Text/TextMate</strong> (<code>.sublime-package</code>, <code>.sublime-color-scheme</code>, <code>.tmTheme</code>, <code>.sublime-syntax</code>, snippets), <strong>JetBrains</strong> (IntelliJ IDEA, PyCharm e demais: <code>.jar</code>, <code>.icls</code>, <code>.theme.json</code>, live templates), <strong>Eclipse</strong> (Color Theme, templates, TM4E), <strong>Emacs</strong> (<code>deftheme</code>, yasnippet, modos simples, <code>.tar</code> do MELPA), <strong>Pulsar/Atom</strong> (temas LESS, gramáticas e snippets CSON), <strong>Brackets/CodeMirror</strong>, <strong>IDLE</strong> e <strong>Thonny</strong>. Por padrão o código das extensões <strong>não é executado</strong> (a execução opcional está descrita abaixo); o que depende dele aparece como <em>Não suportado</em> no diálogo. Cada formato se registra em <code>src/extcompat/registry.py</code> e traduz para o mesmo modelo, então novos formatos entram sem mexer no instalador. Instala de arquivo, de pasta ou de catálogos (rede só sob demanda, restrita aos hosts de cada catálogo), e ativar, desativar e remover desfazem tudo sem reiniciar. A extração (zip, jar e tar) recusa caminhos que escapam da pasta e limita o tamanho; os leitores de YAML, CSON, LESS e Elisp são mínimos e só produzem dados, XML com entidades é recusado e gramáticas com risco de backtracking explosivo são descartadas. Cores aceitam também <code>rgb()</code> e <code>hsl()</code>. Documentação em <code>wiki/extensoes-compat.md</code> e <code>SECURITY.md</code>.</li>
+<li><strong>Execução opcional do código de extensões</strong> (<code>src/extcompat/code/</code>): extensões do VS Code (JavaScript) e plugins do Sublime Text (Python) podem ter o código executado em um <strong>runtime externo</strong> (<code>node</code> ou <code>python</code> do sistema, ou o escolhido pelo usuário), sem embutir interpretador. Desligada por padrão: exige a liberação geral (três declarações e a frase <code>ASSUMO O RISCO</code>) e uma confirmação por extensão (declarações, frase proporcional ao risco, lista de comandos e SHA-256 do conteúdo, com botão para abrir a pasta e auditar); alterar qualquer arquivo invalida a confirmação. O Codis só recoloca os comandos na paleta ao abrir; o processo sobe quando o usuário usa um comando. O host Node reproduz um subconjunto da API <code>vscode</code> (comandos, editor ativo com <code>edit()</code>, mensagens, entrada, canais de saída, barra de status, configuração, <code>ExtensionContext</code>) e o host Python, um da API <code>sublime</code>/<code>sublime_plugin</code> (<code>TextCommand</code>, <code>WindowCommand</code>, <code>ApplicationCommand</code>, <code>view.sel()</code>, <code>replace</code>, painéis). APIs sem suporte viram <em>no-op</em> com aviso. No isolamento básico o processo roda com ambiente sem credenciais, modelo de permissões do Node (leitura na pasta da extensão, gravação só nos dados, sem <code>child_process</code>) ou gancho de auditoria no Python, limite de tamanho e de enxurrada de mensagens, tempo máximo sem sinal e kill do grupo de processos; a rede não é restringida. Extensões só de código agora podem ser instaladas. Documentação em <code>wiki/extensoes-compat.md</code> e <code>SECURITY.md</code>.</li>
+<li><strong>Permissões por extensão</strong> (<code>src/extcompat/code/permissions.py</code>, <code>sandbox.py</code>): o bloqueio do código de extensões deixou de ser tudo ou nada. Cada extensão pode receber, só para ela e de forma consciente, <strong>Processos</strong> (<code>child_process</code>, <code>worker_threads</code> e <code>cluster</code> no Node; <code>subprocess</code>, <code>os.system</code> e <code>multiprocessing</code> no Python), <strong>Arquivos</strong> (ler e gravar fora da pasta de dados), <strong>Módulos nativos</strong> (<code>.node</code>, DLL, <code>.so</code>, <code>ctypes</code>, registro do Windows), <strong>Variáveis de ambiente</strong> (o ambiente completo do Codis, em vez do conjunto mínimo sem credenciais) e <strong>Sem isolamento</strong> (tudo isso, sem o modelo de permissões do Node nem o gancho do Python). O diálogo de confirmação ganhou uma caixa por permissão, com o que ela libera, o que pode dar errado, o nível de risco e os arquivos em que o código parece usar a API correspondente, e a frase digitada sobe com o risco (<code>EXECUTAR</code>, <code>ASSUMO O RISCO</code> ou <code>SEM ISOLAMENTO</code>, com declarações extras nos níveis alto e crítico). As permissões ficam presas ao SHA-256 da confirmação, o botão <strong>Permissões...</strong> permite mudá-las depois (o processo reinicia) e confirmações antigas valem como isolamento básico. No Node, cada permissão vira a flag correspondente do modelo de permissões; se a versão instalada não a aceita, o diálogo avisa que a extensão rodará sem esse modelo. Quando uma operação é recusada, o erro diz qual permissão a liberaria.</li>
+<li><strong>Arquivos grandes e gigantes</strong> (<code>src/editor/large_file.py</code>): navegação, edição e salvamento do modo gigante (50 MB ou mais) reescritos. A barra de rolagem, o <strong>Ir para linha</strong> e a numeração do gutter passaram a valer para o arquivo inteiro, e não só para a janela de 2.000 linhas. O índice guarda uma linha a cada 64 (cerca de 0,4 MB para 3,4 milhões de linhas, contra mais de 250 MB antes) e a varredura é vetorizada quando o NumPy está instalado. O texto é uma lista de pedaços, então inserir e apagar linhas desloca as seguintes sem copiar nada, e o salvamento copia do mmap, em blocos e sem decodificar, tudo o que não mudou. Em um arquivo de 268 MB a indexação foi de 0,8 s para 0,2 s e o salvamento de 1,9 s para 0,6 s. A detecção de quebra de linha agora olha o arquivo todo.</li>
+<li><strong>Marketplace unificado e mais formatos</strong> (<code>src/extcompat/market/</code>, <code>src/extcompat/net.py</code>): a busca agora consulta em paralelo o Open VSX, o JetBrains Marketplace, o Pulsar Package Registry, o MELPA (Emacs) e o GitHub (por texto, <code>dono/repositorio</code> ou URL).</li>
+<li><strong>Terminal Python interno</strong> (<code>src/terminal/internal.py</code>): nova opção <strong>Python interno (Codis)</strong> no seletor do terminal. É um REPL que roda dentro do próprio processo do Codis, com <code>app</code>, <code>root</code>, <code>cfg</code>, <code>tmgr</code>, <code>terminal</code> e <code>src</code> no espaço de nomes, além de <code>ui()</code>, <code>reload()</code>, <code>modules()</code>, <code>cd()</code> e <code>run_file()</code>, para inspecionar e alterar o programa em tempo real. O código roda em thread própria (a interface não trava e Ctrl+C interrompe laços infinitos) e nada é aberto na rede.</li>
+<li><strong>Aviso de risco do Python interno</strong> (<code>src/ui/internal_python_dialog.py</code>): antes de abrir a aba, um diálogo explica que alterar o Codis em tempo real pode causar bugs complexos e perda de trabalho, e exige confirmação. A caixa <strong>Não mostrar este aviso novamente</strong> desliga os avisos futuros; a opção <code>terminal_internal_python_warning</code> (Configurações → Terminal) os religa.</li>
+<li><strong>Python interno, F5 e Executar seleção:</strong> com a aba do Python interno ativa, <strong>F5</strong> executa o arquivo <code>.py</code> no próprio processo (<code>run_file</code>) em vez de digitar um comando de shell, e uma seleção de várias linhas recebe a linha em branco que fecha blocos <code>for</code>/<code>def</code>/<code>if</code>.</li>
+<li><strong>Recuperação de alterações não salvas</strong> (<code>src/recovery.py</code>): o histórico de versões só gravava ao salvar, então uma queda, um travamento ou a falta de energia podia perder o que estava pendente. Agora os arquivos modificados (e as abas sem nome) são copiados em segundo plano para <code>~/.codis/recovery/</code> a cada 20 s, só quando mudam. Na abertura seguinte a uma saída anormal, um diálogo oferece restaurar, descartar ou deixar para depois. Cada janela usa uma pasta própria (várias instâncias não se atrapalham), arquivos que mudaram no disco ou foram apagados abrem como cópia em vez de sobrescrever, e a saída normal apaga as cópias. Opções <code>recovery_enabled</code> e <code>recovery_interval</code>.</li>
+<li><strong>Aba &quot;Codis Deps&quot; do Gerenciador de Pacotes reescrita</strong> (<code>src/dep_catalog.py</code>): catálogo único com 33 dependências em 15 grupos, agora incluindo itens que ainda não estavam cobertos: <strong>PyInstaller</strong> (<code>build</code>, <code>twine</code>) para compilar o Codis, ferramentas de desenvolvimento (pytest, ruff, mypy), linguagens e depuração (python-lsp-server, debugpy), qualidade (black, isort, pyflakes, pycodestyle) e bancos de dados (psycopg2, PyMySQL, DuckDB). Mostra a versão instalada, avisa quando está abaixo do mínimo e oferece <strong>Atualizar</strong>.</li>
+<li><strong>Conjuntos prontos</strong> na mesma aba (<strong>Recursos comuns</strong>, <strong>Essenciais</strong>, <strong>Compilar o Codis</strong>, <strong>Desenvolver no Codis</strong>), sempre com confirmação listando os pacotes, e <strong>Copiar diagnóstico</strong> (Python, sistema, Tcl/Tk, Git e estado de cada dependência) para relatos de problema.</li>
+<li>A verificação consulta o <strong>ambiente em que o pip instala</strong> (o venv escolhido, por subprocesso) e roda em segundo plano, sem travar a interface.</li>
+<li><strong>Wizard de primeiro uso com padrões detectados no sistema</strong> (<code>src/system_profile.py</code>): idioma, tema claro/escuro ou alto contraste, fonte monoespaçada instalada, tamanho da fonte (pela altura lógica da tela, DPI e aumento de texto do sistema), preferência de menos animações e capacidade da máquina (memória e núcleos) já vêm marcados como valores recomendados. Falhas na detecção caem nos padrões anteriores.</li>
+<li><strong>Novo passo &quot;Tela e interface&quot;</strong> no wizard: mostra o que foi detectado, escolhe entre escala automática e manual da interface (<code>ui_scale</code>) e restaura tudo com <strong>Usar valores recomendados</strong>. O resumo passou a incluir a escala.</li>
+<li><strong>Tela inicial (<code>src/ui/launcher.py</code>):</strong> uma área de trabalho com atalhos para o editor e para as 29 ferramentas, agrupados por categoria, com ícones desenhados no próprio Codis (iguais em qualquer sistema), papel de parede em degradê que acompanha o tema, barra de tarefas com favoritos e relógio, busca instantânea (digite em qualquer lugar ou <code>Ctrl+F</code>), menu de contexto para abrir com pasta ou arquivo e rolagem. Abra com <code>python run.py home</code> (<code>--home</code>) ou por <strong>Arquivo → Abrir Tela Inicial</strong>; cada ferramenta abre em outro processo.</li>
+<li><strong>Preferência <code>startup_screen</code></strong> (<code>editor</code> ou <code>launcher</code>): com <code>launcher</code>, abrir o Codis sem argumentos mostra a tela inicial. A flag <code>--editor</code> abre sempre o editor completo (é o que o atalho &quot;Codis IDE&quot;, &quot;Nova Janela&quot; e o reinício usam).</li>
+<li><strong>Tela inicial, ferramentas e atalhos:</strong>
+<ul>
+<li>11 ferramentas novas abrem por ela (e por <code>python run.py &lt;nome&gt;</code>): <strong>Codificadores</strong> (Base64, URL, HTML, hex, hashes, JWT), <strong>Geradores</strong> (UUID v4/v7, senhas, lorem ipsum, timestamps), <strong>Visualizador hex</strong>, <strong>Servidor local</strong> (com recarga automática), <strong>Buscar em arquivos</strong>, <strong>Dependências</strong>, <strong>Lixeira</strong>, <strong>Tempo de código</strong>, <strong>Desempenho</strong>, <strong>Configurações</strong> e <strong>Novo projeto</strong>. As quatro primeiras são ferramentas novas; as demais já existiam como painéis do editor e ganharam janela própria.</li>
+<li>Seção <strong>Recentes</strong> (pastas e arquivos abertos por último) e seção <strong>Atalhos</strong>: abrir pasta ou arquivo no editor, clonar repositório, <code>startup.py</code>, pasta de plugins, pasta de configuração e documentação.</li>
+<li><strong>Fixar e remover da barra de tarefas</strong> pelo botão direito (<code>launcher_dock</code>, até 8) e <strong>navegação por teclado</strong> (setas e <code>Enter</code>).</li>
+<li><code>--editor arquivo:linha</code> abre o arquivo já na linha indicada.</li>
+<li>Módulos <code>src/toolbox.py</code> e <code>src/launcher_actions.py</code> com a lógica sem interface, testada.</li>
+</ul>
+</li>
+<li><strong><code>wrap_command</code>, <code>run_command</code>, <code>list_commands</code>, <code>describe_command</code>:</strong> plugins podem executar comandos por id e acoplar <code>before</code>, <code>after</code> ou <code>around</code> a eles. A paleta ganhou <em>Plugins: Descrever comando…</em>.</li>
+<li><strong><code>register_toggle</code> / <code>is_toggle_on</code>:</strong> recursos que o usuário liga e desliga, com o estado guardado entre sessões.</li>
+<li><strong><code>on_lang</code> e <code>on(..., lang=)</code>:</strong> handlers que só rodam para uma linguagem. <code>priority</code> agora define a ordem de execução.</li>
+<li><strong>Eventos canceláveis:</strong> <code>before_save</code> e <code>before_format</code> interrompem a ação quando um handler devolve <code>False</code>.</li>
+<li><strong>Eventos novos:</strong> <code>app_ready</code>, <code>app_exit</code>, <code>workspace_set</code>, <code>workspace_close</code> e <code>git_commit</code> passaram a ser emitidos pelo editor (já estavam previstos na lista de eventos).</li>
+<li><strong><code>~/.codis/startup.py</code>:</strong> script pessoal executado depois dos plugins, recarregado ao ser salvo no editor. Comandos para abrir e recarregar.</li>
+<li><strong>Recarregar ao salvar:</strong> salvar um arquivo de <code>~/.codis/plugins/</code> recarrega o plugin (<code>plugin_reload_on_save</code>).</li>
+<li><strong>Avaliar expressão:</strong> comando para testar chamadas da <code>api</code> (desativado em workspace restrito).</li>
+<li><strong><code>api.require(plugin_id)</code></strong>, <code>get_language_meta</code>, <code>Config.off_change</code>.</li>
+<li><strong>Loja:</strong> o índice pode trazer <code>sha256</code> para <code>download_url</code>; o arquivo baixado é conferido antes de instalar. A confirmação mostra também os módulos com aviso.</li>
+<li><strong>Imports relativos</strong> entre arquivos de um plugin em pasta ou ZIP.</li>
+<li><strong>Itens de plugin</strong> na barra de status e no menu de contexto do editor e da árvore de arquivos; formatadores de plugin usados por <em>Formatar documento</em>.</li>
+<li><strong><code>src/plugins/safety.py</code> e <code>src/plugins/registry.py</code>:</strong> análise estática e tabelas de hooks/comandos, ambas testáveis sem interface.</li>
+<li><strong><code>pyexec.spawn_codis</code>:</strong> inicia outro processo do Codis sem bloquear quem chamou, em sessão própria e com a contagem de profundidade recomeçada.</li>
+<li><strong><code>tools/check_self_calls.py</code>:</strong> procura chamadas <code>self.metodo()</code> para métodos que não existem (também em <code>make check-calls</code> e no CI).</li>
+<li><strong><code>thread_safe_tk.after_alive</code>:</strong> agenda um callback na thread principal só se o widget ainda existir.</li>
+<li><strong>Ambiente virtual como ambiente do Codis:</strong> um venv pode ser <em>adotado</em>. O <code>python</code> dele passa a ser usado pelo pip, pelo <code>venv</code>, pelo LSP, pelo executor de código e pelo terminal, e o <code>site-packages</code> dele entra no <code>sys.path</code> antes dos módulos embutidos no executável (Pillow, markdown, psutil, websockets, <code>pip</code>...). Implementado em <code>src/venv_runtime.py</code>.</li>
+<li><strong>Gerenciador Pip:</strong> ao criar um venv, o Codis pergunta se ele deve virar o ambiente do Codis; &quot;▶ Usar&quot; e o seletor &quot;Ambiente&quot; também adotam. A escolha é salva em <code>~/.codis/runtime_venv.json</code>, e uma faixa avisa quando é preciso reiniciar para carregar os módulos do venv (com botão <strong>Reiniciar agora</strong>). O estado do ambiente aparece na aba Envs.</li>
+<li><strong>Linha de comando e variáveis:</strong> <code>--venv CAMINHO</code>, <code>--no-venv</code> e <code>CODIS_VENV</code> (<code>off</code>/<code>none</code>/vazio desativa). Um venv ativado no shell que lançou o Codis também é adotado.</li>
+<li><strong>Testes:</strong> <code>tests/test_venv_runtime.py</code>, com venv real e módulo concorrente simulando o bundle.</li>
+<li><strong>Atualizador - integridade (<code>src/updater/integrity.py</code>):</strong> todo ZIP e executável baixado só é instalado depois de o SHA-256 conferir com o <code>SHA256SUMS.txt</code> da release (cruzado com o <code>digest</code> da API do GitHub quando existe) e de o tamanho bater. Sem arquivo de checksums, sem linha para o asset ou com qualquer divergência, a atualização é abortada e nada é alterado. No modo inteligente, cada arquivo é conferido com o hash de blob do Git.</li>
+<li><strong>Atualizador - assets (<code>src/updater/assets.py</code>):</strong> escolha do executável pela plataforma real (<code>linux-x64</code>, <code>windows-arm64</code>, <code>macos-arm64</code>...), extração segura (sem <code>extractall</code>, sem seguir caminhos do arquivo) e checagem de que o arquivo extraído é de fato um programa antes de substituir o atual.</li>
+<li><strong>Atualizador - janela:</strong> botão <strong>Baixar e instalar</strong>, <strong>Reiniciar agora</strong> após instalar, linha informando a verificação SHA-256 e textos traduzíveis (<code>update.*</code>).</li>
+<li><strong>Versão com fonte única:</strong> <code>APP_VERSION</code> em <code>src/constants.py</code> é o único lugar a editar. <code>tools/appversion.py</code> a lê para <code>setup.py</code>, <code>pyproject.toml</code> (agora <code>dynamic</code>), <code>package_codis.py</code>, pipeline e gerador de docs; <code>tools/sync_version.py</code> propaga para o <code>CITATION.cff</code> (versão e data) e para os trechos marcados nos <code>.md</code> e em <code>docs/index.html</code>. <code>make version</code> roda a propagação e o CI roda <code>sync_version.py --check</code>. <code>tests/test_version_sync.py</code> falha se o repositório ficar fora de sincronia.</li>
+<li><strong>Utilitários compartilhados:</strong> <code>src/textfmt.py</code> (<code>format_size</code>) e <code>src/theme/colors.py</code> (<code>hex_to_rgb</code>, <code>rgb_to_hex</code>, <code>mix</code>, <code>lighten</code>).</li>
+</ul>
+<h3 id="corrigido">Corrigido<a class="anchor" href="#corrigido" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li>
+<p><strong>Memória não voltava ao fechar abas</strong>: o <code>EditorPane</code> não parava o <code>FileWatcher</code> (o <code>after</code> do Tk é global e mantinha o painel inteiro vivo) e o <code>AutocompletePopup</code> deixava um handler na janela raiz e um <code>Toplevel</code> órfão a cada aba aberta. Ambos são liberados no <code>destroy</code>, e o helper de binding passou a <code>src/ui/tkbind.py</code>.</p>
+</li>
+<li>
+<p><strong>Limpar cache / liberar memória</strong> só chamava <code>gc.collect()</code>. Novo <code>src/memtrim.py</code> esvazia caches reconstruíveis, coleta e pede ao sistema que devolva as páginas livres (<code>malloc_trim</code>, <code>EmptyWorkingSet</code>, <code>malloc_zone_pressure_relief</code>); o menu mostra o antes e o depois. O Tcl/Tk guarda parte da memória do texto por conta própria, então o consumo não volta ao valor inicial.</p>
+</li>
+<li>
+<p><strong>Gerenciador de Processos</strong>: novo registro central (<code>src/proc_registry.py</code>) de subprocessos e tarefas (Git, IA, terminal, LSP, depuração, pip, extensões, túnel SSH). Encerrar passa a escalonar (<code>terminate</code>, espera, <code>kill</code>) na árvore inteira, confirma o resultado e roda fora da thread da interface; a aba Codis lista as tarefas e permite encerrá-las. Parar o serviço de IA cancelava um método que não existe (<code>_cancel_stream</code>) e destruía o painel; agora cancela a geração. A mensagem de sucesso de encerrar processo usava um placeholder errado (<code>{pid}</code> no lugar de <code>{PID}</code>).</p>
+</li>
+<li>
+<p><strong>Reinício e atualização</strong> deixavam órfãos os LSPs, terminais e processos de depuração da instância anterior (<code>os.execv</code> sem desligar serviços; no Windows, só <code>root.destroy</code>). Agora os serviços são desligados e as tarefas registradas encerradas antes; no Windows o processo antigo sai com <code>os._exit</code> logo após lançar o novo.</p>
+</li>
+<li>
+<p><strong>Terminal Python interno</strong> não mostrava o que era digitado até o Enter: o eco local não pedia o redesenho da tela.</p>
+</li>
+<li>
+<p><strong>Tela inicial</strong>: o rótulo de versão mostrava a chave <code>welcome.codename.caelus</code>; os links de atalhos e comunidade estavam vazios. O link do Discord foi atualizado.</p>
+</li>
+<li>
+<p><strong><code>startup.py</code></strong>: erros de sintaxe e de execução agora aparecem numa janela ao recarregar; arquivo sem código é ignorado; scripts lentos geram aviso no log. Página nova na Wiki (<code>wiki/script-de-inicializacao.md</code>).</p>
+</li>
+<li>
+<p><strong>Renomear símbolo (F6) não aplicava as alterações:</strong> a aplicação das edições devolvidas pelo servidor estava incompleta e o retorno do servidor (um objeto <code>WorkspaceEdit</code>) era tratado como dicionário. Agora o rename, as correções rápidas e as edições pedidas pelo servidor passam por um único caminho (<code>src/lsp/edits.py</code>): valem para todos os arquivos citados (os que não estão abertos são abertos em abas, com as alterações pendentes e nada gravado em disco), várias edições na mesma linha são aplicadas de trás para frente sem deslocar colunas, as colunas UTF-16 do protocolo são convertidas para o Tk (que conta emoji de formas diferentes conforme o build), tudo vira um único passo de <code>Ctrl+Z</code> e o trabalho com widgets roda na thread da interface (antes chegava da thread do LSP). As correções rápidas também comparavam o caminho com a URI como texto, o que não funcionava com espaços, acentos e no Windows.</p>
+</li>
+<li>
+<p><strong>Codificação ao abrir:</strong> o detector (<code>charset-normalizer</code>) rodava antes de tentar UTF-8, e em arquivos UTF-8 curtos ele podia escolher outra codificação (um com emoji foi lido como GB18030), alterando o texto ao salvar. Agora a ordem é BOM, UTF-8 estrito, detectores e, por último, a lista de codificações comuns.</p>
+</li>
+<li>
+<p><strong>Codificação ao salvar:</strong> o salvamento nem sempre respeitava a codificação do arquivo e usava a da configuração, convertendo arquivos Windows-1252 (e outros) para UTF-8 a cada gravação e removendo o BOM; escolher <code>utf-8-bom</code> nas Configurações gerava <code>LookupError</code> (não é um codec do Python). Agora o arquivo é regravado como foi lido (BOM de UTF-8, UTF-16 e UTF-32 incluídos) e a configuração vale só para arquivos novos. Se o texto passar a ter caracteres que a codificação original não guarda, o Codis pergunta antes de converter para UTF-8, e recusar cancela o salvamento sem um segundo aviso.</p>
+</li>
+<li>
+<p><strong>Seletor de codificação</strong> da barra de status alterava apenas o rótulo; agora também define a codificação da próxima gravação.</p>
+</li>
+<li>
+<p><strong>Substituir em arquivos podia alterar dados:</strong> os arquivos eram lidos com <code>errors=&quot;replace&quot;</code> e regravados inteiros, então um arquivo que não fosse UTF-8 (Windows-1252, por exemplo) podia ter caracteres trocados por <code>U+FFFD</code>; a leitura em modo texto também convertia CRLF em LF no arquivo todo, a gravação perdia as permissões (scripts perdiam o bit de execução) e o desfazer não restaurava os bytes originais. Agora a substituição trabalha em bytes: ignora (com aviso) o que não é UTF-8 válido e os binários, preserva o final de linha, grava de forma atômica mantendo o modo, e o desfazer devolve os bytes exatos.</p>
+</li>
+<li>
+<p><strong>Substituir em arquivos, modo texto simples:</strong> a string de substituição era tratada como modelo de regex, então <code>C:\temp\novo</code> virava TAB e quebra de linha, e <code>\U</code> gerava <code>re.error</code> sem tratamento. No modo simples a substituição é literal; no modo regex um modelo inválido é avisado na barra de status. Arquivos em que nada muda deixam de aparecer na prévia.</p>
+</li>
+<li>
+<p><strong>Perfis <code>.env</code>:</strong> o nome do perfil aceitava <code>../</code>, importar um perfil sobrescrevia o existente sem perguntar e os arquivos, que guardam segredos, nasciam legíveis por outros usuários. Agora o nome é validado, a substituição pede confirmação e os perfis são criados com <code>0600</code> (<code>write_atomic(..., mode=)</code>).</p>
+</li>
+<li>
+<p><strong>Fechar aba podia descartar o texto:</strong> ao escolher &quot;Salvar&quot; e cancelar o &quot;Salvar como&quot; (ou se a gravação falhava), a aba fechava mesmo assim. Agora ela continua aberta. <strong>Fechar todas</strong> repetia a pergunta quando o usuário clicava em Cancelar; agora o laço para (o mesmo vale para &quot;Fechar outras&quot; e &quot;Fechar todas&quot; da barra de abas).</p>
+</li>
+<li>
+<p><strong>Saída depois de falha ao salvar:</strong> se o salvamento falha e o usuário escolhe sair mesmo assim, as cópias de recuperação são mantidas (antes eram removidas).</p>
+</li>
+<li>
+<p><strong>Restaurar sessão</strong> reativava a aba pela posição, que desloca quando há abas sem nome ou arquivos que sumiram; agora usa o arquivo que estava ativo (sessões antigas continuam funcionando).</p>
+</li>
+<li>
+<p><strong>Explorador de arquivos:</strong> renomear usava <code>rename</code>, que no Linux e no macOS <strong>sobrescreve sem aviso</strong> um arquivo de mesmo nome, e aceitava nomes como <code>../x</code> que levavam o arquivo para fora da pasta. Colar (mover ou copiar) também sobrescrevia o destino sem perguntar, um item recortado podia ser colado de novo (e falhava) e copiar para a própria pasta dava erro. Agora o nome é validado, sobrescrever pede confirmação (padrão &quot;Não&quot;), pastas não são mescladas e copiar na mesma pasta cria &quot;nome copy&quot;.</p>
+</li>
+<li>
+<p><strong>Renomear um arquivo aberto</strong> deixava a aba com o caminho antigo: o próximo <strong>Salvar</strong> recriava o arquivo velho ao lado do renomeado. As abas (inclusive as de arquivos dentro de uma pasta renomeada) passam a seguir o novo caminho, com linguagem e realce atualizados (<code>EditorPane.set_path</code>).</p>
+</li>
+<li>
+<p><strong>Salvar arquivos</strong> (<code>src/fileio.py</code>): a troca por arquivo temporário não preservava as permissões do original, então salvar um script executável <strong>removia o bit de execução</strong> (<code>0755</code> virava <code>0644</code>), e um link simbólico era substituído por um arquivo comum. O conteúdo também não passava por <code>fsync</code>, o que podia deixar o arquivo vazio após uma queda de energia, e a gravação em modo texto traduzia <code>\n</code> no Windows (arquivos LF viravam CRLF e CRLF virava <code>\r\r\n</code>). Agora o salvamento é atômico, em bytes, preserva modo e dono, segue links simbólicos, e cai para a gravação direta se o renomear for impossível. O mesmo vale para arquivos gigantes.</p>
+</li>
+<li>
+<p><strong><code>doctor.py</code></strong> passou a usar o mesmo catálogo de dependências (incluindo PyInstaller e as bibliotecas de mídia), sem importar pacotes opcionais, e os comandos <code>pip install</code> sugeridos agora vêm entre aspas (<code>pip install pkg&gt;=1.0</code> sem aspas redireciona a saída no shell). A contagem de idiomas incluía o <code>.translate_manifest.json</code> (15 em vez de 14).</p>
+</li>
+<li>
+<p><strong>A aba de dependências do Gerenciador de Pacotes podia travar</strong> quando <code>python-mpv</code> ou <code>python-vlc</code> estavam instalados sem a biblioteca nativa: a checagem importava o módulo e só tratava <code>ImportError</code>, mas o erro real é <code>OSError</code>/<code>NotImplementedError</code>. A checagem agora não importa nada (<code>find_spec</code> e metadados). <strong>&quot;Instalar todas ausentes&quot; não instala mais mpv nem VLC</strong> (eram instalados mesmo sem libmpv/VLC); eles só são instalados individualmente, e só se a biblioteca do sistema existir, com instruções por plataforma quando faltar.</p>
+</li>
+<li>
+<p>O PyInstaller passou a constar entre as dependências do Gerenciador de Pacotes; antes a falta só era notada ao rodar o <code>package_codis.py</code>.</p>
+</li>
+<li>
+<p><code>wiki/builds.md</code>: corrigido o padrão do <code>package_codis.py</code> (<code>--onefile</code>) e atualizada a lista de extras de desenvolvimento.</p>
+</li>
+<li>
+<p><strong>Wizard de primeiro uso:</strong> em temas claros os cartões e a barra lateral tinham contraste insuficiente (texto escuro sobre a barra de atividades escura); agora usam um fundo com contraste adequado. Trocar o tema agora recolore a janela inteira, a rolagem com o mouse passou a funcionar no Linux, <strong>Enter</strong> e <strong>Alt+setas</strong> navegam entre os passos, a janela respeita o zoom do sistema e o preview da fonte deixou de ficar centralizado.</p>
+</li>
+<li>
+<p><strong>Modos standalone e tela inicial:</strong> o idioma da configuração nem sempre era aplicado (a interface abria em português), e faltavam a proteção de threads do Tk, o ajuste de DPI no Windows e a escala da interface. Agora o <code>_bootstrap</code> aplica todos eles; o ajuste de DPI foi para <code>src/dpi.py</code>, compartilhado com o editor.</p>
+</li>
+<li>
+<p><strong><code>--scratch</code></strong> falhava ao abrir (o construtor do painel não recebe a configuração). <strong><code>--color-picker</code></strong> usava um nome de classe incorreto e podia abrir fora da tela; ele e <strong><code>--accessibility</code></strong> agora abrem sobre uma janela-pai visível, já que um diálogo filho de uma janela oculta pode não aparecer em alguns sistemas.</p>
+</li>
+<li>
+<p><strong>Abrir ferramentas pela tela inicial a partir do código-fonte</strong> falhava quando o diretório atual não era a raiz do projeto (<code>python -m src</code> não achava o pacote); <code>spawn_codis</code> agora ajusta o <code>PYTHONPATH</code>. Os processos de <code>xdg-open</code>/<code>open</code> passaram a ser recolhidos.</p>
+</li>
+<li>
+<p><strong>Instalação com <code>pip</code>:</strong> o pacote não incluía <code>run.py</code> nem <code>src/locales/*.json</code>, e o comando <code>codis</code> não iniciava. <code>pyproject.toml</code> e <code>setup.py</code> corrigidos.</p>
+</li>
+<li>
+<p><strong>Executável (PyInstaller):</strong> <code>src.ui.toolbox_panels</code> só é citado por nome no modo standalone e ficava fora do binário (Codificadores, Geradores, Visualizador hex e Servidor local). O empacotador agora usa <code>--collect-submodules src</code>, e o smoke test do CI abre também <code>--home</code>, <code>--encode</code> e <code>--scratch</code>.</p>
+</li>
+<li>
+<p><strong>Gerenciador de Plugins aberto pela tela inicial</strong> tentava ativar o plugin sem editor; agora o plugin só fica instalado e ativa quando o editor abrir.</p>
+</li>
+<li>
+<p><strong>Terminal pela tela inicial (Windows):</strong> o shell herdava <code>stdin</code> em <code>NUL</code> e fechava logo após o prompt. O ConPTY agora define os handles padrão e <code>spawn_codis</code> só redireciona o <code>stdin</code> fora do Windows.</p>
+</li>
+<li>
+<p><strong>Desativar um plugin</strong> agora remove também eventos, comandos, atalhos, menus, painéis, itens de status, temas, linguagens, formatadores, seções de configuração, observadores e canais; antes a desativação limpava apenas timers e storage.</p>
+</li>
+<li>
+<p><strong>ZIP de plugin:</strong> entradas com caminho fora da pasta de destino (<code>../</code>) eram extraídas ao carregar um <code>.zip</code> já instalado; agora são recusadas, e o tamanho é conferido durante a leitura.</p>
+</li>
+<li>
+<p><strong>Plugin bloqueado</strong> carregava sem confirmação quando não havia callback; <code>activate()</code> que falhava deixava registros para trás; um erro em handler de <code>plugin_loaded</code> marcava o plugin como falho.</p>
+</li>
+<li>
+<p><strong>Instalação</strong> apagava a versão anterior antes de validar a nova, e ignorava o id informado para arquivos <code>.py</code>.</p>
+</li>
+<li>
+<p><strong>Loja de plugins:</strong> o plugin era instalado e ativado numa thread de fundo, o que criava widgets fora da thread da interface e abria diálogos nela. Agora só o download roda em segundo plano.</p>
+</li>
+<li>
+<p><strong>Timers</strong> (<code>set_timeout</code>, <code>set_interval</code>, <code>debounce</code>) chamavam o plugin fora da thread da interface.</p>
+</li>
+<li>
+<p><strong>Eventos:</strong> remover um handler durante o disparo (<code>once</code>, <code>off</code>) fazia pular o seguinte; um handler com erro interrompia os demais.</p>
+</li>
+<li>
+<p><strong><code>watch_config</code></strong> não era acionado; <strong>clipboard</strong> e <strong><code>get_all_editors</code></strong> dependiam de métodos que o editor ainda não tinha; <strong><code>OutputChannel</code></strong> não aparecia no painel Output.</p>
+</li>
+<li>
+<p><strong><code>get_workspace_files(exclude=...)</code></strong> não excluía pastas inteiras e percorria <code>node_modules</code> e <code>.git</code>.</p>
+</li>
+<li>
+<p><strong><code>add_settings_section</code></strong> duplicava entradas a cada ativação; o storage podia deixar JSON pela metade.</p>
+</li>
+<li>
+<p><strong>Plugins isolados:</strong> o processo era encerrado após 30 s sem mensagens, não recebia eventos, não terminava com o Codis e o plugin chegava a ser executado também no processo principal. O executável congelado agora chama <code>multiprocessing.freeze_support()</code>.</p>
+</li>
+<li>
+<p>Docstrings e termos revisados em <code>plugins/api.py</code>, <code>theme/manager.py</code> e outros.</p>
+</li>
+<li>
+<p><strong>LSP, <code>initialize</code> com erro:</strong> quando o servidor respondia ao <code>initialize</code> com erro, o callback recebia <code>None</code> e <code>_on_initialized</code> falhava com <code>AttributeError</code>. Agora o servidor é encerrado com um aviso no log e o cliente desiste após 3 falhas seguidas, em vez de reiniciar em laço.</p>
+</li>
+<li>
+<p><strong>LSP, reinício de servidor:</strong> depois que um servidor caía, o estado da sessão anterior (<code>_initialized</code>, capabilities, fila e documentos abertos) permanecia, e pedidos seguiam ao processo novo antes do <code>initialize</code>. O estado agora é zerado a cada partida, e os documentos abertos antes são reabertos com o texto atual na primeira alteração.</p>
+</li>
+<li>
+<p><strong>LSP, durante a inicialização:</strong> o texto digitado enquanto o servidor subia era descartado e o servidor abria o arquivo com o conteúdo antigo; <code>didClose</code> nesse intervalo deixava o <code>didOpen</code> na fila, e <code>didSave</code>/<code>didClose</code> podiam ser enviados para arquivos que nunca foram abertos.</p>
+</li>
+<li>
+<p><strong>LSP e DAP, thread leitora:</strong> uma mensagem malformada do servidor encerrava a thread leitora em silêncio e o recurso parava de responder. Mensagens inválidas, <code>params</code> nulo, <code>diagnostics</code> inválido e falhas dentro de callbacks agora são registrados no log e ignorados.</p>
+</li>
+<li>
+<p><strong>LSP, pedidos do servidor sem resposta:</strong> pedidos que o Codis não implementa (por exemplo <code>workspace/codeLens/refresh</code>) agora recebem erro <code>-32601</code>, em vez de deixar o servidor esperando.</p>
+</li>
+<li>
+<p><strong>Assistente de IA:</strong> definição duplicada de <code>_on_enter</code> removida em <code>iaspace.py</code>.</p>
+</li>
+<li>
+<p><strong>Lixeira:</strong> <code>shutil.rmtree(onerror=)</code> foi trocado por <code>onexc=</code>, já que <code>onerror</code> está obsoleto desde o Python 3.12.</p>
+</li>
+<li>
+<p><strong>Testes no Windows:</strong> <code>test_launcher</code> exigia <code>stdin</code> redirecionado em <code>spawn_codis</code> (o código só o faz fora do Windows, de propósito) e dois testes comparavam caminhos com <code>/</code> em vez de <code>str(Path(...))</code>.</p>
+</li>
+<li>
+<p>Código morto removido em <code>color_preview.py</code> e <code>_pane_lsp.py</code>; anotação de tipo corrigida em <code>inlay_hints.py</code>.</p>
+</li>
+<li>
+<p><strong>Abrir o Codis com plugins instalados podia falhar:</strong> <code>PluginPanel</code> chamava <code>_on_cards_configure</code>, método que mudou em uma refatoração (<code>AttributeError</code> ao montar a barra lateral).</p>
+</li>
+<li>
+<p><strong>Painel Git:</strong> <code>stash</code> (salvar, aplicar, restaurar, remover) e outras ações chamavam <code>GitPanel._set_status</code>, que não estava definido, e levantavam <code>AttributeError</code> depois de executar.</p>
+</li>
+<li>
+<p><strong>Loja de plugins:</strong> o plugin baixado era instalado com o nome do arquivo temporário (sufixo aleatório), então não aparecia como instalado e cada instalação criava uma pasta nova; agora usa o id do plugin (validado contra caracteres que escapariam da pasta de plugins).</p>
+</li>
+<li>
+<p><strong>Loja de plugins:</strong> <code>set_repo</code> apagava a barra inicial de caminhos absolutos no Linux e no macOS, então um índice local só funcionava com caminho relativo.</p>
+</li>
+<li>
+<p><strong>Loja de plugins:</strong> o README ou a lista chegando depois de o painel ser fechado levantava <code>TclError: invalid command name</code>.</p>
+</li>
+<li>
+<p><strong>Plugins:</strong> <code>clear_timer</code> chamado de dentro do próprio callback de um <code>set_interval</code> não parava o intervalo.</p>
+</li>
+<li>
+<p><strong>Nova Janela:</strong> o item do menu congelava a janela atual até a nova fechar (<code>with subprocess.Popen(...)</code> espera o processo terminar).</p>
+</li>
+<li>
+<p><strong>Documentação:</strong> a página inicial (<code>docs/index.html</code>) exibia sempre <code>v1.0.0</code>, porque o gerador de docs não a regerava; agora a versão dela é atualizada junto com o restante. A tabela de versões suportadas do <code>SECURITY.md</code> não exige mais edição a cada release.</p>
+</li>
+<li>
+<p><strong>Streaming dos providers de IA:</strong> os tratadores de linha (Anthropic, OpenAI-compatível e Ollama) eram funções aninhadas em laço, com <code>pylint: disable</code> escondendo a captura de variável do laço, e duas cópias idênticas. Viraram fábricas no módulo, com testes.</p>
+</li>
+<li>
+<p><strong>Testes:</strong> quatro asserções com <code>... or True</code> viraram verificações reais; uma delas mostrou que a expectativa estava incorreta.</p>
+</li>
+<li>
+<p><strong>Código duplicado:</strong> a classe <code>_PermissionsPanel</code> aparecia duas vezes em <code>approval_gate.py</code> (cerca de 170 linhas); oito listas de pastas ignoradas divergiam entre busca, estatísticas, TODOs e IA e viraram <code>SKIP_DIRS</code> em <code>constants.py</code>; as listas de tokens semânticos do LSP e as palavras-chave Python do minimap passaram a reutilizar as definições existentes.</p>
+</li>
+<li>
+<p><strong>Atualizador - assets errados:</strong> o modo ZIP ignorava o <code>*-source.zip</code> e podia instalar o zip do executável por cima do código; o modo executável procurava um arquivo <code>.exe</code> solto (o pipeline publica <code>.tar.gz</code>/<code>.zip</code>) e, fora do Windows, aceitava qualquer asset. Agora só o asset da plataforma e o ZIP de código-fonte são usados.</p>
+</li>
+<li>
+<p><strong>Atualizador - janela:</strong> os botões ficavam fora da área visível (janela fixa de 640x520 para um conteúdo de ~800 px) e o diálogo trocava o tema ttk de todo o app para <code>clam</code>. A janela agora é redimensionável com tamanho mínimo e os botões ficam sempre visíveis; a barra de progresso é própria.</p>
+</li>
+<li>
+<p><strong>Atualizador - outros:</strong> <code>1.0</code> e <code>1.0.0</code> eram tratadas como versões diferentes; o tamanho do download aparecia truncado (<code>1.5 MB</code> virava <code>1.0 MB</code>); o executável reiniciava passando o próprio caminho duas vezes; no executável empacotado eram oferecidos modos que gravariam numa pasta temporária.</p>
+</li>
+<li>
+<p><strong>Código morto removido:</strong> <code>_oval</code> (<code>k_ui</code>), <code>_set_bg_recursive</code> (<code>settings_editor</code>) e <code>_lighten</code> (<code>wizard</code>); o painel de plugins passou a usar <code>bg_recursive</code> já existente.</p>
+</li>
+<li>
+<p><strong>Gerenciador Pip:</strong> todos os venvs que compartilhavam o mesmo Python base apareciam como &quot;ativos&quot;, porque a comparação seguia o link simbólico do interpretador. Venvs com o mesmo nome em projetos diferentes agora aparecem como <code>projeto/nome</code> no seletor.</p>
+</li>
+<li>
+<p><strong>Gerenciador Pip:</strong> pacotes instalados no venv adotado ficam importáveis sem reiniciar (caches de import são invalidados ao fim do pip).</p>
+</li>
+<li>
+<p><strong>Abrir e usar arquivos grandes travava a interface:</strong> o gutter consultava o Tk linha por linha até o fim do arquivo a cada redesenho (900 mil chamadas em um arquivo de 21 MB), o folding relia o documento inteiro a cada pausa na digitação, o complexity lens fazia <code>ast.parse</code> do arquivo todo, o sticky scroll continuava atualizando depois de desligado, o autocompletar indexava o arquivo inteiro e as dicas inteligentes rodavam todos os detectores. Um arquivo de 21 MB passou de 3,2 s para 0,12 s para abrir, com a maior pausa do laço de eventos indo de 3,1 s para 44 ms, e digitar em um de 45 MB deixou de pausar a interface por mais de 30 ms. A sanitização de exibição também deixou de reconstruir o texto inteiro quando não há linha longa, e o texto bruto é liberado logo após a decodificação.</p>
+</li>
+<li>
+<p><strong>Modo gigante, edição:</strong> inserir ou apagar uma linha na janela deslocava as linhas seguintes de forma incorreta ao salvar, porque as edições eram guardadas por posição. Linhas exibidas truncadas ou sem caracteres invisíveis eram gravadas assim no arquivo; agora só o que o usuário alterou é gravado. Salvar duas vezes seguidas podia descartar a edição da primeira, e a numeração do gutter e a posição na barra de status mostravam a linha dentro da janela. Em CRLF o arquivo era regravado com LF, porque o tipo de quebra era deduzido só dos primeiros bytes.</p>
+</li>
+<li>
+<p><strong>Modo gigante, salvamento no Windows:</strong> o arquivo mapeado em memória impedia a substituição do original; o mmap agora é solto antes e o arquivo é reaberto e reindexado depois. A thread de indexação também deixou de chamar o Tk diretamente.</p>
+</li>
 </ul>
 <h3 id="modificado">Modificado<a class="anchor" href="#modificado" aria-label="Link para esta seção">#</a></h3>
 <ul>
+<li>
+<p><strong>Documentação:</strong> o <code>README.md</code> passou de 364 para cerca de 120 linhas e aponta para a wiki em vez de repetir os guias (o chat, por exemplo, estava defasado em relação ao <code>wiki/chat.md</code>); o <code>ROADMAP.md</code> deixou de listar o que já existe (Code Actions via LSP, loja de plugins, agente com aprovação, arquivos grandes); o <code>CONTRIBUTING.md</code> passou a usar os alvos do <code>Makefile</code>; o <code>SECURITY.md</code> ganhou o modelo de segurança do terminal Python interno; o <code>doctor.py</code> entrou no <code>wiki/troubleshooting.md</code>; e números que envelheciam (testes, chaves de tradução) saíram dos textos ou foram refeitos a partir da coleta real do pytest no inventário de <code>wiki/testes.md</code>.</p>
+</li>
+<li>
+<p><strong>Verificação de plugins:</strong> além de imports, pega <code>eval</code>, <code>exec</code>, <code>__import__</code> e acesso a atributos internos, em todos os arquivos do plugin, e o hash de confiança cobre o plugin inteiro. Continua sendo um aviso, não uma sandbox.</p>
+</li>
+<li>
+<p><strong><code>min_codis</code>, <code>api_version</code> e <code>dependencies</code></strong> passam a ser aplicados no carregamento, com ordem de carga e detecção de ciclo.</p>
+</li>
+<li>
+<p><strong><code>get_config</code>/<code>set_config</code></strong> não expõem credenciais nem chaves <code>plugin_*</code> e <code>updater_url</code>.</p>
+</li>
+<li>
+<p>Atalhos de plugin não substituem mais os do Codis (<code>add=&quot;+&quot;</code>), e <code>when</code> também vale para atalhos com id de comando.</p>
+</li>
+<li>
+<p>Plugin isolado que não consegue iniciar é recusado, em vez de carregar no processo principal.</p>
+</li>
+<li>
+<p>Títulos da documentação sem emojis; <code>wiki/plugins.md</code> reescrito conforme o código.</p>
+</li>
+<li>
+<p><strong>Framing LSP/DAP (<code>src/lsp/framing.py</code>):</strong> o parser e o codificador de mensagens <code>Content-Length</code> existiam em cópia no cliente LSP e no cliente DAP. Agora ambos usam <code>FrameDecoder</code> e <code>encode_frame</code>, e o DAP passa a ter o mesmo limite de tamanho de mensagem do LSP.</p>
+</li>
+<li>
+<p><strong>Providers de IA:</strong> o laço de chamadas de ferramenta, idêntico no OpenAI e no OpenAI-compatível, virou <code>_openai_chat_loop</code>; o tratador de streaming do Gemini virou fábrica, como os de Anthropic, OpenAI e Ollama; as seis cópias de <code>threading.Thread(...).start()</code> viraram <code>BaseProvider._spawn</code>.</p>
+</li>
+<li>
+<p><strong><code>_get_schema</code> (settings):</strong> a função de 2240 linhas foi dividida em 24 funções, uma por categoria (<code>_schema_editor</code>, <code>_schema_lint</code>...), com os mesmos itens na mesma ordem.</p>
+</li>
+<li>
+<p><strong><code>_define_themes</code> (temas):</strong> a função de 920 linhas virou uma função por tema mais a tupla <code>_BUILTIN_THEMES</code>, cuja ordem é a do menu de temas. O <code>CONTRIBUTING.md</code> descreve o novo formato. O docstring também estava sem a linha de resumo.</p>
+</li>
+<li>
+<p><strong>Tratamento de erro:</strong> 201 blocos <code>try/except X: pass</code> viraram <code>with contextlib.suppress(X):</code>; os três <code>except Exception</code> que apenas ignoravam o erro foram estreitados (<code>tk.TclError</code>, erros de rede, erros de laço encerrado); os imports foram reordenados onde o lint pedia.</p>
+</li>
+<li>
+<p><strong>Lint:</strong> <code>SIM102</code>, <code>SIM117</code>, <code>B007</code> e <code>B008</code> corrigidos em <code>src/</code>.</p>
+</li>
+<li>
+<p><strong>Atualizador:</strong> os modos oferecidos seguem o tipo de instalação (executável: só a troca do executável; código-fonte: inteligente, ZIP, reinstalar e forçar). A troca do executável é feita por renomeação, com retorno ao anterior se falhar, sem script <code>.bat</code>; os restos (<code>.old</code>) são removidos na próxima partida. Um único <code>UpdateManager.from_config</code> respeita <code>updater_url</code> e <code>github_token</code> na verificação automática e no diálogo.</p>
+</li>
+<li>
+<p><strong>Duplicações removidas:</strong> sete formatadores de tamanho de arquivo viraram <code>format_size</code>; cinco conversores <code>hex -&gt; rgb</code>, quatro misturas de cor e duas <code>_lighten</code> viraram <code>theme/colors.py</code>; <code>same_file</code> é compartilhado por <code>pyexec</code> e <code>venv_runtime</code>; sete métodos de pedido por posição do cliente LSP usam um único <code>_position_request</code>; <code>lsp_incoming_calls</code>/<code>lsp_outgoing_calls</code>, <code>add_recent_file</code>/<code>add_recent_folder</code>, e o <code>_extract_json</code> repetido em <code>lint/manager.py</code> foram unificados; <code>_show_local</code>/<code>_show_local2</code> viraram uma função.</p>
+</li>
+<li>
+<p><strong>Código:</strong> docstrings que apenas repetiam o nome da função foram simplificadas; nove usos de <code>__import__(...)</code> e doze imports locais repetidos viraram imports normais; diretivas <code>noqa</code> sem efeito foram removidas; as mensagens genéricas de log (<code>Suppressed error</code>) agora dizem em qual função o erro foi ignorado.</p>
+</li>
+<li>
+<p><strong>Origem do ambiente (maior prioridade primeiro):</strong> <code>--no-venv</code>, <code>--venv</code>, <code>CODIS_VENV</code>, escolha salva no Gerenciador Pip, venv ativado no shell. No executável o shell ativado é detectado pelo <code>PATH</code>, porque o PyInstaller remove <code>VIRTUAL_ENV</code> na inicialização.</p>
+</li>
+<li>
+<p><strong>Code runner:</strong> o runner de Python resolve o interpretador na hora da execução e segue o venv adotado.</p>
+</li>
+<li>
+<p><strong>LSP:</strong> a busca do Python que tem <code>pylsp</code>/<code>pyright</code>/<code>jedi</code> considera o venv adotado e é refeita quando o ambiente muda.</p>
+</li>
+<li>
+<p><strong>Reiniciar / nova janela:</strong> mantêm o <code>--venv</code> passado na linha de comando.</p>
+</li>
+<li>
+<p><strong>Atalhos de teclado:</strong> esquema reorganizado em três famílias (<code>Ctrl+letra</code> para edição, <code>Ctrl+Shift+letra</code> para painéis, <code>Ctrl+Alt+letra</code> para ferramentas). Cada combinação tem uma única ação e todo rótulo exibido em menus, Activity Bar e na Referência de Atalhos tem binding real. Painéis ganharam <code>Ctrl+Shift+E/G/D/X/B/M/O</code>; Chat passou a <code>Ctrl+Alt+L</code>, Sticky Note a <code>Ctrl+Alt+S</code>, Macro Toolbar a <code>Ctrl+Alt+R</code>, Gerenciador de Processos a <code>Ctrl+Alt+X</code> e Modo Zen a <code>Ctrl+Alt+Z</code>; <code>Ctrl+F12</code> vai para a implementação e <code>Ctrl+.</code> abre as ações de código. Saíram <code>Ctrl+Shift+A/U/L</code> do editor (colidiam com atalhos globais) e o atalho do Zen Player (colidia com o Pomodoro). <code>tests/test_shortcut_scheme.py</code> impede novas colisões.</p>
+</li>
+<li>
+<p><strong>Documentação:</strong> <code>wiki/atalhos.md</code> reescrito e avisos de divergência removidos das demais páginas.</p>
+</li>
+<li>
+<p><strong>README:</strong> reduzido ao essencial (o restante já está na wiki) e disponível nos 14 idiomas da interface em <code>.github/readmes/</code>.</p>
+</li>
+</ul>
+<h3 id="removido">Removido<a class="anchor" href="#removido" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li>Eventos <code>terminal_line</code>, <code>selection_change</code> e <code>fold_change</code>, que o editor não emitia.</li>
+<li><code>register_decorator</code> virou aviso de obsolescência (não tinha efeito prático).</li>
+</ul>
+<h3 id="segurança">Segurança<a class="anchor" href="#segurança" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li>Nomes da biblioteca padrão e o pacote <code>src</code> do Codis nunca são sobrescritos por módulos do venv.</li>
+<li>Se o Python do venv for de outra versão menor que o embutido, os módulos dele <strong>não</strong> são carregados no processo (extensões compiladas incompatíveis); só o ambiente dos subprocessos muda.</li>
+</ul>
+<h3 id="testes">Testes<a class="anchor" href="#testes" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li><code>tests/test_lsp_framing.py</code> (framing em qualquer ponto de corte, cabeçalhos extras, JSON inválido, limite de tamanho) e novos casos em <code>tests/test_provider_streaming.py</code> (laço de ferramentas, limite de rodadas, erro de conexão, cancelamento).</li>
+</ul>
+<h3 id="conhecido">Conhecido<a class="anchor" href="#conhecido" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li><code>add_gutter_icon</code> e <code>add_inlay_hint</code> ainda dependem de suporte do editor.</li>
+<li>Provedores de símbolos e de ações de código são registrados, mas ainda não alimentam o esboço nem o LSP.</li>
+</ul>
+<h2 id="101">[1.0.1]<a class="anchor" href="#101" aria-label="Link para esta seção">#</a></h2>
+<p>Correções de segurança apontadas pelo CodeQL e ajustes de CI.</p>
+<h3 id="adicionado-1">Adicionado<a class="anchor" href="#adicionado-1" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li><strong>Documentação:</strong> página <a href="previews.html">Previews</a> com um tour visual do editor, painel por painel, e a pasta <code>docs/img/previews/</code> para as capturas (com checklist de nomes e o script <code>tools/check_previews.py</code> que lista as que faltam).</li>
+</ul>
+<h3 id="modificado-1">Modificado<a class="anchor" href="#modificado-1" aria-label="Link para esta seção">#</a></h3>
+<ul>
 <li><strong>LSP:</strong> o <code>clientInfo</code> enviado aos servidores passa a informar a versão real do Codis (<code>APP_VERSION</code>) em vez de um valor fixo.</li>
 </ul>
-<h3 id="corrigido">Corrigido<a class="anchor" href="#corrigido" aria-label="Link para esta seção">#</a></h3>
+<h3 id="corrigido-1">Corrigido<a class="anchor" href="#corrigido-1" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li><strong>CI:</strong> a análise CodeQL falhava na extração Python (<code>NotADirectoryError: 'run.py'</code>) porque <code>paths</code> do <code>codeql.yml</code> listava um arquivo; agora lista só diretórios (<code>src</code>).</li>
 <li><strong>CI:</strong> a sincronização da wiki deixa de quebrar o workflow de documentação quando a GitHub Wiki ainda não foi inicializada; o passo é ignorado com um aviso explicando como criá-la.</li>
 </ul>
-<h3 id="segurança">Segurança<a class="anchor" href="#segurança" aria-label="Link para esta seção">#</a></h3>
+<h3 id="segurança-1">Segurança<a class="anchor" href="#segurança-1" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li><strong>Terminal:</strong> expressões regulares das sequências DCS/SOS/PM/APC reescritas em tempo linear, eliminando o backtracking exponencial (ReDoS) com entrada maliciosa.</li>
 <li><strong>Chat:</strong> conexões IRC, MQTT, XMPP e a sonda de servidor exigem no mínimo TLS 1.2.</li>
@@ -130,7 +500,7 @@ seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopene
 </ul>
 <h2 id="100">[1.0.0]<a class="anchor" href="#100" aria-label="Link para esta seção">#</a></h2>
 <p>Primeira versão pública e completamente floss.</p>
-<h3 id="adicionado-1">Adicionado<a class="anchor" href="#adicionado-1" aria-label="Link para esta seção">#</a></h3>
+<h3 id="adicionado-2">Adicionado<a class="anchor" href="#adicionado-2" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li><strong>Editor:</strong> 25 linguagens com highlight (48 reconhecidas por extensão), autocomplete e sugestões contextuais, snippets, Vim Mode, minimap, multi-cursor, seleção inteligente, code folding, LSP e DAP.</li>
 <li><strong>Interface:</strong> 21 temas, K-UI (engine cósmica animada), 15+ painéis, Activity Bar responsiva, 14 idiomas.</li>
@@ -161,10 +531,10 @@ seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopene
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#101">[1.0.1]</a></li><li class="l3"><a href="#adicionado">Adicionado</a></li><li class="l3"><a href="#modificado">Modificado</a></li><li class="l3"><a href="#corrigido">Corrigido</a></li><li class="l3"><a href="#segurança">Segurança</a></li><li class="l2"><a href="#100">[1.0.0]</a></li><li class="l3"><a href="#adicionado-1">Adicionado</a></li><li class="l2"><a href="#0---09">[0 -&gt; 0.9]</a></li></ul>
+    <ul><li class="l2"><a href="#110">[1.1.0]</a></li><li class="l3"><a href="#adicionado">Adicionado</a></li><li class="l3"><a href="#corrigido">Corrigido</a></li><li class="l3"><a href="#modificado">Modificado</a></li><li class="l3"><a href="#removido">Removido</a></li><li class="l3"><a href="#segurança">Segurança</a></li><li class="l3"><a href="#testes">Testes</a></li><li class="l3"><a href="#conhecido">Conhecido</a></li><li class="l2"><a href="#101">[1.0.1]</a></li><li class="l3"><a href="#adicionado-1">Adicionado</a></li><li class="l3"><a href="#modificado-1">Modificado</a></li><li class="l3"><a href="#corrigido-1">Corrigido</a></li><li class="l3"><a href="#segurança-1">Segurança</a></li><li class="l2"><a href="#100">[1.0.0]</a></li><li class="l3"><a href="#adicionado-2">Adicionado</a></li><li class="l2"><a href="#0---09">[0 -&gt; 0.9]</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

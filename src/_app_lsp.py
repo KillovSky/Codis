@@ -16,13 +16,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from src.constants import LANG_LABEL
+from src.editor._pane_utils import _lsp_uri_to_path
 from src.i18n import _t
 from src.lint.manager import Diag
+from src.lsp.edits import normalize_workspace_edit
 
 if TYPE_CHECKING:
     pass
 
 logger = logging.getLogger("Codis")
+
+_MAX_EDIT_OPEN_BYTES = 5_000_000
 
 __all__ = ["_AppLspMixin"]
 
@@ -48,7 +52,7 @@ class _AppLspMixin:
                     m = e._rhythm.metrics()
                     self._status.set_rhythm(m.flow_state, m.wpm)
                 except Exception:
-                    logger.debug("Suppressed error", exc_info=True)
+                    logger.debug("_on_cursor_change: erro ignorado", exc_info=True)
             if self._bus is not None:
                 self._bus.emit(
                     "editor.cursor_move",
@@ -149,34 +153,45 @@ class _AppLspMixin:
             )
 
     def _on_lsp_apply_edit(self, edit) -> None:
-        """Aplica um WorkspaceEdit recebido do servidor LSP (ex: rename, refactor)."""
-        try:
-            doc_changes = getattr(edit, "document_changes", [])
-            for change in doc_changes:
-                if not isinstance(change, dict):
-                    continue
-                uri = change.get("textDocument", {}).get("uri", "")
-                edits = change.get("edits", [])
-                self._apply_lsp_text_edits(uri, edits)
+        """Aplica um WorkspaceEdit pedido pelo servidor (rename, refactor, quick fix).
 
-            for uri, text_edits in (getattr(edit, "changes", None) or {}).items():
-                self._apply_lsp_text_edits(uri, text_edits)
-        except Exception as exc:
+        Chega na thread do LSP; o trabalho com widgets é repassado para a thread da interface.
+        """
+        try:
+            self._root.after(0, lambda: self._apply_workspace_edit(edit))
+        except (RuntimeError, tk.TclError) as exc:
             logger.warning("_on_lsp_apply_edit falhou: %s", exc)
 
-    def _apply_lsp_text_edits(self, uri: str, edits) -> None:
-        """Aplica uma lista de TextEdit (objetos ou dicts) ao editor correspondente."""
-        if not uri or not edits:
-            return
+    def _apply_workspace_edit(self, edit) -> int:
+        """Aplica as edições em todos os arquivos citados e avisa quantos foram alterados."""
+        changed = 0
+        for uri, edits in normalize_workspace_edit(edit).items():
+            if self._apply_edits_to_path(_lsp_uri_to_path(uri), edits):
+                changed += 1
+        if changed:
+            self._status.notify(_t("lsp.edits_applied", n=changed), level="info")
+        return changed
 
-        file_path = uri[7:] if uri.startswith("file://") else uri
-        if sys.platform == "win32" and file_path.startswith("/"):
-            file_path = file_path[1:]
-        for ed in self._editors:
-            if ed.path and str(ed.path) == file_path:
-                with contextlib.suppress(tk.TclError):
-                    ed.apply_lsp_edits(edits)
-                return
+    def _apply_edits_to_path(self, path: Path, edits: list) -> bool:
+        """Aplica ``edits`` ao arquivo em ``path``, abrindo-o em uma aba se ainda não estiver.
+
+        As alterações ficam pendentes (nada é gravado em disco), então dá para revisar e
+        desfazer com Ctrl+Z, e a recuperação de alterações já as protege.
+        """
+        try:
+            idx = self._find_editor_for_path(path)
+            if idx is None:
+                if not path.is_file() or path.stat().st_size > _MAX_EDIT_OPEN_BYTES:
+                    return False
+                self._open_file(path)
+                idx = self._find_editor_for_path(path)
+            if idx is None:
+                return False
+            self._editors[idx].apply_lsp_edits(edits)
+            return True
+        except (OSError, tk.TclError):
+            logger.debug("Falha ao aplicar edições LSP em %s", path, exc_info=True)
+            return False
 
     def _open_lsp_panel(self) -> None:
         """Abre o painel de controle LSP - status, enable/disable por linguagem."""

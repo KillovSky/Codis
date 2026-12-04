@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name        = "codis"
-version     = "1.0.1"
+dynamic     = ["version"]
 description = "Editor de código moderno, 100% Python + Tkinter - sem Electron, sem Node, sem dependências obrigatórias."
 readme      = { file = "README.md", content-type = "text/markdown" }
 license     = { text = "MIT" }
@@ -95,8 +95,12 @@ dev = [
     "bandit>=1.7",
 ]
 
+[tool.setuptools.dynamic]
+version = { attr = "src.constants.APP_VERSION" }
+
 [tool.setuptools]
 include-package-data = true
+py-modules = ["run"]
 
 [tool.setuptools.packages.find]
 where   = ["."]
@@ -104,11 +108,7 @@ include = ["src*"]
 exclude = ["tests*", "docs*", "wiki*", "build*", "dist*"]
 
 [tool.setuptools.package-data]
-"*" = [
-    "src/locales/*.json",
-    "wiki/*.md",
-    "assets/*",
-]
+src = ["locales/*.json"]
 
 [tool.pytest.ini_options]
 testpaths    = ["tests"]

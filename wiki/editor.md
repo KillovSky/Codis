@@ -1,4 +1,4 @@
-# ✏️ Editor
+# Editor
 
 O núcleo do Codis é o `EditorPane` - um editor de texto rico construído sobre o widget `tk.Text`. Esta página descreve todas as funcionalidades disponíveis no editor.
 

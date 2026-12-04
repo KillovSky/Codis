@@ -303,8 +303,7 @@ class IRCAdapter(Adapter):
     def is_dm(self, name: str) -> bool:
         return name != SERVER_TAB and not self._is_chan(name)
 
-    _CMDS = ("JOIN PART MSG NICK TOPIC WHO WHOIS WHOWAS MODE KICK NS CS IDENTIFY RAW LIST NAMES "
-             "AWAY INVITE NOTICE CTCP OP DEOP VOICE DEVOICE BAN UNBAN").split()
+    _CMDS = ["JOIN", "PART", "MSG", "NICK", "TOPIC", "WHO", "WHOIS", "WHOWAS", "MODE", "KICK", "NS", "CS", "IDENTIFY", "RAW", "LIST", "NAMES", "AWAY", "INVITE", "NOTICE", "CTCP", "OP", "DEOP", "VOICE", "DEVOICE", "BAN", "UNBAN"]
 
     def commands(self) -> list[str]:
         return [c.lower() for c in self._CMDS]

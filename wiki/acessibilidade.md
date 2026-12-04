@@ -1,4 +1,4 @@
-# ♿ Acessibilidade
+# Acessibilidade
 
 O Codis oferece um sistema de acessibilidade modular e totalmente opcional. Nenhuma funcionalidade afeta a experiência padrão enquanto não for explicitamente ativada.
 
@@ -6,7 +6,7 @@ O Codis oferece um sistema de acessibilidade modular e totalmente opcional. Nenh
 
 ## Como Ativar
 
-Acesse pelo menu **Ferramentas → Remoto & Colaboração → Acessibilidade…**, pelo atalho `Ctrl+Shift+U`, pelo ícone ♿ na barra de atividades (visível por padrão, já que `a11y_screen_reader` é `true` por padrão em `config.json`), ou via linha de comando:
+Acesse pelo menu **Ferramentas → Remoto & Colaboração → Acessibilidade…**, pelo atalho `Ctrl+Shift+U`, pelo ícone na barra de atividades (visível por padrão, já que `a11y_screen_reader` é `true` por padrão em `config.json`), ou via linha de comando:
 
 ```bash
 python run.py --a11y
@@ -103,7 +103,7 @@ Navegação por comandos de voz requer `speech_recognition` e um microfone:
 pip install SpeechRecognition
 ```
 
-Quando disponível, o botão **🎙 Ativar voz** aparece no painel de acessibilidade. Comandos básicos: "abrir arquivo", "fechar", "desfazer", "salvar".
+Quando disponível, o botão **Ativar voz** aparece no painel de acessibilidade. Comandos básicos: "abrir arquivo", "fechar", "desfazer", "salvar".
 
 ---
 

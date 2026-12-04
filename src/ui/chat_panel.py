@@ -23,15 +23,27 @@ from typing import Any
 
 from src.chat.adapters import SERVER_TAB
 from src.chat.models import (
-    CHAT_PROFILES_FILE, PROTO_BADGE, PROTO_LABELS, ChatProfile, ChatProtocol,
+    CHAT_PROFILES_FILE,
+    PROTO_BADGE,
+    PROTO_LABELS,
+    ChatProfile,
+    ChatProtocol,
 )
 from src.chat.session import ChatSession, Msg
 from src.chat.util import nick_color
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
+from src.theme.colors import mix
 from src.ui._persistence_utils import load_dataclass_list, save_dataclass_list
 from src.ui.chat_profile_dialog import ChatProfileDialog
-from src.ui.chat_render import blend, day_label, ellipsize, ensure_contrast, normalize_url, same_day, tokenize
+from src.ui.chat_render import (
+    day_label,
+    ellipsize,
+    ensure_contrast,
+    normalize_url,
+    same_day,
+    tokenize,
+)
 from src.ui.grab_safe import safe_grab_set
 
 logger = logging.getLogger("Codis.Chat")
@@ -112,7 +124,7 @@ class ChatPanel(tk.Frame):
     def _conf(self, key: str, default: Any) -> Any:
         try:
             return self._cfg.get(key, default) if self._cfg is not None else default
-        except Exception:  # noqa: BLE001
+        except Exception:
             return default
 
     def shutdown(self) -> None:
@@ -300,12 +312,12 @@ class ChatPanel(tk.Frame):
         self._text = txt
         x1, x2 = self._x1, self._x2
         mut = t.fg_muted
-        code_bg = blend(t.editor_bg, t.fg, 0.08)
+        code_bg = mix(t.editor_bg, t.fg, 0.08)
         txt.tag_configure("row", lmargin1=0, lmargin2=x2, tabs=(x1, "right", x2, "left"))
         txt.tag_configure("cont", lmargin1=x2, lmargin2=x2)
         txt.tag_configure("ts", foreground=mut, font=(FONT_UI, 8))
         txt.tag_configure("body", foreground=t.fg)
-        txt.tag_configure("hist", foreground=blend(t.fg, t.editor_bg, 0.35))
+        txt.tag_configure("hist", foreground=mix(t.fg, t.editor_bg, 0.35))
         txt.tag_configure("nickown", foreground=t.accent, font=(FONT_UI, 10, "bold"))
         txt.tag_configure("action", foreground=t.t_keyword, font=(FONT_UI, 10, "italic"))
         txt.tag_configure("notice", foreground=t.warn_fg)
@@ -317,11 +329,11 @@ class ChatPanel(tk.Frame):
         txt.tag_configure("codeblock", font=(FONT_MONO, 10), background=code_bg, lmargin1=x2 + 8, lmargin2=x2 + 8,
                           spacing1=0, spacing3=0)
         txt.tag_configure("url", foreground=t.t_link or t.accent, underline=True)
-        txt.tag_configure("mrow", background=blend(t.editor_bg, t.accent, 0.16))
+        txt.tag_configure("mrow", background=mix(t.editor_bg, t.accent, 0.16))
         txt.tag_configure("day", foreground=mut, font=(FONT_UI, 9, "bold"), justify="center", spacing1=10, spacing3=6,
                           lmargin1=0, lmargin2=0)
-        txt.tag_configure("found", background=blend(t.editor_bg, t.warn_fg, 0.35))
-        txt.tag_configure("foundcur", background=blend(t.editor_bg, t.warn_fg, 0.75), foreground="#000000")
+        txt.tag_configure("found", background=mix(t.editor_bg, t.warn_fg, 0.35))
+        txt.tag_configure("foundcur", background=mix(t.editor_bg, t.warn_fg, 0.75), foreground="#000000")
         txt.tag_bind("url", "<Button-1>", self._on_url_click)
         txt.tag_bind("url", "<Enter>", lambda _e: txt.config(cursor="hand2"))
         txt.tag_bind("url", "<Leave>", lambda _e: txt.config(cursor="arrow"))
@@ -343,8 +355,8 @@ class ChatPanel(tk.Frame):
         with contextlib.suppress(tk.TclError):
             st.layout(name, [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
                 ("Vertical.Scrollbar.thumb", {"expand": "1", "sticky": "nswe"})]})])
-            st.configure(name, troughcolor=t.editor_bg, background=blend(t.editor_bg, t.fg, 0.2), bordercolor=t.editor_bg,
-                         lightcolor=blend(t.editor_bg, t.fg, 0.2), darkcolor=blend(t.editor_bg, t.fg, 0.2), relief="flat", width=9, borderwidth=0)
+            st.configure(name, troughcolor=t.editor_bg, background=mix(t.editor_bg, t.fg, 0.2), bordercolor=t.editor_bg,
+                         lightcolor=mix(t.editor_bg, t.fg, 0.2), darkcolor=mix(t.editor_bg, t.fg, 0.2), relief="flat", width=9, borderwidth=0)
             st.map(name, background=[("active", t.accent), ("pressed", t.accent)])
         return name
 
@@ -378,7 +390,7 @@ class ChatPanel(tk.Frame):
             self._refresh()
         except tk.TclError:
             return
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("falha ao atualizar o chat")
         self._after_id = self.after(TICK_MS, self._tick)
 
@@ -438,6 +450,7 @@ class ChatPanel(tk.Frame):
         if not self._alive:
             return
         rows = self._build_rows()
+
         def _rsig(r: _Row) -> Any:
             if r.kind == "chan":
                 return r.data
@@ -461,7 +474,7 @@ class ChatPanel(tk.Frame):
                 p, s, u, m, coll = r.data
                 st = s.status if s else "offline"
                 if hov:
-                    _round_rect(cv, 6, r.y0 + 1, w - 6, r.y1 - 1, 8, fill=blend(t.sidebar_bg, t.fg, 0.07), outline="")
+                    _round_rect(cv, 6, r.y0 + 1, w - 6, r.y1 - 1, 8, fill=mix(t.sidebar_bg, t.fg, 0.07), outline="")
                 code, color = PROTO_BADGE.get(p.protocol, ("?", t.accent))
                 _round_rect(cv, 14, r.y0 + 6, 46, r.y1 - 6, 7, fill=color, outline="")
                 cv.create_text(30, (r.y0 + r.y1) // 2, text=code, fill="#FFFFFF", font=(FONT_UI, 8, "bold"))
@@ -480,10 +493,10 @@ class ChatPanel(tk.Frame):
                 if active:
                     _round_rect(cv, 10, r.y0 + 1, w - 8, r.y1 - 1, 7, fill=t.sel_bg, outline="")
                 elif hov:
-                    _round_rect(cv, 10, r.y0 + 1, w - 8, r.y1 - 1, 7, fill=blend(t.sidebar_bg, t.fg, 0.06), outline="")
+                    _round_rect(cv, 10, r.y0 + 1, w - 8, r.y1 - 1, 7, fill=mix(t.sidebar_bg, t.fg, 0.06), outline="")
                 glyph = {"server": "\u2261", "dm": "@"}.get(kind, "#")
                 strong = (unread or mentions) and not active
-                fg = t.fg if (active or strong) else (t.fg_muted if joined else blend(t.fg_muted, t.sidebar_bg, 0.4))
+                fg = t.fg if (active or strong) else (t.fg_muted if joined else mix(t.fg_muted, t.sidebar_bg, 0.4))
                 name = _t("chat.server_tab", "Servidor") if r.name == SERVER_TAB else r.name.lstrip("#@")
                 cv.create_text(30, (r.y0 + r.y1) // 2, text=glyph, fill=t.fg_muted, font=(FONT_UI, 10, "bold"))
                 cv.create_text(44, (r.y0 + r.y1) // 2, text=ellipsize(name, 22), anchor="w", fill=fg,
@@ -802,7 +815,7 @@ class ChatPanel(tk.Frame):
         c = s.channels.get(ch)
         self._title.config(text=(s.profile.name if ch == SERVER_TAB else ch))
         topic = (c.topic if c else "") or (f"{PROTO_LABELS.get(s.profile.protocol, s.profile.protocol)} · "
-                                          f"{s.profile.host or s.profile.protocol}" if ch == SERVER_TAB else "")
+                                           f"{s.profile.host or s.profile.protocol}" if ch == SERVER_TAB else "")
         self._topic.config(text=ellipsize(topic.replace("\n", " "), 160))
         st = s.status
         txt = {"online": _t("chat.online_long", "Conectado"), "connecting": _t("chat.connecting_long", "Conectando…"),
@@ -1098,7 +1111,7 @@ class ChatPanel(tk.Frame):
             mark = {"@": "\u25CF ", "~": "\u25CF ", "&": "\u25CF ", "%": "\u25CF ", "+": "\u25CB "}.get(pfx[:1], "   ")
             self._members.insert("end", f"{mark}{nick}")
             self._members.itemconfig(i, fg=self._nick_fg(nick, self._t.sidebar_bg))
-        self._members_title.config(text=(_t("chat.members_n", "MEMBROS — {n}", n=len(items)) if items else
+        self._members_title.config(text=(_t("chat.members_n", "MEMBROS - {n}", n=len(items)) if items else
                                          _t("chat.members_u", "MEMBROS")))
 
     def _member_nick(self) -> str | None:
@@ -1179,7 +1192,7 @@ class ChatPanel(tk.Frame):
             return "break"
         n = txt.count("\n") + 1
         if n > 5 and not messagebox.askyesno(_t("chat.title", "Chat"),
-                                              _t("chat.multi_confirm", "Enviar {n} linhas de uma vez?", n=n), parent=self):
+                                             _t("chat.multi_confirm", "Enviar {n} linhas de uma vez?", n=n), parent=self):
             return "break"
         self._hist.append(txt)
         self._hist = self._hist[-100:]

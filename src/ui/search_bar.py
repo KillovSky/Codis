@@ -47,7 +47,6 @@ class _SearchEngine:
     MAX_MATCHES = 10_000
 
     def __init__(self) -> None:
-        """Inicializa o motor de busca interno da barra de pesquisa."""
         self._text_id: int = 0
         self._content: str = ""
         self._line_index: list[int] = []
@@ -218,7 +217,7 @@ class SearchBar(tk.Frame):
         Args:
             parent: Widget pai Tkinter.
             editor: Referência ao EditorPane ativo.
-            config: Instância de ConfigManager.
+            cfg: Instância de ConfigManager.
             pack_before: Widget antes do qual a barra deve ser inserida no
                 layout pack (evita ficar atrás de widgets com expand=True).
         """
@@ -274,7 +273,6 @@ class SearchBar(tk.Frame):
         self.pack_forget()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         def _ekw(width: int = 26) -> dict:
@@ -540,8 +538,6 @@ class SearchBar(tk.Frame):
         Args:
             parent: Widget pai Tkinter.
             text: Dado textual a processar.
-            cmd: Parâmetro da operação.
-            tip: Parâmetro da operação.
         """
         t = self._tmgr.theme
         b = tk.Label(
@@ -562,14 +558,6 @@ class SearchBar(tk.Frame):
         return b
 
     def _opt_btn(self, parent: tk.Widget, text: str, attr: str, tip: str) -> tk.Label:
-        """Executa 'opt btn' e retorna o resultado.
-
-        Args:
-            parent: Widget pai Tkinter.
-            text: Dado textual a processar.
-            attr: Parâmetro da operação.
-            tip: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         active = getattr(self, attr, False)
         b = tk.Label(
@@ -604,7 +592,6 @@ class SearchBar(tk.Frame):
         """Exibe tooltip para o widget indicado.
 
         Args:
-            widget: Parâmetro da operação.
             text: Dado textual a processar.
         """
         _state: dict = {"win": None, "after_id": None}
@@ -665,11 +652,6 @@ class SearchBar(tk.Frame):
         return pat
 
     def _set_find_error(self, has_error: bool) -> None:
-        """Define o valor de 'find error'.
-
-        Args:
-            has_error: Parâmetro da operação.
-        """
         if has_error == self._err_border:
             return
         self._err_border = has_error
@@ -710,13 +692,11 @@ class SearchBar(tk.Frame):
 
         sel_start, sel_end = 0, -1
         if self._sel_mode:
-            try:
+            with contextlib.suppress(tk.TclError):
                 s_idx = editor.text.index(tk.SEL_FIRST)
                 e_idx = editor.text.index(tk.SEL_LAST)
                 sel_start = self._tk_to_offset(content, s_idx)
                 sel_end = self._tk_to_offset(content, e_idx)
-            except tk.TclError:
-                pass
 
         raw_matches = self._engine.search(pat, sel_start, sel_end)
         count = len(raw_matches)
@@ -749,12 +729,6 @@ class SearchBar(tk.Frame):
 
     @staticmethod
     def _tk_to_offset(content: str, tk_idx: str) -> int:
-        """Executa 'tk to offset' e retorna o resultado.
-
-        Args:
-            content: Dado textual a processar.
-            tk_idx: Parâmetro da operação.
-        """
         try:
             parts = tk_idx.split(".")
             ln = int(parts[0]) - 1
@@ -765,12 +739,6 @@ class SearchBar(tk.Frame):
             return 0
 
     def _update_progress(self, current: int, total: int) -> None:
-        """Atualiza 'progress'.
-
-        Args:
-            current: Parâmetro da operação.
-            total: Parâmetro da operação.
-        """
         if not self._prog_canvas:
             return
         with contextlib.suppress(tk.TclError):
@@ -784,11 +752,6 @@ class SearchBar(tk.Frame):
                 )
 
     def _jump_to(self, idx: int) -> None:
-        """Executa a operação 'jump to'.
-
-        Args:
-            idx: Índice do item.
-        """
         editor = self._get_editor()
         if not editor or not self._matches:
             return
@@ -818,13 +781,6 @@ class SearchBar(tk.Frame):
         self._flash_match(editor, ts, te)
 
     def _flash_match(self, editor: Any, ts: str, te: str) -> None:
-        """Executa a operação 'flash match'.
-
-        Args:
-            editor: Parâmetro da operação.
-            ts: Parâmetro da operação.
-            te: Parâmetro da operação.
-        """
         t = self._tmgr.theme
         flash_tag = "_search_flash"
         with contextlib.suppress(tk.TclError):
@@ -883,12 +839,6 @@ class SearchBar(tk.Frame):
         )
 
     def _smart_replace(self, original: str, repl: str) -> str:
-        """Executa 'smart replace' e retorna o resultado.
-
-        Args:
-            original: Parâmetro da operação.
-            repl: Parâmetro da operação.
-        """
         if self._case_transform:
             if self._case_transform == "upper":
                 return repl.upper()
@@ -1099,11 +1049,6 @@ class SearchBar(tk.Frame):
             self._on_find_files(self._find_var.get())
 
     def _toggle_opt(self, attr: str) -> None:
-        """Executa a operação 'toggle opt'.
-
-        Args:
-            attr: Parâmetro da operação.
-        """
         if attr in self._opt_btns:
             self._opt_btns[attr].event_generate("<Button-1>")
         else:
@@ -1118,16 +1063,10 @@ class SearchBar(tk.Frame):
         return "break"
 
     def _set_case_transform(self, val: str) -> None:
-        """Define o valor de 'case transform'.
-
-        Args:
-            val: Valor a definir ou processar.
-        """
         self._case_transform = val
         self._update_ct_btns()
 
     def _update_ct_btns(self) -> None:
-        """Atualiza 'ct btns'."""
         t = self._tmgr.theme
         for v, b in self._ct_btns.items():
             active = v == self._case_transform
@@ -1137,7 +1076,6 @@ class SearchBar(tk.Frame):
             )
 
     def _update_hint(self) -> None:
-        """Atualiza 'hint'."""
         if not self._hint_lbl:
             return
         parts = []
@@ -1165,7 +1103,6 @@ class SearchBar(tk.Frame):
         self._update_replace_row()
 
     def _update_replace_row(self) -> None:
-        """Atualiza 'replace row'."""
         t = self._tmgr.theme
         if self._replace_open:
             self._repl_row.pack(fill="x", padx=8, pady=(1, 1))
@@ -1181,11 +1118,6 @@ class SearchBar(tk.Frame):
                 self._repl_toggle.config(bg=t.btn_bg, fg=t.fg_muted)
 
     def _add_history_find(self, q: str) -> None:
-        """Executa a operação 'add history find'.
-
-        Args:
-            q: Parâmetro da operação.
-        """
         if not q:
             return
         if q in self._find_history:
@@ -1196,11 +1128,6 @@ class SearchBar(tk.Frame):
         self._find_hist_pos = -1
 
     def _add_history_repl(self, q: str) -> None:
-        """Executa a operação 'add history repl'.
-
-        Args:
-            q: Parâmetro da operação.
-        """
         if not q:
             return
         if q in self._repl_history:
@@ -1211,11 +1138,6 @@ class SearchBar(tk.Frame):
         self._repl_hist_pos = -1
 
     def _hist_find_up(self, _e: Any = None) -> str:
-        """Executa 'hist find up' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if not self._find_history:
             return "break"
         self._find_hist_pos = min(
@@ -1225,11 +1147,6 @@ class SearchBar(tk.Frame):
         return "break"
 
     def _hist_find_down(self, _e: Any = None) -> str:
-        """Executa 'hist find down' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if self._find_hist_pos <= 0:
             self._find_hist_pos = -1
             return "break"
@@ -1239,11 +1156,6 @@ class SearchBar(tk.Frame):
         return "break"
 
     def _hist_repl_up(self, _e: Any = None) -> str:
-        """Executa 'hist repl up' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if not self._repl_history:
             return "break"
         self._repl_hist_pos = min(
@@ -1253,11 +1165,6 @@ class SearchBar(tk.Frame):
         return "break"
 
     def _hist_repl_down(self, _e: Any = None) -> str:
-        """Executa 'hist repl down' e retorna o resultado.
-
-        Args:
-            _e: Parâmetro da operação.
-        """
         if self._repl_hist_pos <= 0:
             self._repl_hist_pos = -1
             return "break"

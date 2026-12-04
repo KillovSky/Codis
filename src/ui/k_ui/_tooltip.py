@@ -41,7 +41,6 @@ class KHoverTooltip:
     _PANEL_H = 100
 
     def __init__(self, canvas: tk.Canvas, dark: bool = True) -> None:
-        """Inicializa o tooltip hover da KUI."""
         self._cv = canvas
         self._dark = dark
         self._areas: list[dict] = []
@@ -155,7 +154,6 @@ class KHoverTooltip:
 
         Args:
             key: Chave de identificação.
-            _kw: Parâmetro da operação.
         """
         if not self._cv.winfo_exists():
             return
@@ -342,13 +340,6 @@ class KHoverTooltip:
 
     @staticmethod
     def _in_area(mx: float, my: float, area: dict) -> bool:
-        """Executa 'in area' e retorna o resultado.
-
-        Args:
-            mx: Parâmetro da operação.
-            my: Parâmetro da operação.
-            area: Parâmetro da operação.
-        """
         if area["kind"] == "circle":
             dx = mx - area["cx"]
             dy = my - area["cy"]

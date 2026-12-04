@@ -491,6 +491,7 @@ class CodeFolding:
         self._lang = lang
         self._regions: list[FoldRegion] = []
         self._after_id: str | None = None
+        self._suspended = False
         self._configure_tags()
         self._bind_events()
 
@@ -511,6 +512,23 @@ class CodeFolding:
         self._txt.bind("<<Modified>>", self._schedule_scan, add=True)
         self._txt.bind("<FocusIn>", self._schedule_scan, add=True)
 
+    def suspend(self, flag: bool) -> None:
+        """Pausa (ou retoma) a detecção de regiões.
+
+        Em arquivos grandes o scan lê o documento inteiro a cada pausa na digitação, então o
+        editor o suspende enquanto o modo de arquivo grande estiver ativo.
+        """
+        self._suspended = flag
+        if not flag:
+            return
+        if self._after_id:
+            with contextlib.suppress(tk.TclError):
+                self._txt.after_cancel(self._after_id)
+            self._after_id = None
+        if self._regions:
+            self._regions = []
+            self._notify_gutter()
+
     def set_lang(self, lang: str) -> None:
         """Define a linguagem ativa e dispara um novo scan de regiões.
 
@@ -529,6 +547,8 @@ class CodeFolding:
                    de digitação e ``80`` após fold/unfold para que os ícones do
                    gutter atualizem antes do próximo pressionamento de tecla.
         """
+        if self._suspended:
+            return
         if self._after_id:
             with contextlib.suppress(tk.TclError):
                 self._txt.after_cancel(self._after_id)
@@ -545,7 +565,7 @@ class CodeFolding:
         como ``surviving_folded`` para que seus ícones no gutter permaneçam visíveis.
         """
         self._after_id = None
-        if not self._txt.winfo_exists():
+        if self._suspended or not self._txt.winfo_exists():
             return
         try:
             content = self._txt.get("1.0", "end-1c")

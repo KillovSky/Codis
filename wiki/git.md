@@ -1,4 +1,4 @@
-# 🌿 Git
+# Git
 
 O Codis possui integração Git nativa completa através do `GitPanel` (`src/ui/git_panel.py`). Nenhuma extensão adicional é necessária.
 
@@ -15,13 +15,12 @@ O Codis detecta automaticamente se o workspace é um repositório Git. Se não f
 
 ## Abrindo o Painel Git
 
-Existem três formas:
+Existem quatro formas:
 
-1. **Activity Bar** → ícone 🌿 (Source Control)
-2. **Barra de Status** → clique no nome da branch (ex: `🌿 main · 3↑`)
-3. **Menu Exibir → Git**
-
-> O ícone 🌿 na Activity Bar exibe o rótulo "Ctrl+Shift+G", mas esse atalho de teclado não tem keybind funcional vinculado no código atual (mesma situação de [Problemas](linting.md#nota-técnica) e [SSH Remoto](remote-ssh.md) - o rótulo da Activity Bar nem sempre reflete um bind real). Use o menu ou clique no ícone diretamente.
+1. **Atalho** `Ctrl+Shift+G`
+2. **Activity Bar** → ícone 🌿 (Source Control)
+3. **Barra de Status** → clique no nome da branch (ex: `🌿 main · 3↑`)
+4. **Menu Exibir → Barra Lateral → Git**
 
 O painel Git existe em dois lugares:
 - **Sidebar** - painel principal de controle de versão.

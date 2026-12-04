@@ -39,11 +39,11 @@ class ActivityBar(tk.Frame):
         ("extensions", "🔌", "actbar.extensions", "Ctrl+Shift+X"),
         ("ia", "[IA]", "actbar.ia", "Ctrl+Shift+A"),
         ("outline", "🔷", "actbar.outline", ""),
-        ("bookmarks", "🔖", "actbar.bookmarks", "F2"),
+        ("bookmarks", "🔖", "actbar.bookmarks", "Ctrl+Shift+B"),
         ("scratchpad", "📝", "actbar.scratchpad", "Ctrl+Shift+N"),
         ("problems", "⚠ ", "actbar.problems", "Ctrl+Shift+M"),
         ("remote_ssh", "🗂", "actbar.remote_ssh", "Ctrl+Shift+H"),
-        ("chat", "💬", "actbar.chat", "Ctrl+Shift+T"),
+        ("chat", "💬", "actbar.chat", "Ctrl+Alt+L"),
         ("collab", "🤝", "actbar.collab", ""),
         ("accessibility", "♿", "actbar.accessibility", "Ctrl+Shift+U"),
     ]
@@ -85,7 +85,7 @@ class ActivityBar(tk.Frame):
 
         Args:
             parent: Widget pai Tkinter.
-            config: Instância de ConfigManager.
+            cfg: Instância de ConfigManager.
             on_panel_change: Callback(panel_id) invocado ao mudar o painel ativo.
         """
         t = tmgr.theme
@@ -117,11 +117,9 @@ class ActivityBar(tk.Frame):
         if self._cfg:
             raw = self._cfg.get("actbar_visible_items", None)
             if raw and isinstance(raw, (list, str)):
-                try:
+                with contextlib.suppress(json.JSONDecodeError, ValueError):
                     items = json.loads(raw) if isinstance(raw, str) else raw
                     return set(items)
-                except (json.JSONDecodeError, ValueError):
-                    pass
         return set(self._DEFAULT_VISIBLE)
 
     def _save_visible(self) -> None:
@@ -382,7 +380,6 @@ class ActivityBar(tk.Frame):
         win.focus_set()
 
     def _build(self) -> None:
-        """Constrói os widgets e layout interno do componente."""
         t = self._tmgr.theme
 
         for child in self.winfo_children():
@@ -630,6 +627,15 @@ class ActivityBar(tk.Frame):
         if key in self._visible:
             self._add_item(self._top_frame, key, icon, label, "")
 
+    def remove_plugin_item(self, key: str) -> None:
+        """Remove da activity bar o item de um plugin."""
+        self._plugin_items = [item for item in self._plugin_items if item[0] != key]
+        self._visible.discard(key)
+        entry = self._item_entries.pop(key, None)
+        if entry is not None:
+            with contextlib.suppress(tk.TclError):
+                entry[0].destroy()
+
     def _toggle_customise(self) -> None:
         """Alterna a visibilidade do painel de personalização da barra."""
         if self._customise_win and self._customise_win.winfo_exists():
@@ -787,24 +793,16 @@ class ActivityBar(tk.Frame):
                        w=reset_btn: w.config(fg=t.fg_muted))
 
         win.update_idletasks()
-        try:
+        with contextlib.suppress(tk.TclError):
             x = self.winfo_rootx() + self.winfo_width() + 2
             y = self.winfo_rooty() + self.winfo_height() - win.winfo_reqheight() - 10
             y = max(y, self.winfo_rooty())
             win.geometry(f"+{x}+{y}")
-        except tk.TclError:
-            pass
 
         win.bind("<FocusOut>", lambda _: win.destroy()
                  if win.winfo_exists() else None)
 
     def _toggle_item(self, key: str, visible: bool) -> None:
-        """Executa a operação 'toggle item'.
-
-        Args:
-            key: Chave de identificação.
-            visible: True para habilitar, False para desabilitar.
-        """
         if visible:
             self._visible.add(key)
         else:

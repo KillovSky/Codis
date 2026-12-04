@@ -73,13 +73,11 @@ def _retry_grab(win: tk.Toplevel, *, retry_ms: int, attempts_left: int) -> None:
         """Reavalia a visibilidade da janela e tenta o grab novamente."""
         if not win.winfo_exists():
             return
-        try:
+        with contextlib.suppress(tk.TclError):
             win.update_idletasks()
             if win.winfo_viewable():
                 win.grab_set()
                 return
-        except tk.TclError:
-            pass
         _retry_grab(win, retry_ms=retry_ms, attempts_left=attempts_left - 1)
 
     with contextlib.suppress(Exception):

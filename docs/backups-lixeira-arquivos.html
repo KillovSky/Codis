@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,10 +104,10 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-backups-lixeira--arquivos-compactados">🗄️ Backups, Lixeira &amp; Arquivos Compactados<a class="anchor" href="#-backups-lixeira--arquivos-compactados" aria-label="Link para esta seção">#</a></h1>
+<h1 id="backups-lixeira--arquivos-compactados">Backups, Lixeira &amp; Arquivos Compactados<a class="anchor" href="#backups-lixeira--arquivos-compactados" aria-label="Link para esta seção">#</a></h1>
 <p>Três recursos do Codis lidam com a segurança e o histórico de arquivos fora do controle de versão Git: <strong>File Timeline</strong> (snapshots automáticos), o <strong>Gerenciador de Lixeira</strong> (exclusão segura) e o <strong>Visualizador de Arquivos Compactados</strong> (ZIP/RAR/7z/TAR).</p>
 <hr />
-<h2 id="-file-timeline-srcuifile_timelinepy">🕒 File Timeline (<code>src/ui/file_timeline.py</code>)<a class="anchor" href="#-file-timeline-srcuifile_timelinepy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="file-timeline-srcuifile_timelinepy">File Timeline (<code>src/ui/file_timeline.py</code>)<a class="anchor" href="#file-timeline-srcuifile_timelinepy" aria-label="Link para esta seção">#</a></h2>
 <p>Acesso: menu <strong>Exibir → Painéis → File Timeline</strong>.</p>
 <p>Exibe o histórico de snapshots automáticos de um arquivo aberto, permitindo restaurar versões anteriores <strong>sem depender do Git</strong>. Útil em arquivos fora de um repositório, ou quando você quer voltar a um estado anterior sem criar um commit.</p>
 <h3 id="como-funciona">Como funciona<a class="anchor" href="#como-funciona" aria-label="Link para esta seção">#</a></h3>
@@ -122,7 +124,7 @@
 <li>Funciona em qualquer arquivo de texto, mesmo fora de um workspace versionado</li>
 </ul>
 <hr />
-<h2 id="-gerenciador-de-lixeira-srcuitrash_managerpy">🗑️ Gerenciador de Lixeira (<code>src/ui/trash_manager.py</code>)<a class="anchor" href="#-gerenciador-de-lixeira-srcuitrash_managerpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="gerenciador-de-lixeira-srcuitrash_managerpy">Gerenciador de Lixeira (<code>src/ui/trash_manager.py</code>)<a class="anchor" href="#gerenciador-de-lixeira-srcuitrash_managerpy" aria-label="Link para esta seção">#</a></h2>
 <p>A exclusão de arquivos pelo Codis (no Explorer, por exemplo) usa um destes destinos, definido em <code>trash_backend</code> (Configurações → Destino da Lixeira):</p>
 <ol>
 <li><strong><code>workspace</code></strong> (padrão): move o item para <code>&lt;projeto&gt;/.codis_trash/</code> com um <code>rename</code> atômico no mesmo volume - instantâneo mesmo para arquivos enormes e nunca vira cópia entre discos. A pasta tem seu próprio <code>.gitignore</code> e <code>.meta.json</code> com os metadados (caminho de origem, data de exclusão).</li>
@@ -142,7 +144,7 @@ TrashManager.delete(path)                    # envia para a lixeira
 TrashManager.delete(path, permanent=True)    # exclusão definitiva
 </code></pre>
 <hr />
-<h2 id="-visualizador-de-arquivos-compactados-srcuiarchive_panelpy">📦 Visualizador de Arquivos Compactados (<code>src/ui/archive_panel.py</code>)<a class="anchor" href="#-visualizador-de-arquivos-compactados-srcuiarchive_panelpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="visualizador-de-arquivos-compactados-srcuiarchive_panelpy">Visualizador de Arquivos Compactados (<code>src/ui/archive_panel.py</code>)<a class="anchor" href="#visualizador-de-arquivos-compactados-srcuiarchive_panelpy" aria-label="Link para esta seção">#</a></h2>
 <p>Permite explorar o conteúdo de arquivos compactados sem precisar extraí-los manualmente primeiro.</p>
 <h3 id="formatos-suportados">Formatos suportados<a class="anchor" href="#formatos-suportados" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
@@ -179,7 +181,7 @@ TrashManager.delete(path, permanent=True)    # exclusão definitiva
 <li>Barra de status mostra o tamanho comprimido comparado ao tamanho real de cada item, útil para identificar arquivos grandes dentro do pacote antes de extrair</li>
 </ul>
 <hr />
-<h2 id="-visualizador-de-pré-tema-srcuitheme_preview_panelpy">🎨 Visualizador de Pré-Tema (<code>src/ui/theme_preview_panel.py</code>)<a class="anchor" href="#-visualizador-de-pré-tema-srcuitheme_preview_panelpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="visualizador-de-pré-tema-srcuitheme_preview_panelpy">Visualizador de Pré-Tema (<code>src/ui/theme_preview_panel.py</code>)<a class="anchor" href="#visualizador-de-pré-tema-srcuitheme_preview_panelpy" aria-label="Link para esta seção">#</a></h2>
 <p>Painel de pré-visualização de temas estilo wizard, usado antes de confirmar a troca de tema - ver detalhes completos em <a href="temas.html#pr%C3%A9-visualiza%C3%A7%C3%A3o-antes-de-aplicar">Temas</a>.</p>
 <ul>
 <li>Grade de cartões com todos os temas disponíveis (nome + ícone indicando dark/light)</li>
@@ -200,10 +202,10 @@ TrashManager.delete(path, permanent=True)    # exclusão definitiva
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#-file-timeline-srcuifile_timelinepy">File Timeline (src/ui/file_timeline.py)</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l3"><a href="#quando-usar">Quando usar</a></li><li class="l2"><a href="#-gerenciador-de-lixeira-srcuitrash_managerpy">Gerenciador de Lixeira (src/ui/trash_manager.py)</a></li><li class="l3"><a href="#painel-da-lixeira">Painel da lixeira</a></li><li class="l3"><a href="#uso-programático-para-quem-desenvolve-plugins">Uso programático (para quem desenvolve plugins)</a></li><li class="l2"><a href="#-visualizador-de-arquivos-compactados-srcuiarchive_panelpy">Visualizador de Arquivos Compactados (src/ui/archive_panel.py)</a></li><li class="l3"><a href="#formatos-suportados">Formatos suportados</a></li><li class="l3"><a href="#interface">Interface</a></li><li class="l2"><a href="#-visualizador-de-pré-tema-srcuitheme_preview_panelpy">Visualizador de Pré-Tema (src/ui/theme_preview_panel.py)</a></li></ul>
+    <ul><li class="l2"><a href="#file-timeline-srcuifile_timelinepy">File Timeline (src/ui/file_timeline.py)</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l3"><a href="#quando-usar">Quando usar</a></li><li class="l2"><a href="#gerenciador-de-lixeira-srcuitrash_managerpy">Gerenciador de Lixeira (src/ui/trash_manager.py)</a></li><li class="l3"><a href="#painel-da-lixeira">Painel da lixeira</a></li><li class="l3"><a href="#uso-programático-para-quem-desenvolve-plugins">Uso programático (para quem desenvolve plugins)</a></li><li class="l2"><a href="#visualizador-de-arquivos-compactados-srcuiarchive_panelpy">Visualizador de Arquivos Compactados (src/ui/archive_panel.py)</a></li><li class="l3"><a href="#formatos-suportados">Formatos suportados</a></li><li class="l3"><a href="#interface">Interface</a></li><li class="l2"><a href="#visualizador-de-pré-tema-srcuitheme_preview_panelpy">Visualizador de Pré-Tema (src/ui/theme_preview_panel.py)</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

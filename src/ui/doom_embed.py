@@ -336,7 +336,7 @@ def launch_external(plan: DoomPlan) -> subprocess.Popen | None:
     """Fallback: inicia o DOOM em janela própria (sem embutir)."""
     argv = build_argv(plan.engine, plan.family, plan.iwad, 960, 600, plan.extra_args)
     try:
-        return subprocess.Popen(  # noqa: S603
+        return subprocess.Popen(
             argv,
             cwd=str(plan.engine.parent),
             env=_child_env(),

@@ -26,7 +26,6 @@ from typing import Any
 
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
-from src.ui.grab_safe import safe_grab_set
 
 logger = logging.getLogger(__name__)
 
@@ -118,20 +117,6 @@ _RISK_COLORS = {
     ActionRisk.MEDIUM: "#ff9800",
     ActionRisk.HIGH: "#f44336",
     ActionRisk.CRITICAL: "#9c27b0",
-}
-_RISK_PERM_LABEL_KEYS = {
-    ActionRisk.SAFE: "ia.perm_safe_label",
-    ActionRisk.LOW: "ia.perm_low_label",
-    ActionRisk.MEDIUM: "ia.perm_medium_label",
-    ActionRisk.HIGH: "ia.perm_high_label",
-    ActionRisk.CRITICAL: "ia.perm_critical_label",
-}
-_RISK_PERM_DESC_KEYS = {
-    ActionRisk.SAFE: "ia.perm_safe_desc",
-    ActionRisk.LOW: "ia.perm_low_desc",
-    ActionRisk.MEDIUM: "ia.perm_medium_desc",
-    ActionRisk.HIGH: "ia.perm_high_desc",
-    ActionRisk.CRITICAL: "ia.perm_critical_desc",
 }
 
 
@@ -277,7 +262,7 @@ def build_action_description(tool_name: str, args: dict[str, Any]) -> tuple[str,
         try:
             return builder(args)
         except Exception:
-            logger.debug("Suppressed error", exc_info=True)
+            logger.debug("build_action_description: erro ignorado", exc_info=True)
     args_str = "\n".join(f"  {k}: {str(v)[:100]}" for k, v in args.items())
     return (_t("ia.tool_running_label", icon="⚙️", name=tool_name), args_str)
 
@@ -296,7 +281,6 @@ class ActionHistoryEntry:
     )
 
     def __init__(self, tool_name, args, risk, description, result, approved, timestamp):
-        """Inicializa a entrada de ação pendente com todos os metadados necessários."""
         self.tool_name = tool_name
         self.args = args
         self.risk = risk
@@ -686,161 +670,3 @@ class ActionHistoryPanel(tk.Frame):
         """Atualiza textos do painel quando o locale é alterado em runtime."""
         self._hdr_lbl.config(text=_t("ia.history_title"))
         self._clear_lbl.config(text=_t("ia.history_clear"))
-
-
-class _PermissionsPanel(tk.Toplevel):
-    """Painel de configuração de permissões automáticas da IA."""
-
-    def __init__(
-        self,
-        parent: tk.Widget,
-        tmgr: Any,
-        auto_levels: set[ActionRisk],
-        on_save: Callable[[set[ActionRisk]], None],
-    ) -> None:
-        """Abre o diálogo modal de permissões; bloqueia até o usuário fechar.
-
-        Args:
-            auto_levels: Níveis de risco atualmente aprovados automaticamente.
-            on_save:     Callback chamado com o novo conjunto de níveis ao salvar.
-        """
-        super().__init__(parent)
-        t = tmgr.theme
-        self.title(_t("ia.perm_title"))
-        self.configure(bg=t.panel_bg)
-        self.resizable(False, False)
-        self.transient(parent)
-        safe_grab_set(self)
-        self._on_save = on_save
-
-        tk.Label(
-            self,
-            text=_t("ia.perm_heading"),
-            bg=t.panel_bg,
-            fg=t.fg,
-            font=(FONT_UI, 11, "bold"),
-        ).pack(anchor="w", padx=16, pady=(12, 4))
-        tk.Label(
-            self,
-            text=_t("ia.perm_subtitle"),
-            bg=t.panel_bg,
-            fg=t.fg_muted,
-            font=(FONT_UI, 8),
-            wraplength=380,
-        ).pack(anchor="w", padx=16, pady=(0, 8))
-        tk.Frame(self, bg=t.border, height=1).pack(fill="x")
-
-        self._vars: dict[ActionRisk, tk.BooleanVar] = {}
-        form = tk.Frame(self, bg=t.panel_bg, padx=16, pady=8)
-        form.pack(fill="x")
-
-        for risk in ActionRisk:
-            var = tk.BooleanVar(value=risk in auto_levels)
-            self._vars[risk] = var
-            row = tk.Frame(form, bg=t.panel_bg)
-            row.pack(fill="x", pady=3)
-            label_key = _RISK_PERM_LABEL_KEYS[risk]
-            desc_key = _RISK_PERM_DESC_KEYS[risk]
-            tk.Checkbutton(
-                row,
-                variable=var,
-                text=_t(label_key),
-                bg=t.panel_bg,
-                fg=t.fg,
-                activebackground=t.panel_bg,
-                selectcolor=t.sel_bg,
-                font=(FONT_UI, 9, "bold"),
-                cursor="hand2",
-            ).pack(anchor="w")
-            tk.Label(
-                row,
-                text=f"    {_t(desc_key)}",
-                bg=t.panel_bg,
-                fg=t.fg_muted,
-                font=(FONT_UI, 8),
-                justify="left",
-                wraplength=360,
-            ).pack(anchor="w")
-
-        tk.Frame(self, bg=t.border, height=1).pack(fill="x")
-
-        preset_row = tk.Frame(self, bg=t.panel_bg, padx=16, pady=6)
-        preset_row.pack(fill="x")
-        tk.Label(
-            preset_row,
-            text=_t("ia.perm_preset"),
-            bg=t.panel_bg,
-            fg=t.fg_muted,
-            font=(FONT_UI, 8),
-        ).pack(side="left")
-
-        def _preset_readonly():
-            for r, v in self._vars.items():
-                v.set(r == ActionRisk.SAFE)
-
-        def _preset_trusted():
-            for r, v in self._vars.items():
-                v.set(r in (ActionRisk.SAFE, ActionRisk.LOW, ActionRisk.MEDIUM))
-
-        def _preset_full():
-            for v in self._vars.values():
-                v.set(True)
-
-        for key, fn in [
-            ("ia.perm_preset_readonly", _preset_readonly),
-            ("ia.perm_preset_trusted", _preset_trusted),
-            ("ia.perm_preset_full", _preset_full),
-        ]:
-            tk.Button(
-                preset_row,
-                text=_t(key),
-                command=fn,
-                bg=t.btn_bg,
-                fg=t.fg,
-                relief="flat",
-                padx=6,
-                pady=2,
-                font=(FONT_UI, 8),
-                cursor="hand2",
-            ).pack(side="left", padx=3)
-
-        btns = tk.Frame(self, bg=t.panel_bg, padx=16, pady=8)
-        btns.pack(fill="x")
-        tk.Button(
-            btns,
-            text=_t("ia.perm_cancel"),
-            command=self.destroy,
-            bg=t.btn_bg,
-            fg=t.fg,
-            relief="flat",
-            padx=10,
-            pady=4,
-            font=(FONT_UI, 9),
-            cursor="hand2",
-        ).pack(side="right", padx=4)
-        tk.Button(
-            btns,
-            text=_t("ia.perm_save"),
-            command=self._save,
-            bg=getattr(t, "accent", "#4fc3f7"),
-            fg="#ffffff",
-            relief="flat",
-            padx=10,
-            pady=4,
-            font=(FONT_UI, 9, "bold"),
-            cursor="hand2",
-        ).pack(side="right")
-
-        self.update_idletasks()
-        pw = parent.winfo_rootx() + parent.winfo_width() // 2
-        ph = parent.winfo_rooty() + parent.winfo_height() // 2
-        self.geometry(
-            f"+{pw - self.winfo_width() // 2}+{ph - self.winfo_height() // 2}"
-        )
-        self.wait_window()
-
-    def _save(self) -> None:
-        """Coleta os checkboxes marcados, chama on_save e fecha o diálogo."""
-        approved = {r for r, v in self._vars.items() if v.get()}
-        self._on_save(approved)
-        self.destroy()

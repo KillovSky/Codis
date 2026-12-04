@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-temas">🎨 Temas<a class="anchor" href="#-temas" aria-label="Link para esta seção">#</a></h1>
+<h1 id="temas">Temas<a class="anchor" href="#temas" aria-label="Link para esta seção">#</a></h1>
 <p>O Codis possui um sistema de temas completo com suporte a modos claro e escuro, além de suporte a temas criados por plugins.</p>
 <hr />
 <h2 id="temas-built-in">Temas Built-in<a class="anchor" href="#temas-built-in" aria-label="Link para esta seção">#</a></h2>
@@ -303,9 +305,7 @@
 </tr>
 </tbody>
 </table></div>
-<blockquote>
-<p>O texto principal do editor usa <code>fg</code> (não existe um <code>editor_fg</code> separado no dataclass <code>Theme</code>, apesar de mencionado no docstring interno de <code>base.py</code> - trata-se de uma referência desatualizada no comentário do código-fonte).</p>
-</blockquote>
+<p>O texto principal do editor usa <code>fg</code>.</p>
 <h3 id="grupo-sidebar-e-activity-bar">Grupo: Sidebar e Activity Bar<a class="anchor" href="#grupo-sidebar-e-activity-bar" aria-label="Link para esta seção">#</a></h3>
 <div class="table-wrap"><table>
 <thead>
@@ -596,7 +596,7 @@ def activate(api: PluginAPI) -&gt; None:
     <ul><li class="l2"><a href="#temas-built-in">Temas Built-in</a></li><li class="l2"><a href="#como-trocar-de-tema">Como Trocar de Tema</a></li><li class="l3"><a href="#modos-de-aplicação">Modos de Aplicação</a></li><li class="l2"><a href="#pré-visualização-antes-de-aplicar">Pré-visualização antes de aplicar</a></li><li class="l2"><a href="#estrutura-de-um-tema">Estrutura de um Tema</a></li><li class="l3"><a href="#grupo-janela-principal">Grupo: Janela Principal</a></li><li class="l3"><a href="#grupo-editor">Grupo: Editor</a></li><li class="l3"><a href="#grupo-sidebar-e-activity-bar">Grupo: Sidebar e Activity Bar</a></li><li class="l3"><a href="#grupo-abas">Grupo: Abas</a></li><li class="l3"><a href="#grupo-painéis-e-flutuantes">Grupo: Painéis e Flutuantes</a></li><li class="l3"><a href="#grupo-seleção-e-inputs">Grupo: Seleção e Inputs</a></li><li class="l3"><a href="#grupo-botões">Grupo: Botões</a></li><li class="l3"><a href="#grupo-scrollbar">Grupo: Scrollbar</a></li><li class="l3"><a href="#grupo-diagnósticos">Grupo: Diagnósticos</a></li><li class="l3"><a href="#grupo-syntax-highlighting">Grupo: Syntax Highlighting</a></li><li class="l2"><a href="#criando-um-tema-customizado">Criando um Tema Customizado</a></li><li class="l3"><a href="#método-1-via-plugin">Método 1: Via Plugin</a></li><li class="l3"><a href="#sobre-codisthemes">Sobre ~/.codis/themes/</a></li><li class="l2"><a href="#compatibilidade-hidpi-windows">Compatibilidade HiDPI (Windows)</a></li><li class="l2"><a href="#tema-k-ui">Tema K-UI</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

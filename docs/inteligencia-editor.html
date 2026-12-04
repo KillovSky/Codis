@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,13 +104,13 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-inteligência-do-editor">🧠 Inteligência do Editor<a class="anchor" href="#-inteligência-do-editor" aria-label="Link para esta seção">#</a></h1>
+<h1 id="inteligência-do-editor">Inteligência do Editor<a class="anchor" href="#inteligência-do-editor" aria-label="Link para esta seção">#</a></h1>
 <p>Esta página documenta os recursos de produtividade do editor que vão além do realce de sintaxe básico: edição multi-cursor, dicas inteligentes, ferramentas de foco visual e os dois recursos <strong>exclusivos do Codis</strong> - Code Rhythm e Edit Heatmap, que não existem em nenhum outro editor mainstream.</p>
 <blockquote>
 <p>Para Syntax Highlighting, Autocomplete, Snippets, Minimap, Code Folding e demais fundamentos, ver <a href="editor.html">Editor</a>.</p>
 </blockquote>
 <hr />
-<h2 id="-multi-cursor-srceditormulti_cursorpy">🖊️ Multi-Cursor (<code>src/editor/multi_cursor.py</code>)<a class="anchor" href="#-multi-cursor-srceditormulti_cursorpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="multi-cursor-srceditormulti_cursorpy">Multi-Cursor (<code>src/editor/multi_cursor.py</code>)<a class="anchor" href="#multi-cursor-srceditormulti_cursorpy" aria-label="Link para esta seção">#</a></h2>
 <p>Edição simultânea em múltiplos pontos do texto, no estilo VS Code / Sublime Text / JetBrains.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -140,16 +142,11 @@
 </tr>
 </tbody>
 </table></div>
-<blockquote>
-<p><strong>Importante:</strong> <code>Ctrl+D</code> tem dois comportamentos diferentes dependendo do estado do Multi-Cursor. Com o Multi-Cursor <strong>inativo</strong> (estado padrão), <code>Ctrl+D</code> duplica a linha atual (veja <a href="editor.html">Editor</a>). Assim que o Multi-Cursor é ativado, o mesmo atalho passa a selecionar a próxima ocorrência da palavra - o handler do Multi-Cursor intercepta o evento antes do handler de duplicar linha.</p>
-</blockquote>
+<p>Com o Multi-Cursor <strong>inativo</strong> (estado padrão), <code>Ctrl+D</code> duplica a linha atual (veja <a href="editor.html">Editor</a>); ao ativá-lo, o mesmo atalho passa a selecionar a próxima ocorrência da palavra.</p>
 <p>Internamente, cada cursor extra mantém sua própria &quot;âncora&quot; (um índice do Tk armazenado como tag). Ao digitar ou apagar texto, a ação é replicada em todos os cursores ativos simultaneamente. Os cursores extras são desenhados como marcas coloridas diretamente no widget <code>Text</code>, e um indicador na barra de status (<code>MultiCursorStatusIndicator</code>) mostra quantos cursores estão ativos no momento.</p>
 <p>Pode ser ligado/desligado via <strong>Ferramentas → Workspace &amp; Editor → Multi-Cursor</strong> ou <code>Ctrl+Alt+M</code>.</p>
-<blockquote>
-<p>No código-fonte existem dois binds tecnicamente distintos: <code>&lt;Control-Alt-m&gt;</code> (minúsculo) para o toggle do Multi-Cursor e <code>&lt;Control-Alt-M&gt;</code> (maiúsculo, ou seja, com Shift também pressionado) para abrir o Gerenciador de Processos. Tkinter trata essas sequências como eventos diferentes, mas a forma como o sistema operacional gera maiúscula/minúscula com <code>Alt</code> pressionado pode variar entre plataformas e layouts de teclado. Se <code>Ctrl+Alt+M</code> abrir o Gerenciador de Processos em vez de alternar o Multi-Cursor (ou vice-versa), use o menu <strong>Ferramentas → Workspace &amp; Editor → Multi-Cursor</strong> como alternativa confiável.</p>
-</blockquote>
 <hr />
-<h2 id="-smart-selection-srceditorsmart_selectionpy">🔭 Smart Selection (<code>src/editor/smart_selection.py</code>)<a class="anchor" href="#-smart-selection-srceditorsmart_selectionpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="smart-selection-srceditorsmart_selectionpy">Smart Selection (<code>src/editor/smart_selection.py</code>)<a class="anchor" href="#smart-selection-srceditorsmart_selectionpy" aria-label="Link para esta seção">#</a></h2>
 <p>Expansão e contração de seleção semântica, equivalente ao &quot;Expand/Shrink Selection&quot; do VS Code.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -161,7 +158,7 @@
 <tbody>
 <tr>
 <td>Expandir seleção (palavra → expressão → linha → bloco → função → arquivo)</td>
-<td><code>Alt+Shift+→</code> ou <code>Ctrl+Shift+A</code></td>
+<td><code>Alt+Shift+→</code></td>
 </tr>
 <tr>
 <td>Contrair para o nível anterior</td>
@@ -171,7 +168,7 @@
 </table></div>
 <p>A expansão é feita por análise de tokens e delimitadores no texto puro - <strong>não depende de AST</strong>, então funciona em qualquer linguagem, mesmo sem suporte LSP. A contração restaura exatamente a seleção anterior à última expansão (não recalcula do zero).</p>
 <hr />
-<h2 id="-focus-block-srceditorfocus_blockpy">🎯 Focus Block (<code>src/editor/focus_block.py</code>)<a class="anchor" href="#-focus-block-srceditorfocus_blockpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="focus-block-srceditorfocus_blockpy">Focus Block (<code>src/editor/focus_block.py</code>)<a class="anchor" href="#focus-block-srceditorfocus_blockpy" aria-label="Link para esta seção">#</a></h2>
 <p>Escurece (dim) todas as linhas que <strong>não</strong> fazem parte do bloco estrutural atual sob o cursor - função, método, classe ou bloco de alto nível - guiando o olhar para o que está sendo editado agora.</p>
 <ul>
 <li>Detecta automaticamente o bloco via indentação + AST</li>
@@ -181,7 +178,7 @@
 </ul>
 <p>Ativar/desativar: <strong>Ferramentas → Modo Foco</strong> (não confundir com o <a href="recursos-exclusivos.html#focus-mode">Focus Mode</a> de tela cheia - Focus Block é um esmaecimento de linhas, não um modo de janela).</p>
 <hr />
-<h2 id="-smart-tips-srceditorsmart_tipspy">💡 Smart Tips (<code>src/editor/smart_tips.py</code>)<a class="anchor" href="#-smart-tips-srceditorsmart_tipspy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="smart-tips-srceditorsmart_tipspy">Smart Tips (<code>src/editor/smart_tips.py</code>)<a class="anchor" href="#smart-tips-srceditorsmart_tipspy" aria-label="Link para esta seção">#</a></h2>
 <p>Dicas contextuais não intrusivas, baseadas em gatilhos automáticos que analisam o arquivo conforme você edita. Aparecem como balões flutuantes no canto inferior direito, com fade-in e auto-dismiss.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -235,7 +232,7 @@
 </table></div>
 <p>Cada dica pode ser dispensada manualmente ou desabilitada globalmente em <strong>Configurações</strong>.</p>
 <hr />
-<h2 id="-complexity-lens-srceditorcomplexity_lenspy">🔢 Complexity Lens (<code>src/editor/complexity_lens.py</code>)<a class="anchor" href="#-complexity-lens-srceditorcomplexity_lenspy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="complexity-lens-srceditorcomplexity_lenspy">Complexity Lens (<code>src/editor/complexity_lens.py</code>)<a class="anchor" href="#complexity-lens-srceditorcomplexity_lenspy" aria-label="Link para esta seção">#</a></h2>
 <p>Badge flutuante no canto superior direito do editor mostrando, em tempo real, a <strong>complexidade ciclomática</strong> (McCabe) da função sob o cursor.</p>
 <div class="table-wrap"><table>
 <thead>
@@ -270,21 +267,18 @@
 </table></div>
 <p>A análise é feita via AST, com debounce de 300ms após cada movimento de cursor - nunca bloqueia a interface. Disponível apenas para Python (a análise depende de AST nativa da linguagem).</p>
 <hr />
-<h2 id="-sticky-note-gutter-srceditorsticky_note_gutterpy">💬 Sticky Note Gutter (<code>src/editor/sticky_note_gutter.py</code>)<a class="anchor" href="#-sticky-note-gutter-srceditorsticky_note_gutterpy" aria-label="Link para esta seção">#</a></h2>
-<p>Permite anexar notas de texto livre a linhas específicas do código, exibidas como ícones 💬 no gutter (barra de números de linha).</p>
+<h2 id="sticky-note-gutter-srceditorsticky_note_gutterpy">Sticky Note Gutter (<code>src/editor/sticky_note_gutter.py</code>)<a class="anchor" href="#sticky-note-gutter-srceditorsticky_note_gutterpy" aria-label="Link para esta seção">#</a></h2>
+<p>Permite anexar notas de texto livre a linhas específicas do código, exibidas como ícones no gutter (barra de números de linha).</p>
 <ul>
 <li>Passar o mouse sobre o ícone mostra a nota em um tooltip rico</li>
 <li>Clicar no ícone abre um popup de edição multiline</li>
-<li><code>Ctrl+Shift+N</code> adiciona/edita a nota na linha atual - <strong>com o cursor dentro do editor de código</strong>, este atalho é capturado pelo Sticky Note Gutter antes de chegar ao Scratchpad (veja nota abaixo)</li>
+<li><code>Ctrl+Alt+S</code> adiciona/edita a nota na linha atual</li>
 <li>Notas são persistidas por arquivo (chave <code>sticky_notes</code> na configuração)</li>
 <li>Podem ser exportadas como comentários inline (<code># NOTE: ...</code>)</li>
 <li>Se linhas forem inseridas/removidas, a nota &quot;acompanha&quot; a linha original corretamente</li>
 </ul>
-<blockquote>
-<p><strong>Colisão de atalho:</strong> <code>Ctrl+Shift+N</code> também está vinculado à abertura do <a href="recursos-exclusivos.html">Scratchpad</a>. Como o bind do Sticky Note está no próprio widget de texto do editor (mais específico) e retorna <code>&quot;break&quot;</code>, ele intercepta o evento primeiro - então, com o foco dentro do editor de código, <code>Ctrl+Shift+N</code> sempre abre o Sticky Note, não o Scratchpad. Para abrir o Scratchpad, use o menu ou a Activity Bar diretamente.</p>
-</blockquote>
 <hr />
-<h2 id="-ligatures-srceditorligaturespy">✨ Ligatures (<code>src/editor/ligatures.py</code>)<a class="anchor" href="#-ligatures-srceditorligaturespy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="ligatures-srceditorligaturespy">Ligatures (<code>src/editor/ligatures.py</code>)<a class="anchor" href="#ligatures-srceditorligaturespy" aria-label="Link para esta seção">#</a></h2>
 <p>Sistema de ligaturas tipográficas para sequências comuns de código (<code>-&gt;</code>, <code>!=</code>, <code>&gt;=</code>, etc.), com três modos:</p>
 <div class="table-wrap"><table>
 <thead>
@@ -314,7 +308,7 @@
 </table></div>
 <p>Importante: o texto bruto em ASCII é <strong>sempre preservado</strong> - é salvo e copiado normalmente, independentemente do modo visual escolhido. O processamento opera apenas nas linhas visíveis, para impacto mínimo de performance.</p>
 <hr />
-<h2 id="-edit-heatmap---recurso-exclusivo-do-codis-srceditorheatmappy">🌡️ Edit Heatmap - recurso exclusivo do Codis (<code>src/editor/heatmap.py</code>)<a class="anchor" href="#-edit-heatmap---recurso-exclusivo-do-codis-srceditorheatmappy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="edit-heatmap---recurso-exclusivo-do-codis-srceditorheatmappy">Edit Heatmap - recurso exclusivo do Codis (<code>src/editor/heatmap.py</code>)<a class="anchor" href="#edit-heatmap---recurso-exclusivo-do-codis-srceditorheatmappy" aria-label="Link para esta seção">#</a></h2>
 <blockquote>
 <p>Funcionalidade que não existe em nenhum outro editor mainstream.</p>
 </blockquote>
@@ -328,7 +322,7 @@
 <h3 id="como-funciona">Como funciona<a class="anchor" href="#como-funciona" aria-label="Link para esta seção">#</a></h3>
 <p>O <code>EditHeatmap</code> escuta o <code>EventBus</code> (eventos <code>editor.change</code> com payload de linha) e acumula contagens por linha durante a sessão. O gutter consulta <code>get_line_color()</code> para colorir cada linha proporcionalmente à intensidade de edição.</p>
 <hr />
-<h2 id="-code-rhythm---recurso-exclusivo-do-codis-srceditorrhythmpy">🎵 Code Rhythm - recurso exclusivo do Codis (<code>src/editor/rhythm.py</code>)<a class="anchor" href="#-code-rhythm---recurso-exclusivo-do-codis-srceditorrhythmpy" aria-label="Link para esta seção">#</a></h2>
+<h2 id="code-rhythm---recurso-exclusivo-do-codis-srceditorrhythmpy">Code Rhythm - recurso exclusivo do Codis (<code>src/editor/rhythm.py</code>)<a class="anchor" href="#code-rhythm---recurso-exclusivo-do-codis-srceditorrhythmpy" aria-label="Link para esta seção">#</a></h2>
 <blockquote>
 <p>Funcionalidade que não existe em nenhum outro editor mainstream.</p>
 </blockquote>
@@ -353,10 +347,10 @@
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#-multi-cursor-srceditormulti_cursorpy">Multi-Cursor (src/editor/multi_cursor.py)</a></li><li class="l2"><a href="#-smart-selection-srceditorsmart_selectionpy">Smart Selection (src/editor/smart_selection.py)</a></li><li class="l2"><a href="#-focus-block-srceditorfocus_blockpy">Focus Block (src/editor/focus_block.py)</a></li><li class="l2"><a href="#-smart-tips-srceditorsmart_tipspy">Smart Tips (src/editor/smart_tips.py)</a></li><li class="l2"><a href="#-complexity-lens-srceditorcomplexity_lenspy">Complexity Lens (src/editor/complexity_lens.py)</a></li><li class="l2"><a href="#-sticky-note-gutter-srceditorsticky_note_gutterpy">Sticky Note Gutter (src/editor/sticky_note_gutter.py)</a></li><li class="l2"><a href="#-ligatures-srceditorligaturespy">Ligatures (src/editor/ligatures.py)</a></li><li class="l2"><a href="#-edit-heatmap---recurso-exclusivo-do-codis-srceditorheatmappy">Edit Heatmap - recurso exclusivo do Codis (src/editor/heatmap.py)</a></li><li class="l3"><a href="#para-que-serve">Para que serve</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l2"><a href="#-code-rhythm---recurso-exclusivo-do-codis-srceditorrhythmpy">Code Rhythm - recurso exclusivo do Codis (src/editor/rhythm.py)</a></li></ul>
+    <ul><li class="l2"><a href="#multi-cursor-srceditormulti_cursorpy">Multi-Cursor (src/editor/multi_cursor.py)</a></li><li class="l2"><a href="#smart-selection-srceditorsmart_selectionpy">Smart Selection (src/editor/smart_selection.py)</a></li><li class="l2"><a href="#focus-block-srceditorfocus_blockpy">Focus Block (src/editor/focus_block.py)</a></li><li class="l2"><a href="#smart-tips-srceditorsmart_tipspy">Smart Tips (src/editor/smart_tips.py)</a></li><li class="l2"><a href="#complexity-lens-srceditorcomplexity_lenspy">Complexity Lens (src/editor/complexity_lens.py)</a></li><li class="l2"><a href="#sticky-note-gutter-srceditorsticky_note_gutterpy">Sticky Note Gutter (src/editor/sticky_note_gutter.py)</a></li><li class="l2"><a href="#ligatures-srceditorligaturespy">Ligatures (src/editor/ligatures.py)</a></li><li class="l2"><a href="#edit-heatmap---recurso-exclusivo-do-codis-srceditorheatmappy">Edit Heatmap - recurso exclusivo do Codis (src/editor/heatmap.py)</a></li><li class="l3"><a href="#para-que-serve">Para que serve</a></li><li class="l3"><a href="#como-funciona">Como funciona</a></li><li class="l2"><a href="#code-rhythm---recurso-exclusivo-do-codis-srceditorrhythmpy">Code Rhythm - recurso exclusivo do Codis (src/editor/rhythm.py)</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

@@ -273,19 +273,16 @@ class TemplateStore:
     """Gerencia templates embutidos e customizados."""
 
     def __init__(self) -> None:
-        """Inicializa a store de templates de projeto."""
         _TEMPLATES_DIR.mkdir(parents=True, exist_ok=True)
         self._custom: list[dict[str, Any]] = []
         self._load_custom()
 
     def _load_custom(self) -> None:
         for meta_file in _TEMPLATES_DIR.glob("*/template.json"):
-            try:
+            with contextlib.suppress(OSError, json.JSONDecodeError):
                 meta = json.loads(meta_file.read_text(encoding="utf-8"))
                 meta["_dir"] = str(meta_file.parent)
                 self._custom.append(meta)
-            except (OSError, json.JSONDecodeError):
-                pass
 
     def all_templates(self) -> list[dict[str, Any]]:
         """Retorna a lista de todos os templates disponíveis."""
@@ -365,7 +362,6 @@ class ProjectTemplateDialog(tk.Toplevel):
         on_open: Any,
         cfg: Any,
     ) -> None:
-        """Inicializa o diálogo de configuração de template de projeto."""
         t = tmgr.theme
         super().__init__(parent)
         self.title(_t("tmpl.window_title"))

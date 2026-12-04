@@ -238,7 +238,6 @@ class TestExpand:
             """Text stub que rastreia inserções para validação dos testes."""
 
             def __init__(self):
-                """Inicializa o Text stub com conteúdo vazio."""
                 self._content = ""
                 self._insert_pos = "1.0"
 

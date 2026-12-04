@@ -124,13 +124,13 @@ def test_terminal_child_env_also_cleans_bundle_tcl(frozen, tmp_path):
 
 def test_restart_and_new_window_commands(frozen, monkeypatch):
     monkeypatch.setattr(sys, "argv", [str(frozen), "/proj/a.py"])
-    assert pyexec.restart_command() == [str(frozen), "/proj/a.py"], "não pode duplicar o exe"
+    assert pyexec.restart_command() == [str(frozen), "--editor", "/proj/a.py"], "não pode duplicar o exe"
     assert pyexec.new_window_command() == [str(frozen)]
 
 
 def test_restart_and_new_window_commands_from_source(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["run.py", "x.py"])
-    assert pyexec.restart_command() == [sys.executable, "run.py", "x.py"]
+    assert pyexec.restart_command() == [sys.executable, "run.py", "--editor", "x.py"]
     assert pyexec.new_window_command() == [sys.executable, "-m", "src"]
 
 

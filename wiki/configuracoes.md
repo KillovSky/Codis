@@ -1,4 +1,4 @@
-# ⚙️ Configurações
+# Configurações
 
 As configurações do Codis são armazenadas em `~/.codis/config.json` e gerenciadas pela classe `ConfigManager` (`src/config.py`). A janela de Configurações (`src/ui/settings_window.py`) organiza todas as opções em **24 categorias** na sidebar lateral, cada uma documentada nesta página.
 
@@ -21,7 +21,7 @@ Alterações feitas na janela de Configurações aplicam-se **imediatamente** à
 
 ## As 24 Categorias
 
-### ✏ Editor
+### Editor
 
 Opções fundamentais de edição de texto.
 
@@ -48,10 +48,10 @@ Opções fundamentais de edição de texto.
 | `relative_numbers` | bool | `false` | Numeração relativa ao cursor (estilo Vim) |
 | `breadcrumbs` | bool | `true` | Exibe o breadcrumb de caminho |
 | `minimap` | bool | `true` | Exibe o minimapa |
-| `encoding` | string | `"utf-8"` | Codificação padrão de arquivos |
+| `encoding` | string | `"utf-8"` | Codificação de gravação de **arquivos novos** (`utf-8`, `utf-8-bom`, `utf-16`, `latin-1`, `cp1252`, `ascii`). Arquivos que já existem são gravados na codificação em que foram lidos |
 | `eol` | string | `"\n"` | Fim de linha: `"\n"` (LF) \| `"\r\n"` (CRLF) \| `"\r"` (CR) |
 
-### − Editor Avançado
+### Editor Avançado
 
 Recursos de produtividade documentados em profundidade em [Inteligência do Editor](inteligencia-editor.md).
 
@@ -73,7 +73,7 @@ Recursos de produtividade documentados em profundidade em [Inteligência do Edit
 | `smart_tips_todo_threshold` | int | - | Quantidade de TODOs antes de avisar |
 | `smart_tips_generic_var_threshold` | int | - | Tolerância para nomes de variável genéricos |
 
-### 💬 Autocomplete
+### Autocomplete
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Recursos de produtividade documentados em profundidade em [Inteligência do Edit
 | `parameter_hints` | bool | `true` | Dicas de parâmetros (LSP) |
 | `hover_docs` | bool | `true` | Documentação ao passar o mouse (KDocs/LSP) |
 
-### A Aparência
+### Aparência
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -96,11 +96,11 @@ Recursos de produtividade documentados em profundidade em [Inteligência do Edit
 | `activity_bar` | bool | `true` | Exibe a Activity Bar |
 | `show_welcome` | bool | `true` | Exibe tela de boas-vindas na inicialização |
 
-### 🖱 Cursor
+### Cursor
 
 Categoria especial: em vez de uma lista simples de chaves, embute diretamente o `CursorPickerPanel` (`src/ui/cursor_manager.py`) - o seletor visual de cursor customizado (emoji, texto ou imagem). Ver [Cursor Customizável](sistema-performance.md#cursor-customizável-srcuicursormanagerpy) para os detalhes completos de implementação.
 
-### 🖥 Interface / Layout
+### Interface / Layout
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -111,18 +111,20 @@ Categoria especial: em vez de uma lista simples de chaves, embute diretamente o 
 | `window_width` / `window_height` | int | - | Dimensões da janela principal salvas entre sessões |
 | `max_recent` | int | `20` | Máximo de entradas na lista de recentes |
 
-### 💾 Salvamento
+### Salvamento
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
 | `autosave` | bool | `false` | Salva automaticamente após inatividade |
 | `autosave_delay` | int | `30` | Intervalo de autosave em segundos (5–600) |
+| `recovery_enabled` | bool | `true` | Guarda cópias das alterações não salvas para restaurá-las após uma queda (ver [Primeiros Passos](primeiros-passos.md#recuperação-de-alterações-não-salvas)) |
+| `recovery_interval` | int | `20` | Intervalo entre as cópias de recuperação, em segundos (mínimo 5) |
 | `format_on_save` | bool | `false` | Formata o documento ao salvar |
 | `trim_trailing_whitespace` | bool | `true` | Remove espaços no fim das linhas ao salvar |
 | `insert_final_newline` | bool | `true` | Garante newline no final do arquivo |
 | `session_restore` | bool | `false` | Restaura os arquivos abertos ao reiniciar |
 
-### 🔍 Lint
+### Lint
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -133,7 +135,7 @@ Categoria especial: em vez de uma lista simples de chaves, embute diretamente o 
 | `lint_delay` | int | `750` | Delay após digitação para disparar lint (ms) |
 | `eslint_path` / `pylint_path` / `flake8_path` / `mypy_path` / `prettier_path` | string | nome do binário | Caminho dos executáveis externos usados pelo lint |
 
-### 🔤 LSP (Language Server Protocol)
+### LSP (Language Server Protocol)
 
 Categoria própria, antes ausente da documentação - controla a integração com servidores de linguagem usados por Go to Definition, Find References, rename simbólico e mais (ver [Editor](editor.md) e [Arquitetura](arquitetura.md)).
 
@@ -144,7 +146,7 @@ Categoria própria, antes ausente da documentação - controla a integração co
 | `lsp_format_enabled` | bool | `true` | *(presente na UI de configurações, mas sem efeito - veja nota abaixo)* |
 | `lsp_diagnostics` | bool | `true` | Exibe diagnósticos do LSP no painel Problemas |
 
-### 🌿 Git
+### Git
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -154,15 +156,16 @@ Categoria própria, antes ausente da documentação - controla a integração co
 | `git_fetch_interval` | int | `180` | Intervalo de auto-fetch em segundos |
 | `updater_url` | string | `"KillovSky/Codis"` | Repositório GitHub para verificação de atualizações (`owner/repo`) |
 
-### 💻 Terminal
+### Terminal
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
 | `default_shell` | string | detectado automaticamente | Shell padrão - ver [Terminal](terminal.md) |
 | `terminal_font_size` | int | `12` | Tamanho da fonte do terminal |
 | `terminal_max_lines` | int | - | Limite de linhas no scroll-back |
+| `terminal_internal_python_warning` | bool | `true` | Aviso de risco ao abrir o terminal Python interno - ver [Terminal](terminal.md) |
 
-### 📁 Árvore de Arquivos (FileTree)
+### Árvore de Arquivos (FileTree)
 
 Categoria própria, antes sem cobertura na wiki.
 
@@ -171,7 +174,7 @@ Categoria própria, antes sem cobertura na wiki.
 | `show_hidden_files` | bool | `false` | Exibe arquivos/pastas que começam com ponto (`.`) |
 | `respect_ignore_files` | bool | `true` | Oculta arquivos listados no `.gitignore` da árvore e da busca |
 
-### 🌐 Render
+### Render
 
 Categoria própria, antes sem cobertura na wiki.
 
@@ -179,7 +182,7 @@ Categoria própria, antes sem cobertura na wiki.
 |---|---|---|---|
 | `render_internal` | bool | `true` | Usa o renderizador interno para Markdown/HTML; quando desativado, usa o navegador padrão do sistema |
 
-### 🕒 Timeline
+### Timeline
 
 Controla o sistema de snapshots automáticos - ver [File Timeline](backups-lixeira-arquivos.md#file-timeline-srcuifiletimelinepy).
 
@@ -188,14 +191,14 @@ Controla o sistema de snapshots automáticos - ver [File Timeline](backups-lixei
 | `timeline_max_backups` | int | `20` | Máximo de snapshots mantidos por arquivo (5–100) |
 | `timeline_max_age_days` | int | `30` | Backups mais antigos que isso são removidos automaticamente (1–365 dias) |
 
-### 🔀 Flowchart
+### Flowchart
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
 | `flowchart_auto` | bool | `false` | Gera o diagrama de fluxo automaticamente ao editar o arquivo |
 | `flowchart_max_depth` | int | `3` | Profundidade máxima de chamadas analisadas (1–8) |
 
-### ⏱ Pomodoro
+### Pomodoro
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -203,7 +206,7 @@ Controla o sistema de snapshots automáticos - ver [File Timeline](backups-lixei
 | `pomodoro_break_min` | int | `5` | Duração da pausa curta em minutos (1–30) |
 | `pomodoro_long_break_min` | int | `15` | Duração da pausa longa após um ciclo completo (5–60) |
 
-### P Performance
+### Performance
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -219,13 +222,13 @@ Controla o sistema de snapshots automáticos - ver [File Timeline](backups-lixei
 | `large_file_mb` | int | `3` | Limiar em MB para ativar o modo de arquivo grande |
 | `search_max_results` | int | `2000` | Máximo de resultados na busca em arquivos |
 
-### 🔒 Security
+### Security
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
 | `workspace_trust` | bool | `true` | Exibe diálogo de confiança ao abrir pastas desconhecidas - ver [Workspace Trust](workspace-projeto.md#workspace-trust-srcuiworkspacetrustpy) |
 
-### ⚙ Avançado
+### Avançado
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -238,7 +241,7 @@ Controla o sistema de snapshots automáticos - ver [File Timeline](backups-lixei
 
 Ver também: [Debug](debug.md)
 
-### ♿ Acessibilidade
+### Acessibilidade
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -251,7 +254,7 @@ Ver também: [Debug](debug.md)
 
 Ver também: [Acessibilidade](acessibilidade.md)
 
-### 🖧 SSH Remoto
+### SSH Remoto
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -267,7 +270,7 @@ Ver também: [Acessibilidade](acessibilidade.md)
 
 Ver também: [SSH Remoto](remote-ssh.md)
 
-### 👥 Colaboração
+### Colaboração
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -280,7 +283,7 @@ Ver também: [SSH Remoto](remote-ssh.md)
 
 Ver também: [Colaboração](colaboracao.md)
 
-### 🔌 Plugins
+### Plugins
 
 | Chave | Tipo | Padrão | Descrição |
 |---|---|---|---|
@@ -292,7 +295,7 @@ Ver também: [Colaboração](colaboracao.md)
 
 Ver também: [Plugins - Processo Isolado](plugins.md#plugins-em-processo-isolado)
 
-### 🎨 Sintaxe Customizada
+### Sintaxe Customizada
 
 Esta categoria abre o **CustomKeywordsPanel** em vez de uma lista de chaves simples. Permite definir palavras-chave adicionais por linguagem com cor de destaque personalizada, expandindo o highlight de sintaxe além dos padrões embutidos.
 
@@ -325,6 +328,7 @@ Chaves presentes em `DEFAULT_CONFIG` (`src/constants.py`) que complementam as ca
 | `rulers` | lista | `[]` | Colunas das réguas verticais do editor |
 | `lint_php` | bool | `true` | Lint para PHP |
 | `recent_files` / `recent_folders` | lista | `[]` | Histórico de arquivos e pastas recentes (gravado automaticamente) |
+| `startup_screen` | string | `"editor"` | Tela ao iniciar sem argumentos: `"editor"` abre o editor, `"launcher"` abre a tela inicial com os atalhos das ferramentas |
 | `exit_save_mode` | string | `"ask"` | Ao sair com alterações: `"ask"` pergunta, `"save"` sempre salva, `"discard"` descarta |
 | `session_save_on_exit` | bool | `true` | Grava abas e pasta ao sair; desligado, o Codis abre limpo |
 | `confirm_delete` | bool | `true` | Pede confirmação antes de excluir arquivos |
@@ -365,7 +369,7 @@ Estas chaves são lidas pelo código (com valor padrão no ponto de uso), mas **
 | `kui_dock_pinned` | bool | `false` | Dock do K-UI fixado |
 | `screensaver_idle_s` | int | `9999` | Segundos de inatividade para o protetor de tela do K-UI |
 
-> Os padrões acima refletem os `.get(chave, padrão)` do código na versão 1.0.1; se divergirem, o código é a fonte da verdade.
+> Os padrões acima refletem os `.get(chave, padrão)` do código na versão <!--v-->1.1.0<!--/v-->.
 
 ---
 

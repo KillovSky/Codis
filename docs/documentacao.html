@@ -4,14 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Documentação · Codis</title>
-<meta name="description" content="Documentação do Codis · Aether (v1.0.1). Os arquivos desta pasta alimentam a GitHub Wiki e o site. CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório." />
+<meta name="description" content="Documentação do Codis · Caelus (v1.1.0). Os arquivos desta pasta alimentam a GitHub Wiki e o site. CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório." />
 <meta name="author" content="KillovSky" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#080812" />
 <link rel="canonical" href="https://killovsky.github.io/Codis/documentacao.html" />
 <meta property="og:type" content="article" />
 <meta property="og:title" content="Documentação · Codis" />
-<meta property="og:description" content="Documentação do Codis · Aether (v1.0.1). Os arquivos desta pasta alimentam a GitHub Wiki e o site. CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório." />
+<meta property="og:description" content="Documentação do Codis · Caelus (v1.1.0). Os arquivos desta pasta alimentam a GitHub Wiki e o site. CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório." />
 <meta property="og:url" content="https://killovsky.github.io/Codis/documentacao.html" />
 <meta property="og:image" content="https://raw.githubusercontent.com/KillovSky/Codis/main/.github/Banner.png" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html" aria-current="page">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,8 +104,8 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-documentação-do-codis">📖 Documentação do Codis<a class="anchor" href="#-documentação-do-codis" aria-label="Link para esta seção">#</a></h1>
-<p>Documentação do Codis · Aether (v1.0.1). Os arquivos desta pasta alimentam a GitHub Wiki e o <a href="https://killovsky.github.io/Codis/" target="_blank" rel="noopener">site</a>. CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório.</p>
+<h1 id="documentação-do-codis">Documentação do Codis<a class="anchor" href="#documentação-do-codis" aria-label="Link para esta seção">#</a></h1>
+<p>Documentação do Codis · Caelus (v1.1.0). Os arquivos desta pasta alimentam a GitHub Wiki e o <a href="https://killovsky.github.io/Codis/" target="_blank" rel="noopener">site</a>. CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório.</p>
 <h2 id="começando">Começando<a class="anchor" href="#começando" aria-label="Link para esta seção">#</a></h2>
 <div class="table-wrap"><table>
 <thead>
@@ -115,7 +117,7 @@
 </thead>
 <tbody>
 <tr>
-<td>🚀</td>
+<td></td>
 <td><a href="primeiros-passos.html">Primeiros Passos</a></td>
 <td>Instalação, requisitos, execução, wizard inicial</td>
 </tr>
@@ -125,7 +127,7 @@
 <td>Layout geral: Activity Bar, Sidebar, painéis, barra de status</td>
 </tr>
 <tr>
-<td>📸</td>
+<td></td>
 <td><a href="previews.html">Previews</a></td>
 <td>Tour visual: capturas do editor por dentro, painel por painel</td>
 </tr>
@@ -135,22 +137,22 @@
 <td>Referência completa de todos os atalhos e cheat sheet</td>
 </tr>
 <tr>
-<td>⚙️</td>
+<td></td>
 <td><a href="configuracoes.html">Configurações</a></td>
 <td>As 24 categorias de <code>config.json</code>, com tipo e valor padrão</td>
 </tr>
 <tr>
-<td>🎨</td>
+<td></td>
 <td><a href="temas.html">Temas</a></td>
 <td>Temas built-in, pré-visualização, criação customizada e via plugin</td>
 </tr>
 <tr>
-<td>❓</td>
+<td></td>
 <td><a href="faq.html">FAQ</a></td>
 <td>Perguntas frequentes e solução de problemas</td>
 </tr>
 <tr>
-<td>🛠️</td>
+<td></td>
 <td><a href="troubleshooting.html">Solução de Problemas</a></td>
 <td>Diagnóstico técnico avançado: comandos, logs, causas</td>
 </tr>
@@ -167,47 +169,47 @@
 </thead>
 <tbody>
 <tr>
-<td>✏️</td>
+<td></td>
 <td><a href="editor.html">Editor</a></td>
 <td>Syntax highlighting, autocomplete, snippets, minimap, dobramento</td>
 </tr>
 <tr>
-<td>🧠</td>
+<td></td>
 <td><a href="inteligencia-editor.html">Inteligência do Editor</a></td>
 <td>Multi-Cursor, Smart Tips, Complexity Lens, Code Rhythm, Edit Heatmap</td>
 </tr>
 <tr>
-<td>📚</td>
+<td></td>
 <td><a href="kdocs.html">KDocs</a></td>
 <td>Documentação nativa (Python/Rust/Go/Ruby/Lua/C++/C#/JSDoc), hover balloon</td>
 </tr>
 <tr>
-<td>🔍</td>
+<td></td>
 <td><a href="linting.html">Linting &amp; LSP</a></td>
 <td>ESLint, Flake8, Mypy, Pylint, language servers externos</td>
 </tr>
 <tr>
-<td>🐞</td>
+<td></td>
 <td><a href="debug.html">Debug</a></td>
 <td>Depuração real via DAP/debugpy: breakpoints, stepping, variáveis, console</td>
 </tr>
 <tr>
-<td>🌿</td>
+<td></td>
 <td><a href="git.html">Git</a></td>
 <td>Painel Git completo, autenticação HTTPS/SSH, blame inline</td>
 </tr>
 <tr>
-<td>💻</td>
+<td></td>
 <td><a href="terminal.html">Terminal</a></td>
 <td>Shell integrado, múltiplas sessões, REPLs</td>
 </tr>
 <tr>
-<td>🗂️</td>
+<td></td>
 <td><a href="workspace-projeto.html">Workspace &amp; Produtividade</a></td>
 <td>Workspace Switcher, Templates, Code Runner, Macros, Key Remapper, Trust</td>
 </tr>
 <tr>
-<td>🛠️</td>
+<td></td>
 <td><a href="utilitarios-dev.html">Utilitários de Desenvolvimento</a></td>
 <td>Formatador, Variáveis de Ambiente, Grafo de Dependências</td>
 </tr>
@@ -224,22 +226,22 @@
 </thead>
 <tbody>
 <tr>
-<td>🤖</td>
+<td></td>
 <td><a href="ia.html">Assistente de IA</a></td>
 <td>Providers, Skills, 40 ferramentas, Approval Gate, Diff interativo</td>
 </tr>
 <tr>
-<td>💬</td>
+<td></td>
 <td><a href="chat.html">Chat ao Vivo</a></td>
 <td>Cliente multi-protocolo: IRC, XMPP, Matrix, Slack, Discord, Telegram, Mattermost, MQTT e WebSocket</td>
 </tr>
 <tr>
-<td>🌐</td>
+<td></td>
 <td><a href="remote-ssh.html">SSH Remoto</a></td>
 <td>Edição de arquivos em servidores remotos via SSH/SFTP</td>
 </tr>
 <tr>
-<td>👥</td>
+<td></td>
 <td><a href="colaboracao.html">Colaboração em Tempo Real</a></td>
 <td>Edição simultânea do mesmo arquivo via WebSocket, cursores remotos</td>
 </tr>
@@ -256,12 +258,12 @@
 </thead>
 <tbody>
 <tr>
-<td>💎</td>
+<td></td>
 <td><a href="recursos-avancados.html">Recursos Avançados</a></td>
 <td>SQL Studio, Task Manager, LSP, Diff visual, Bookmarks</td>
 </tr>
 <tr>
-<td>🌟</td>
+<td></td>
 <td><a href="recursos-exclusivos.html">Recursos Exclusivos</a></td>
 <td>Vim Mode imersivo, Zen Mode, Zen Media, easter eggs</td>
 </tr>
@@ -271,42 +273,42 @@
 <td>Engine holográfica: nebulosas, animações cósmicas, easter eggs</td>
 </tr>
 <tr>
-<td>⚡</td>
+<td></td>
 <td><a href="sistema-performance.html">Sistema &amp; Performance</a></td>
 <td>Pip Manager, Process Manager, Modo Performance, Cursor, Remote Browser</td>
 </tr>
 <tr>
-<td>🗄️</td>
+<td></td>
 <td><a href="backups-lixeira-arquivos.html">Backups, Lixeira &amp; Arquivos</a></td>
 <td>File Timeline, Lixeira, Visualizador de ZIP/RAR/7z</td>
 </tr>
 <tr>
-<td>📤</td>
+<td></td>
 <td><a href="output.html">Painel de Saída</a></td>
 <td>Output Panel: canais, níveis de log e bridge de logging</td>
 </tr>
 <tr>
-<td>♿</td>
+<td></td>
 <td><a href="acessibilidade.html">Acessibilidade</a></td>
 <td>Alto contraste, modos para daltonismo, navegação por teclado</td>
 </tr>
 <tr>
-<td>🖌️</td>
+<td></td>
 <td><a href="paint.html">Editor de Imagens (Paint)</a></td>
 <td>Editor de imagens básico, embutido ou standalone</td>
 </tr>
 <tr>
-<td>📅</td>
+<td></td>
 <td><a href="utilitarios-pessoais.html">Utilitários Pessoais</a></td>
 <td>Calendário, Calculadora, Relógio/Alarmes/Cronômetro</td>
 </tr>
 <tr>
-<td>🪟</td>
+<td></td>
 <td><a href="embed-e-preview.html">Incorporar Programas e Preview Web</a></td>
 <td><code>/codis app</code> (adotar/iniciar janelas) e navegador real embutido</td>
 </tr>
 <tr>
-<td>👹</td>
+<td></td>
 <td><a href="doom.html">DOOM Embutido</a></td>
 <td><code>/codis doom</code>: motor, IWAD e reparentamento da janela</td>
 </tr>
@@ -323,27 +325,37 @@
 </thead>
 <tbody>
 <tr>
-<td>🧩</td>
+<td></td>
 <td><a href="plugins.html">Plugins</a></td>
 <td>API: eventos, painéis, storage, sandbox, hot-reload</td>
 </tr>
 <tr>
-<td>🏗️</td>
+<td></td>
+<td><a href="script-de-inicializacao.html">Script de inicialização</a></td>
+<td><code>~/.codis/startup.py</code>: o que pode ser alterado, quando roda, erros e cuidados</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="extensoes-compat.html">Extensões de outros editores</a></td>
+<td>Temas, snippets e linguagens de extensões do VS Code, Sublime, JetBrains, Emacs, Eclipse, Pulsar, Notepad++, Geany, Kate e outros</td>
+</tr>
+<tr>
+<td></td>
 <td><a href="arquitetura.html">Arquitetura</a></td>
 <td>Estrutura de módulos, fluxo de inicialização, dependências</td>
 </tr>
 <tr>
-<td>📦</td>
+<td></td>
 <td><a href="builds.html">Builds &amp; CI/CD</a></td>
 <td>Empacotamento (PyInstaller/ZIP) e os 10 workflows do GitHub Actions (pipeline commit → build → release)</td>
 </tr>
 <tr>
-<td>🔄</td>
+<td></td>
 <td><a href="updater.html">Atualizador</a></td>
 <td>Modos SMART/ZIP/REINSTALL/FORCE/BINARY, backup e rollback, caminhos protegidos</td>
 </tr>
 <tr>
-<td>🧪</td>
+<td></td>
 <td><a href="testes.html">Testes</a></td>
 <td>Suíte de testes, fixtures, convenções e como contribuir com testes</td>
 </tr>
@@ -381,7 +393,7 @@
     <ul><li class="l2"><a href="#começando">Começando</a></li><li class="l2"><a href="#editando">Editando</a></li><li class="l2"><a href="#assistente-e-conectividade">Assistente e conectividade</a></li><li class="l2"><a href="#ferramentas-e-extras">Ferramentas e extras</a></li><li class="l2"><a href="#para-quem-desenvolve">Para quem desenvolve</a></li><li class="l2"><a href="#visão-geral">Visão Geral</a></li><li class="l2"><a href="#licença">Licença</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

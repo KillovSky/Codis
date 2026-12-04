@@ -304,7 +304,7 @@ class DevServer:
         while not self._stop.wait(self._interval):
             try:
                 self._scan()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 logger.debug("varredura falhou: %s", exc)
 
     def render(self, path: Path) -> tuple[bytes, str] | None:
@@ -361,11 +361,11 @@ class _Handler(BaseHTTPRequestHandler):
         if not head:
             self.wfile.write(body)
 
-    def do_HEAD(self) -> None:  # noqa: N802
+    def do_HEAD(self) -> None:
         """HEAD = GET sem corpo."""
         self._serve(head=True)
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         """Serve arquivos, o script de recarga e o estado de versão."""
         self._serve(head=False)
 
@@ -547,7 +547,7 @@ class CdpClient:
             self._pending[mid] = (ev, box)
         try:
             ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
-        except Exception:  # noqa: BLE001
+        except Exception:
             self._pending.pop(mid, None)
             return None
         ev.wait(timeout)
@@ -557,15 +557,13 @@ class CdpClient:
     def _discover_ws_url(self, deadline: float) -> str | None:
         port_file = self.profile_dir / "DevToolsActivePort"
         while time.monotonic() < deadline and not self._stop.is_set():
-            try:
+            with contextlib.suppress(OSError, ValueError, IndexError):
                 self.port = int(port_file.read_text().splitlines()[0])
-                with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json/list", timeout=2) as r:  # noqa: S310
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json/list", timeout=2) as r:
                     targets = json.loads(r.read().decode("utf-8"))
                 for tgt in targets:
                     if tgt.get("type") == "page" and tgt.get("webSocketDebuggerUrl"):
                         return str(tgt["webSocketDebuggerUrl"])
-            except (OSError, ValueError, IndexError):
-                pass
             time.sleep(0.25)
         return None
 
@@ -587,7 +585,7 @@ class CdpClient:
                     self.send(m)
                 while not self._stop.is_set():
                     self._dispatch(json.loads(ws.recv()))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.debug("CDP encerrado: %s", exc)
         finally:
             self._ws = None

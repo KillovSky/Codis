@@ -32,13 +32,25 @@ from typing import Any
 from src.constants import FONT_MONO, FONT_UI
 from src.i18n import _t
 from src.ui.grab_safe import safe_grab_set
-from src.ui.paint_canvas import (  # noqa: F401
+from src.ui.paint_canvas import (
     CANVAS_H as _CANVAS_H,
+)
+from src.ui.paint_canvas import (
     CANVAS_W as _CANVAS_W,
+)
+from src.ui.paint_canvas import (
     HAS_PIL as _HAS_PIL,
+)
+from src.ui.paint_canvas import (
     MAX_ZOOM as _MAX_ZOOM,
+)
+from src.ui.paint_canvas import (
     MIN_ZOOM as _MIN_ZOOM,
+)
+from src.ui.paint_canvas import (
     ZOOM_STEPS as _ZOOM_STEPS,
+)
+from src.ui.paint_canvas import (
     PaintCanvas,
 )
 

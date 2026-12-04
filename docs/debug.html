@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.0.1 · Aether</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -86,6 +86,8 @@
 </ul></details>
 <details class="side-group"><summary>Para quem desenvolve</summary><ul>
 <li><a href="plugins.html">Plugins</a></li>
+<li><a href="script-de-inicializacao.html">Script de inicialização</a></li>
+<li><a href="extensoes-compat.html">Extensões de outros editores</a></li>
 <li><a href="arquitetura.html">Arquitetura</a></li>
 <li><a href="builds.html">Builds &amp; CI/CD</a></li>
 <li><a href="updater.html">Atualizador</a></li>
@@ -102,7 +104,7 @@
   <main id="conteudo" class="doc" tabindex="-1">
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
-<h1 id="-debug-dap-via-debugpy">🐞 Debug (DAP via debugpy)<a class="anchor" href="#-debug-dap-via-debugpy" aria-label="Link para esta seção">#</a></h1>
+<h1 id="debug-dap-via-debugpy">Debug (DAP via debugpy)<a class="anchor" href="#debug-dap-via-debugpy" aria-label="Link para esta seção">#</a></h1>
 <p>O Codis tem um painel de depuração real para Python: breakpoints, step into/over/out, inspeção de variáveis e um console com avaliação de expressões no frame parado - tudo isso conversando de fato com o protocolo <strong>DAP</strong> (Debug Adapter Protocol) através do <a href="https://github.com/microsoft/debugpy" target="_blank" rel="noopener"><code>debugpy</code></a>.</p>
 <p>Diferente de ferramentas que só abrem uma porta e esperam algum cliente externo conectar, <strong>o próprio Codis é o cliente DAP</strong>. Você não precisa instalar nem configurar nenhum IDE adicional - basta ter <code>debugpy</code> disponível no Python que você usa.</p>
 <hr />
@@ -133,44 +135,36 @@
 <tr>
 <th>Botão</th>
 <th>Ação</th>
-<th>Atalho sugerido</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>▶ Run</td>
 <td>Inicia uma nova sessão de depuração no arquivo ativo</td>
-<td>F5</td>
 </tr>
 <tr>
 <td>⏹ Stop</td>
 <td>Encerra a sessão e o processo depurado</td>
-<td>-</td>
 </tr>
 <tr>
 <td>↻ Restart</td>
 <td>Para e inicia novamente (com os mesmos breakpoints)</td>
-<td>-</td>
 </tr>
 <tr>
 <td>⤵ Step Into</td>
 <td>Entra na próxima função chamada na linha atual</td>
-<td>F11</td>
 </tr>
 <tr>
 <td>⤴ Step Over</td>
 <td>Executa a linha atual sem entrar em chamadas de função</td>
-<td>F10</td>
 </tr>
 <tr>
 <td>⤴⤴ Step Out</td>
 <td>Sai da função atual, voltando ao chamador</td>
-<td>Shift+F11</td>
 </tr>
 <tr>
 <td>⏩ Continue</td>
 <td>Segue a execução até o próximo breakpoint</td>
-<td>F5</td>
 </tr>
 </tbody>
 </table></div>
@@ -275,7 +269,7 @@
     <ul><li class="l2"><a href="#como-usar-passo-a-passo">Como usar (passo a passo)</a></li><li class="l3"><a href="#controles-da-toolbar">Controles da toolbar</a></li><li class="l3"><a href="#breakpoints">Breakpoints</a></li><li class="l3"><a href="#console-e-avaliação-de-expressões">Console e avaliação de expressões</a></li><li class="l3"><a href="#variáveis-e-call-stack">Variáveis e Call Stack</a></li><li class="l2"><a href="#detecção-automática">Detecção automática</a></li><li class="l2"><a href="#configurações">Configurações</a></li><li class="l2"><a href="#limitações-atuais">Limitações atuais</a></li><li class="l2"><a href="#resolução-de-problemas">Resolução de problemas</a></li><li class="l3"><a href="#nenhuma-sessão-de-depuração-ativa-ao-clicar-em-stepcontinue">&quot;Nenhuma sessão de depuração ativa&quot; ao clicar em Step/Continue</a></li><li class="l3"><a href="#o-programa-roda-até-o-fim-e-nada-para">O programa roda até o fim e nada para</a></li><li class="l3"><a href="#erro-ao-iniciar--a-porta-já-está-em-uso">Erro ao iniciar / a porta já está em uso</a></li><li class="l3"><a href="#uso-simultâneo-com-vs-code-ou-outro-ide-causa-conflito">Uso simultâneo com VS Code (ou outro IDE) causa conflito</a></li><li class="l3"><a href="#debugpy-não-encontrado">debugpy não encontrado</a></li><li class="l3"><a href="#a-saída-do-programa-print-não-aparece-no-console">A saída do programa (print) não aparece no console</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.0.1 · Aether · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>
