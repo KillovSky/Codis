@@ -95,6 +95,10 @@ PYINSTALLER_HIDDEN_IMPORTS: list[str] = [
     "tkinter.colorchooser",
     "tkinter.font",
     "tkinter.simpledialog",
+    # Pillow carrega este módulo dinamicamente; sem ele ImageTk.PhotoImage falha
+    # no binário ("No module named PIL._tkinter_finder").
+    "PIL._tkinter_finder",
+    "PIL.ImageTk",
     "src.plugins",
     "src.ia",
     "src.updater",

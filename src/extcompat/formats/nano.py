@@ -14,7 +14,7 @@ from ..sources import Bundle
 from ..themes import slug
 
 _MAX_FILES = 300
-_WORDS = re.compile(r"^\\[<b]\(?[\w|\\.\-]+(?:\|[\w|\\.\-]+)*\)?\\[>b]$")
+_WORDS = re.compile(r"^\\[<b]\(?[\w\\.-]+(?:\|[\w\\.-]+)*\)?\\[>b]$")
 _EXT = re.compile(r"\\\.\(?([\w|]+)\)?\$")
 
 
