@@ -33,6 +33,25 @@ from src.ui.wizard import FirstRunWizard
 logger = logging.getLogger("Codis")
 
 
+_fault_log: Any = None
+
+
+def _enable_fault_log() -> None:
+    """Ativa o ``faulthandler``; sem console, o relatório vai para ``crash.log``."""
+    global _fault_log  # noqa: PLW0603 - o arquivo precisa ficar aberto até o processo acabar
+    target: Any = sys.stderr
+    try:
+        target.fileno()
+    except (AttributeError, OSError, ValueError):
+        try:
+            _fault_log = open(CONFIG_DIR / "crash.log", "a", encoding="utf-8")  # noqa: SIM115
+        except OSError:
+            return
+        target = _fault_log
+    with contextlib.suppress(OSError, ValueError, AttributeError, RuntimeError):
+        faulthandler.enable(file=target, all_threads=True)
+
+
 def _make_runtime_dirs() -> list[str]:
     """Cria os diretórios de runtime do Codis, se ainda não existirem.
 
@@ -124,10 +143,8 @@ def main() -> None:
         level=logging.WARNING,
         format="%(levelname)s  %(name)s - %(message)s",
     )
-    with contextlib.suppress(OSError, ValueError, AttributeError, RuntimeError):
-        faulthandler.enable(all_threads=True)
-
     dirs_failed = _make_runtime_dirs()
+    _enable_fault_log()
 
     with contextlib.suppress(re.error, ValueError):
         _compile_all_patterns()

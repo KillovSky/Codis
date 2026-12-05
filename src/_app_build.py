@@ -169,7 +169,7 @@ class _AppBuildMixin:
         self._h_paned.add(self._actbar, width=48, minsize=48, stretch="never")
 
         self._sidebar = tk.Frame(self._root, bg=t.sidebar_bg)
-        sw = self._cfg.get("sidebar_width", 220)
+        sw = max(60, self._cfg.get("sidebar_width", 220))
         self._h_paned.add(self._sidebar, width=sw, minsize=60, stretch="never")
         self._build_sidebar()
         self._dock = KDock(
@@ -297,11 +297,7 @@ class _AppBuildMixin:
             self._resize_drag_job = None
             self._resize_dragging = False
             _resume_all()
-            with contextlib.suppress(tk.TclError):
-                self._cfg.set("sidebar_width", self._sidebar.winfo_width())
-            with contextlib.suppress(tk.TclError):
-                self._cfg.set("panel_height",
-                              self._bottom_frame.winfo_height())
+            self._save_layout()
 
         for paned in (self._h_paned, self._v_paned):
             paned.bind("<ButtonPress-1>", _on_sash_press, add=True)

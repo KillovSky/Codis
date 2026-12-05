@@ -113,8 +113,8 @@ O Codis segue [Versionamento Semântico](https://semver.org/lang/pt-BR/) (SemVer
 1. Atualizar `CHANGELOG.md` com as mudanças da versão (seção `## [X.Y.Z]`)
 2. Atualizar `APP_VERSION` em `src/constants.py`
 3. Commit: `chore: release vX.Y.Z` e merge em `main`
-4. O workflow `.github/workflows/pipeline.yml` dispara automaticamente no commit e, em uma única execução:
-   - Valida o código (testes, lint, i18n) e compila em paralelo
+4. O workflow `.github/workflows/ci.yml` dispara automaticamente no commit e, em uma única execução:
+   - Valida o código (testes, lint, locales) e compila em paralelo
    - Gera executáveis para Windows x64/x86/ARM64, Linux x64/ARM64 e macOS Apple Silicon/Intel (as plataformas extras são experimentais)
    - Gera o ZIP de código-fonte e o `SHA256SUMS.txt`
    - Cria a tag `vX.Y.Z` e publica a release oficial com todos os arquivos, as notas do CHANGELOG e as notas automáticas por *label*

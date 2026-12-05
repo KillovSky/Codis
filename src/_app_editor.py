@@ -481,7 +481,7 @@ class _AppEditorMixin:
             self._update_panel_toggle_arrows()
             dock.show()
             return
-        w = self._cfg.get("sidebar_width", 220)
+        w = max(60, self._cfg.get("sidebar_width", 220))
         self._sidebar_visible = True
         self._update_panel_toggle_arrows()
 

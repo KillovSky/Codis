@@ -103,12 +103,14 @@ class _AppKuiMixin:
         """
         if not self._zen_media_player:
             return
-        if self._cfg.get("zen_media_autoplay", False):
-            self._zen_media_player.play()
         if self._zen_media_player.track_count > 0:
             host = self._zen_player_host()
             if host is not None and not host.visible:
                 host.show()
+        # Depois de mostrar o player: a superfície de vídeo já existe quando a
+        # faixa abre, e ela não precisa ser reiniciada logo em seguida.
+        if self._cfg.get("zen_media_autoplay", False):
+            self._zen_media_player.play()
 
     def _zen_media_stop_hud(self) -> None:
         """Esconde a bolinha ao sair do modo Zen.

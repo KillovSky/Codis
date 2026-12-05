@@ -4,14 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Testes · Codis</title>
-<meta name="description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 1.95" />
+<meta name="description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 2.49" />
 <meta name="author" content="KillovSky" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#080812" />
 <link rel="canonical" href="https://killovsky.github.io/Codis/testes.html" />
 <meta property="og:type" content="article" />
 <meta property="og:title" content="Testes · Codis" />
-<meta property="og:description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 1.95" />
+<meta property="og:description" content="O Codis possui uma suíte de testes automatizados projetada para rodar completamente headless (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. 2.49" />
 <meta property="og:url" content="https://killovsky.github.io/Codis/testes.html" />
 <meta property="og:image" content="https://raw.githubusercontent.com/KillovSky/Codis/main/.github/Banner.png" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.1 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -105,7 +105,7 @@
     <button class="rail-toggle" type="button" aria-controls="rail" aria-expanded="false">☰ Menu da documentação</button>
     <article class="prose">
 <h1 id="testes">Testes<a class="anchor" href="#testes" aria-label="Link para esta seção">#</a></h1>
-<p>O Codis possui uma suíte de testes automatizados projetada para rodar completamente <strong>headless</strong> (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. <strong>1.954 casos</strong> em 81 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.</p>
+<p>O Codis possui uma suíte de testes automatizados projetada para rodar completamente <strong>headless</strong> (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. <strong>2.490 casos</strong> em 101 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.</p>
 <hr />
 <h2 id="executar-os-testes">Executar os Testes<a class="anchor" href="#executar-os-testes" aria-label="Link para esta seção">#</a></h2>
 <h3 id="instalação">Instalação<a class="anchor" href="#instalação" aria-label="Link para esta seção">#</a></h3>
@@ -658,7 +658,7 @@ pytest tests/ -q
 </tbody>
 </table></div>
 <blockquote>
-<p>Os 328 testes de <code>tests_gui/</code> (33 arquivos) exigem display real e <strong>não</strong> entram no total acima. <code>test_chat_mqtt_ws.py</code> e <code>test_chat_ws_adapters.py</code> (11 casos) só rodam com <code>websockets</code> instalado; sem ele, o pytest coleta 2.355 casos.</p>
+<p>Os 337 testes de <code>tests_gui/</code> (34 arquivos) exigem display real e <strong>não</strong> entram no total acima. <code>test_chat_mqtt_ws.py</code> e <code>test_chat_ws_adapters.py</code> (11 casos) só rodam com <code>websockets</code> instalado.</p>
 </blockquote>
 <hr />
 <h2 id="cobertura-por-subsistema">Cobertura por Subsistema<a class="anchor" href="#cobertura-por-subsistema" aria-label="Link para esta seção">#</a></h2>
@@ -835,7 +835,7 @@ pytest tests/ -q
 <p>Contribuições de testes para essas áreas são especialmente bem-vindas. Veja <a href="contributing.html">CONTRIBUTING.md</a> para o fluxo de pull request.</p>
 <hr />
 <h2 id="cicd">CI/CD<a class="anchor" href="#cicd" aria-label="Link para esta seção">#</a></h2>
-<p>A suíte roda automaticamente no GitHub Actions (job <code>quality</code> do <code>pipeline.yml</code>) a cada push e pull request que mude código, em paralelo ao build. Veja <a href="builds.html">wiki/builds.md</a> para detalhes dos workflows.</p>
+<p>A suíte roda automaticamente no GitHub Actions (job <code>tests</code> do <code>ci.yml</code>, em Python 3.12 e 3.13) a cada push e pull request que mude código, em paralelo ao build. Veja <a href="builds.html">wiki/builds.md</a> para detalhes dos workflows.</p>
 <pre><code>pytest tests/ --cov=src --cov-report=xml --junit-xml=test-results.xml
 </code></pre>
 <p>O CI <strong>falha</strong> se qualquer teste falhar - isso é intencional. Relatórios de cobertura são publicados como artefatos de cada run para acompanhamento de tendência ao longo do tempo.</p>
@@ -867,7 +867,7 @@ pytest tests/ -q
     <ul><li class="l2"><a href="#executar-os-testes">Executar os Testes</a></li><li class="l3"><a href="#instalação">Instalação</a></li><li class="l3"><a href="#comandos">Comandos</a></li><li class="l2"><a href="#inventário-por-arquivo">Inventário por Arquivo</a></li><li class="l2"><a href="#cobertura-por-subsistema">Cobertura por Subsistema</a></li><li class="l2"><a href="#como-a-suíte-funciona">Como a Suíte Funciona</a></li><li class="l3"><a href="#headless-sem-display-gráfico">Headless sem display gráfico</a></li><li class="l3"><a href="#isolamento-de-configuração">Isolamento de configuração</a></li><li class="l3"><a href="#sem-dependências-de-rede">Sem dependências de rede</a></li><li class="l2"><a href="#fixtures-disponíveis">Fixtures Disponíveis</a></li><li class="l2"><a href="#convenções-de-código-de-teste">Convenções de Código de Teste</a></li><li class="l2"><a href="#adicionar-novos-testes">Adicionar Novos Testes</a></li><li class="l2"><a href="#áreas-sem-cobertura-atual">Áreas Sem Cobertura Atual</a></li><li class="l2"><a href="#cicd">CI/CD</a></li><li class="l2"><a href="#testes-do-navegador-remoto-e-da-escala-da-interface">Testes do Navegador Remoto e da escala da interface</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.1 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

@@ -159,7 +159,7 @@ CATALOG: tuple[Dep, ...] = (
     Dep("tomli", "2.0.0", "config", "Leitura de TOML no Python anterior ao 3.11.", "tomli", python_lt=(3, 11)),
     Dep("tomli-w", "1.0.0", "config", "Escrita de TOML no formatador.", "tomli_w", dist="tomli_w"),
     Dep("PyYAML", "6.0", "config", "Formatação e validação de YAML.", "yaml", dist="PyYAML"),
-    Dep("mutagen", "1.47", "media", "Capas e metadados no Zen Player.", "mutagen"),
+    Dep("mutagen", "1.48.1", "media", "Capas e metadados no Zen Player.", "mutagen"),
     Dep(
         "python-mpv", "1.0.5", "media",
         "Player de vídeo via libmpv. O pip não instala a libmpv: sem ela o módulo não carrega.",

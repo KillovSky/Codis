@@ -1,6 +1,6 @@
 # Testes
 
-O Codis possui uma suíte de testes automatizados projetada para rodar completamente **headless** (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. **1.954 casos** em 81 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.
+O Codis possui uma suíte de testes automatizados projetada para rodar completamente **headless** (sem display gráfico), permitindo que todo o CI/CD execute em runners Linux sem configuração especial. **2.490 casos** em 101 arquivos cobrem os subsistemas mais críticos - eventos, transformações de texto, IA, sintaxe das 25 linguagens, LSP, providers, plugins, diff, atualizador, chat, terminal e roteamento standalone.
 
 ---
 
@@ -153,7 +153,7 @@ Lista tirada da coleta do pytest. A coluna de módulos mostra os `src.*` que cad
 | `test_doctor.py` | - | 3 |
 | **Total (100 arquivos)** | | **2.466** |
 
-> Os 328 testes de `tests_gui/` (33 arquivos) exigem display real e **não** entram no total acima. `test_chat_mqtt_ws.py` e `test_chat_ws_adapters.py` (11 casos) só rodam com `websockets` instalado; sem ele, o pytest coleta 2.355 casos.
+> Os 337 testes de `tests_gui/` (34 arquivos) exigem display real e **não** entram no total acima. `test_chat_mqtt_ws.py` e `test_chat_ws_adapters.py` (11 casos) só rodam com `websockets` instalado.
 
 ---
 
@@ -257,7 +257,7 @@ Contribuições de testes para essas áreas são especialmente bem-vindas. Veja 
 
 ## CI/CD
 
-A suíte roda automaticamente no GitHub Actions (job `quality` do `pipeline.yml`) a cada push e pull request que mude código, em paralelo ao build. Veja [wiki/builds.md](builds.md) para detalhes dos workflows.
+A suíte roda automaticamente no GitHub Actions (job `tests` do `ci.yml`, em Python 3.12 e 3.13) a cada push e pull request que mude código, em paralelo ao build. Veja [wiki/builds.md](builds.md) para detalhes dos workflows.
 
 ```
 pytest tests/ --cov=src --cov-report=xml --junit-xml=test-results.xml

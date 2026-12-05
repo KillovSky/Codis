@@ -13,6 +13,7 @@ os.environ["HOME"] = os.environ["USERPROFILE"] = home
 sys.path.insert(0, sys.argv[1])
 from src.app import CodisApp  # noqa: E402
 from src.config import ConfigManager  # noqa: E402
+from src.ui.thread_safe_tk import install as install_thread_safe_tk  # noqa: E402
 from src.ui.workspace_trust import WorkspaceTrust  # noqa: E402
 
 WorkspaceTrust.prompt_if_needed = lambda self, *a, **k: True
@@ -20,6 +21,7 @@ cfg = ConfigManager()
 cfg.set("first_run_done", True)
 cfg.save()
 root = tk.Tk()
+install_thread_safe_tk(root)
 root.geometry("1200x760+0+0")
 app = CodisApp(root)
 errors = []
@@ -83,5 +85,5 @@ app._disable_kui()
 pump(800)
 out["disabled"] = state()
 out["errors"] = errors[:3]
-print("RESULT:" + json.dumps(out))
+print("RESULT:" + json.dumps(out), flush=True)
 os._exit(0)

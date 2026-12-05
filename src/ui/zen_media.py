@@ -19,11 +19,34 @@ Isso garante:
     * Fechar o HUD via ``✕`` converte para a bolinha - nunca some completamente.
     * A bolinha converte de volta para o HUD completo com um clique.
 
-Correções de travamento
------------------------
-    * ``_stop_current`` é completamente não-bloqueante (sem ``join()`` na main thread).
-    * Contador de geração ``_gen`` descarta callbacks de reproduções antigas.
-    * Toda operação de backend roda em thread daemon separada.
+Isolamento
+----------
+Por padrão o mpv/VLC rodam num processo filho (:mod:`src.ui.zen_media_host`,
+controlado por :class:`~src.ui.zen_media_client.MediaHostClient`). Uma falha
+nativa do libvlc/libmpv, que o Python não consegue capturar, derruba só esse
+processo: o Codis registra o ocorrido e a próxima faixa sobe um novo. Com
+``CODIS_MEDIA_INPROC=1`` o motor roda dentro do próprio processo.
+
+Concorrência
+------------
+    * ``stop`` e a troca de faixa não bloqueiam a thread principal (sem ``join()``).
+    * O contador de geração ``_gen`` descarta callbacks de reproduções antigas.
+    * Criar e encerrar backends roda em threads daemon, uma operação por vez
+      (``_backend_lock``): dois players nunca disputam a mesma superfície.
+
+Vídeo
+-----
+O motor não cria janelas. A interface registra uma superfície com
+:meth:`ZenMediaPlayer.set_video_surface` (o id nativo de um ``tk.Frame``) e o
+mpv/VLC desenham o vídeo dentro dela. Sem superfície registrada, arquivos de
+vídeo tocam só o áudio. Se a superfície muda no meio da faixa (janela
+minimizada, player encaixado ou destacado), a faixa é reiniciada na posição
+atual com a saída correta.
+
+Uma janela só pode ser destruída depois que o backend parou de desenhar nela;
+senão o libvlc acessa um HWND que não existe mais e derruba o processo. Quem
+vai destruir a superfície chama :meth:`ZenMediaPlayer.release_video_surface`
+com um ``on_released``, e o motor o chama quando ela estiver livre.
 """
 
 from __future__ import annotations
@@ -34,18 +57,21 @@ import math
 import os
 import random
 import shutil
+import sys
 import threading
+import time
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
 from tkinter import filedialog
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlparse
 
 from src.i18n import _t
 from src.theme.utils import alpha_blend_hex
 from src.ui.grab_safe import safe_grab_set
 from src.ui.zen_audio import apply_vlc_equalizer, clamp_gains, mpv_af_string
+from src.ui.zen_media_client import HOST_QUIT_WAIT, MediaHostClient, RemotePlayback
 
 logger = logging.getLogger("Codis.ZenMedia")
 
@@ -53,14 +79,14 @@ try:
     import mpv
 
     MPV_AVAILABLE = True
-except (ImportError, OSError, Exception):
+except Exception:
     MPV_AVAILABLE = False
 
 try:
     import vlc
 
     VLC_AVAILABLE = True
-except (ImportError, OSError, Exception):
+except Exception:
     VLC_AVAILABLE = False
 
 
@@ -133,7 +159,6 @@ def _clamp(value: float, lo: float, hi: float) -> float:
         lo:    Limite inferior.
         hi:    Limite superior.
 
-
     Returns:
         Valor restrito ao intervalo.
     """
@@ -142,21 +167,48 @@ def _clamp(value: float, lo: float, hi: float) -> float:
 
 _alpha_blend_hex = alpha_blend_hex
 
+# Tempo máximo esperando o VLC sair da abertura da mídia antes de pará-lo.
+_VLC_OPEN_WAIT = 4.0
+# Intervalo mínimo entre a última busca e o ``stop()``: o libvlc ainda processa
+# a busca depois de ``set_time`` retornar e parar nesse intervalo derruba o processo.
+_VLC_SEEK_SETTLE = 0.8
+
+
+class _Retired(NamedTuple):
+    """Backend já desanexado do player, aguardando o encerramento em segundo plano."""
+
+    instance: Any
+    kind: str | None
+    stop_ev: threading.Event
+    poll: threading.Thread | None
+    wid: int | None
+    seeked_at: float = 0.0
+
 
 class ZenMediaPlayer:
     """Motor de reprodução de mídia usando python-vlc ou python-mpv.
 
-    Thread-safety e prevenção de travamentos
-    ----------------------------------------
-    1. **Contador de geração** (``_gen``): cada ``play()`` incrementa o contador.
-       já mudou quando executados - evita que o ``end-file`` de uma faixa
-       antiga acione ``next()`` na nova.
+    Thread-safety
+    -------------
+    1. **Contador de geração** (``_gen``): cada ``play()`` incrementa o contador
+       e os callbacks do backend conferem se a geração ainda é a mesma antes de
+       agir. Isso evita que o ``end-file`` de uma faixa antiga acione ``next()``
+       na faixa nova.
 
-    2. **Stop não-bloqueante**: desanexa a instância imediatamente e lança
-       uma thread daemon de limpeza. A thread principal nunca bloqueia.
+    2. **Stop não-bloqueante**: desanexa a instância imediatamente e encerra
+       numa thread daemon. A thread principal não espera por ela, a não ser
+       em :meth:`shutdown`, que mantém o laço do Tk girando enquanto aguarda.
+
+    3. **Uma operação de backend por vez** (``_backend_lock``): o encerramento
+       do player anterior termina antes de o próximo ser criado. A troca de
+       geração e a atribuição da instância ativa são atômicas
+       (``_state_lock``), então um worker atrasado nunca sobrescreve um player
+       mais novo.
 
     Attributes:
-        AUDIO_EXTENSIONS: Extensões de arquivo reconhecidas como mídia.
+        AUDIO_EXTENSIONS: Extensões de arquivo reconhecidas como mídia
+            (áudio e vídeo, usadas nos seletores e ao carregar pastas).
+        VIDEO_EXTENSIONS: Subconjunto de extensões que contêm vídeo.
         REPEAT_OFF: Sem repetição.
         REPEAT_ONE: Repetir faixa atual.
         REPEAT_ALL: Repetir playlist inteira.
@@ -245,8 +297,134 @@ class ZenMediaPlayer:
         )
         self._available: bool = MPV_AVAILABLE or VLC_AVAILABLE
         self._video_wid: int | None = None
+        self._active_video_wid: int | None = None
+        self._video_job: str | None = None
         self._eq_gains: list[float] = clamp_gains(None)
         self._eq_enabled: bool = True
+        self._state_lock = threading.Lock()
+        self._backend_lock = threading.Lock()
+        self._ctl_lock = threading.Lock()
+        self._isolated: bool = os.environ.get("CODIS_MEDIA_INPROC") != "1"
+        self._host: MediaHostClient | None = None
+        self._host_lock = threading.Lock()
+        self._seeked_at: float = 0.0
+        self._retired: list[_Retired] = []
+        self._poll_thread: threading.Thread | None = None
+        self._instance_wid: int | None = None
+        self._pending_ops: int = 0
+        self._surface_lock = threading.Lock()
+        self._surface_busy: dict[int, int] = {}
+        self._surface_waiters: dict[int, list[Callable[[], None]]] = {}
+
+    @classmethod
+    def is_video_url(cls, url: str) -> bool:
+        """Indica se *url* aponta para um vídeo (extensão conhecida ou YouTube)."""
+        if not url:
+            return False
+        if _is_youtube(url):
+            return True
+        path = urlparse(url).path if "://" in url else url
+        return Path(path).suffix.lower() in cls.VIDEO_EXTENSIONS
+
+    @property
+    def current_is_video(self) -> bool:
+        """``True`` se a faixa selecionada é um vídeo."""
+        return self.is_video_url(self.current_url)
+
+    @property
+    def video_surface(self) -> int | None:
+        """Id nativo da superfície onde o vídeo é desenhado, se houver."""
+        return self._video_wid
+
+    def set_video_surface(self, wid: int | None) -> None:
+        """Define a janela nativa (``winfo_id`` de um ``tk.Frame``) que recebe o vídeo.
+
+        Com ``None`` os vídeos tocam só o áudio. Se a faixa em reprodução precisa
+        de outra saída, ela é reiniciada na posição atual (ver :meth:`_sync_video`).
+        """
+        if wid == self._video_wid:
+            return
+        self._video_wid = wid
+        self._schedule_video_sync()
+
+    def release_video_surface(
+        self, wid: int | None, on_released: Callable[[], None] | None = None
+    ) -> None:
+        """Remove a superfície *wid*; ignora se outra já a substituiu.
+
+        Args:
+            wid:         Superfície que deixa de existir para o motor.
+            on_released: Chamado na thread da interface quando nenhum backend
+                         desenha mais em *wid* (na hora, se já for o caso). É o
+                         momento seguro de destruir a janela nativa.
+        """
+        if wid is not None and wid == self._video_wid:
+            self.set_video_surface(None)
+        if on_released is None:
+            return
+        if wid is not None:
+            with self._surface_lock:
+                if self._surface_busy.get(wid, 0) > 0:
+                    self._surface_waiters.setdefault(wid, []).append(on_released)
+                    return
+        on_released()
+
+    def _surface_add(self, wid: int | None) -> None:
+        """Marca *wid* como em uso por mais um backend (criado ou em criação)."""
+        if wid is None:
+            return
+        with self._surface_lock:
+            self._surface_busy[wid] = self._surface_busy.get(wid, 0) + 1
+
+    def _surface_done(self, wid: int | None) -> None:
+        """Libera um uso de *wid*; ao zerar, avisa quem espera para destruí-la."""
+        if wid is None:
+            return
+        with self._surface_lock:
+            left = self._surface_busy.get(wid, 0) - 1
+            if left > 0:
+                self._surface_busy[wid] = left
+                return
+            self._surface_busy.pop(wid, None)
+            waiters = self._surface_waiters.pop(wid, [])
+        for callback in waiters:
+            try:
+                self._schedule(callback)
+            except Exception:
+                logger.exception("não foi possível agendar a liberação da superfície")
+
+    def _video_orphaned(self) -> bool:
+        """``True`` se a instância ativa desenha numa superfície que já foi trocada.
+
+        Nesse caso o backend pode encerrar sozinho ao perder a janela, e esse
+        encerramento não deve ser tratado como fim de faixa.
+        """
+        active = self._active_video_wid
+        return active is not None and active != self._video_wid
+
+    def _schedule_video_sync(self) -> None:
+        """Agrupa mudanças seguidas de superfície (ex.: encaixar/destacar) em uma só."""
+        root = self._get_tk_root()
+        if root is None:
+            self._sync_video()
+            return
+        if self._video_job is not None:
+            with contextlib.suppress(tk.TclError, ValueError):
+                root.after_cancel(self._video_job)
+        try:
+            self._video_job = root.after(120, self._sync_video)
+        except tk.TclError:
+            self._video_job = None
+
+    def _sync_video(self) -> None:
+        """Reinicia a faixa atual se a saída de vídeo em uso não é a desejada."""
+        self._video_job = None
+        if not self._playing or not self._playlist:
+            return
+        wanted = self._video_wid if self.is_video_url(self.current_url) else None
+        if wanted == self._active_video_wid:
+            return
+        self.play(start=self._position, paused=self._paused)
 
     def set_equalizer(
         self, gains: list[float] | None = None, enabled: bool | None = None
@@ -260,7 +438,8 @@ class ZenMediaPlayer:
             self._eq_gains = clamp_gains(gains)
         if enabled is not None:
             self._eq_enabled = bool(enabled)
-        self._apply_eq_to(self._player_instance, self._player_type)
+        with self._live_backend() as (instance, kind):
+            self._apply_eq_to(instance, kind)
 
     @property
     def eq_gains(self) -> list[float]:
@@ -282,6 +461,8 @@ class ZenMediaPlayer:
                 instance.af = chain
             except (AttributeError, RuntimeError, TypeError, OSError, SystemError) as exc:
                 logger.debug("mpv af: %s", exc)
+        elif kind == "remote":
+            instance.equalizer(self._eq_gains, self._eq_enabled)
         elif kind == "vlc":
             apply_vlc_equalizer(instance, self._eq_gains, self._eq_enabled)
 
@@ -320,12 +501,13 @@ class ZenMediaPlayer:
             self._notify_change()
 
     def load_folder(self, folder_path: str) -> None:
-        """
+        """Adiciona à playlist os arquivos de mídia de uma pasta (recursivo).
+
         Somente extensões em :attr:`AUDIO_EXTENSIONS` são incluídas.
         Os arquivos são ordenados alfabeticamente.
 
         Args:
-            folder_path: Caminho absoluto para a folder raiz.
+            folder_path: Caminho absoluto da pasta raiz.
         """
         arquivos: list[str] = []
         for root, _dirs, fnames in os.walk(folder_path):
@@ -369,10 +551,15 @@ class ZenMediaPlayer:
         with contextlib.suppress(ValueError):
             self._order_idx = self._play_order.index(self._idx)
 
-    def play(self) -> None:
-        """Inicia a reprodução da faixa atual de forma não-bloqueante.
+    def play(self, start: float = 0.0, paused: bool = False) -> None:
+        """Inicia a reprodução da faixa atual sem bloquear a interface.
 
-        lança uma thread worker que para o backend antigo e inicia o novo.
+        O backend anterior é encerrado e o novo criado numa thread worker.
+
+        Args:
+            start:  Posição inicial em segundos (usada ao reiniciar a faixa
+                    para trocar a saída de vídeo).
+            paused: Se ``True``, a faixa começa pausada.
         """
         if not self._playlist:
             return
@@ -383,8 +570,9 @@ class ZenMediaPlayer:
             self._notify_change()
             return
 
-        self._gen += 1
-        gen = self._gen
+        with self._state_lock:
+            self._gen += 1
+            gen = self._gen
 
         entry = self._playlist[self._idx]
         url = entry["url"]
@@ -392,60 +580,194 @@ class ZenMediaPlayer:
             return
 
         self._playing = True
-        self._paused = False
+        self._paused = paused
         self._loading = True
-        self._position = 0.0
+        self._position = start
         self._duration = 0.0
         self._notify_state()
         self._notify_change()
 
-        old_instance = self._player_instance
-        old_type = self._player_type
-        old_stop_ev = self._stop_ev
+        # Lido depois de notificar: a interface registra a superfície ao reagir
+        # à troca de faixa.
+        video_wid = self._video_wid if self.is_video_url(url) else None
+        self._active_video_wid = video_wid
+        self._surface_add(video_wid)
 
-        self._stop_ev = threading.Event()
-        self._player_instance = None
-        self._player_type = None
+        with self._state_lock:
+            self._retire_current()
+            stop_ev = self._stop_ev
 
-        def _worker():
-            _stop_instance_bg(old_instance, old_type, old_stop_ev)
-            if gen != self._gen:
-                return
-            if MPV_AVAILABLE:
-                self._spawn_mpv(url, gen)
-            elif VLC_AVAILABLE:
-                self._spawn_vlc(url, gen)
-            else:
-                self._schedule_if(gen, self._cleanup_player)
+        def _worker() -> None:
+            with self._backend_lock:
+                self._drain_retired()
+                if gen != self._gen:
+                    self._surface_done(video_wid)
+                    return
+                if self._isolated:
+                    self._spawn_remote(url, gen, video_wid, start, paused)
+                elif MPV_AVAILABLE:
+                    self._spawn_mpv(url, gen, video_wid, start, paused, stop_ev)
+                elif VLC_AVAILABLE:
+                    self._spawn_vlc(url, gen, video_wid, start, paused, stop_ev)
+                else:
+                    self._surface_done(video_wid)
+                    self._schedule_if(gen, self._cleanup_player)
 
-        threading.Thread(target=_worker, daemon=True,
-                         name="CodisMediaWorker").start()
+        self._start_backend_thread(_worker, "CodisMediaWorker")
 
     def stop(self) -> None:
         """Para a reprodução completamente de forma não-bloqueante."""
-        self._gen += 1
+        with self._state_lock:
+            self._gen += 1
+            retired = self._retire_current()
         self._playing = False
         self._paused = False
         self._loading = False
         self._position = 0.0
+        self._active_video_wid = None
 
-        old_instance = self._player_instance
-        old_type = self._player_type
-        old_stop_ev = self._stop_ev
-
-        self._stop_ev = threading.Event()
-        self._player_instance = None
-        self._player_type = None
-
-        threading.Thread(
-            target=lambda: _stop_instance_bg(
-                old_instance, old_type, old_stop_ev),
-            daemon=True,
-            name="CodisMediaStop",
-        ).start()
+        if retired:
+            self._start_backend_thread(self._drain_locked, "CodisMediaStop")
 
         self._notify_change()
         self._notify_state()
+
+    def shutdown(self, timeout: float = 3.0) -> None:
+        """Para a reprodução e espera o backend terminar, para encerrar o app.
+
+        Diferente de :meth:`stop`, só volta depois de o backend largar a janela
+        de vídeo, que o app destrói em seguida. A espera acontece com o laço do
+        Tk girando: o VLC cria a janela de vídeo como filha da superfície e pode
+        precisar que a thread principal atenda mensagens enquanto para.
+
+        Args:
+            timeout: Tempo máximo de espera, em segundos.
+        """
+        self.stop()
+        root = self._get_tk_root()
+        deadline = time.monotonic() + timeout
+        try:
+            while self._pending_ops > 0:
+                if time.monotonic() >= deadline:
+                    logger.warning("o backend de mídia não parou em %.1fs", timeout)
+                    return
+                if root is not None:
+                    with contextlib.suppress(tk.TclError):
+                        root.update()
+                time.sleep(0.01)
+        finally:
+            self._close_host()
+
+    def _start_backend_thread(self, target: Callable[[], None], name: str) -> None:
+        """Roda *target* numa thread daemon contada em ``_pending_ops``."""
+        with self._state_lock:
+            self._pending_ops += 1
+
+        def _run() -> None:
+            try:
+                target()
+            except Exception:
+                logger.exception("operação de backend falhou")
+            finally:
+                with self._state_lock:
+                    self._pending_ops -= 1
+
+        threading.Thread(target=_run, daemon=True, name=name).start()
+
+    def _retire_current(self) -> bool:
+        """Desanexa o backend ativo para ser encerrado (``_state_lock`` tomado).
+
+        Returns:
+            ``True`` se havia um backend criado; um ainda em criação se
+            descarta sozinho ao ver que a geração mudou.
+        """
+        had_instance = self._player_instance is not None
+        if had_instance:
+            self._retired.append(
+                _Retired(
+                    self._player_instance,
+                    self._player_type,
+                    self._stop_ev,
+                    self._poll_thread,
+                    self._instance_wid,
+                    self._seeked_at,
+                )
+            )
+        self._player_instance = None
+        self._player_type = None
+        self._poll_thread = None
+        self._instance_wid = None
+        self._stop_ev = threading.Event()
+        return had_instance
+
+    def _drain_retired(self) -> None:
+        """Encerra os backends desanexados, um por vez (``_backend_lock`` tomado)."""
+        while True:
+            with self._state_lock:
+                if not self._retired:
+                    return
+                item = self._retired.pop(0)
+            try:
+                with self._ctl_lock:
+                    _stop_instance_bg(
+                        item.instance,
+                        item.kind,
+                        item.stop_ev,
+                        item.poll,
+                        seeked_at=item.seeked_at,
+                    )
+            finally:
+                self._surface_done(item.wid)
+
+    @contextlib.contextmanager
+    def _live_backend(self):
+        """Dá acesso exclusivo ao backend ativo para um comando de controle.
+
+        O encerramento de um backend desanexado toma o mesmo ``_ctl_lock``, então
+        busca, pausa e volume nunca correm junto com ``stop``/``release`` do
+        libvlc, que derrubam o processo quando se cruzam. Se o encerramento
+        estiver em curso, o comando é descartado: o backend já foi retirado.
+
+        Yields:
+            Tupla ``(instância, tipo)``; ``(None, None)`` sem backend utilizável.
+        """
+        if not self._ctl_lock.acquire(blocking=False):
+            yield None, None
+            return
+        try:
+            with self._state_lock:
+                current = (self._player_instance, self._player_type)
+            yield current
+        finally:
+            self._ctl_lock.release()
+
+    def _drain_locked(self) -> None:
+        with self._backend_lock:
+            self._drain_retired()
+
+    def _adopt(
+        self,
+        gen: int,
+        player: Any,
+        kind: str,
+        wid: int | None,
+        poll: threading.Thread | None = None,
+    ) -> bool:
+        """Torna *player* o backend ativo, se a geração ainda for *gen*.
+
+        Returns:
+            ``False`` se outra faixa já assumiu; quem chamou deve encerrar o player.
+        """
+        with self._state_lock:
+            if gen != self._gen:
+                return False
+            self._player_instance = player
+            self._player_type = kind
+            self._instance_wid = wid
+            self._poll_thread = poll
+            self._seeked_at = 0.0
+            self._loading = False
+        return True
 
     def toggle_pause(self) -> None:
         """Alterna entre pause e play.
@@ -455,18 +777,21 @@ class ZenMediaPlayer:
         if not self._playing:
             self.play()
             return
-        if not self._player_instance:
-            return
-        self._paused = not self._paused
-        if self._player_type == "mpv":
-            with contextlib.suppress(tk.TclError):
-                self._player_instance.pause = self._paused
-        elif self._player_type == "vlc":
-            with contextlib.suppress(tk.TclError):
-                if self._paused:
-                    self._player_instance.pause()
-                else:
-                    self._player_instance.play()
+        with self._live_backend() as (instance, kind):
+            if instance is None:
+                return
+            self._paused = not self._paused
+            if kind == "mpv":
+                with contextlib.suppress(tk.TclError):
+                    instance.pause = self._paused
+            elif kind == "remote":
+                instance.pause(self._paused)
+            elif kind == "vlc":
+                with contextlib.suppress(tk.TclError):
+                    if self._paused:
+                        instance.pause()
+                    else:
+                        instance.play()
         self._notify_state()
         self._notify_change()
 
@@ -533,14 +858,20 @@ class ZenMediaPlayer:
         Args:
             position: Posição destino em segundos.
         """
-        if not self._player_instance:
-            return
-        with contextlib.suppress(tk.TclError):
-            if self._player_type == "mpv":
-                self._player_instance.seek(position, reference="absolute")
-            elif self._player_type == "vlc":
-                self._player_instance.set_time(int(position * 1000))
-        self._position = position
+        with self._live_backend() as (instance, kind):
+            if instance is None:
+                return
+            with contextlib.suppress(tk.TclError):
+                if kind == "mpv":
+                    instance.seek(position, reference="absolute")
+                elif kind == "remote":
+                    instance.seek(position)
+                elif kind == "vlc":
+                    if _vlc_is_opening(instance):
+                        return
+                    self._seeked_at = time.monotonic()
+                    instance.set_time(int(position * 1000))
+            self._position = position
 
     def set_volume(self, volume: int) -> None:
         """Define o volume de reprodução (0-100).
@@ -549,13 +880,16 @@ class ZenMediaPlayer:
             volume: Novo volume.
         """
         self._volume = int(_clamp(volume, 0, 100))
-        if not self._player_instance:
-            return
-        with contextlib.suppress(tk.TclError):
-            if self._player_type == "mpv":
-                self._player_instance.volume = self._volume
-            elif self._player_type == "vlc":
-                self._player_instance.audio_set_volume(self._volume)
+        with self._live_backend() as (instance, kind):
+            if instance is None:
+                return
+            with contextlib.suppress(tk.TclError):
+                if kind == "mpv":
+                    instance.volume = self._volume
+                elif kind == "remote":
+                    instance.volume(self._volume)
+                elif kind == "vlc":
+                    instance.audio_set_volume(self._volume)
 
     def set_shuffle(self, enabled: bool) -> None:
         """Ativa ou desativa o modo aleatório.
@@ -634,24 +968,173 @@ class ZenMediaPlayer:
             except Exception:
                 logger.exception("ouvinte de %s falhou", kind)
 
-    def _spawn_mpv(self, url: str, gen: int) -> None:
-        """Inicializa e inicia a reprodução via python-mpv.
+    def _ensure_host(self) -> MediaHostClient | None:
+        """Devolve o processo de mídia, subindo um novo se não houver um vivo."""
+        with self._host_lock:
+            host = self._host
+            if host is not None and host.alive:
+                return host
+            host = MediaHostClient(self._on_host_event, self._on_host_exit)
+            if not host.start():
+                return None
+            self._host = host
+            return host
 
-        callbacks de gerações antigas são descartados silenciosamente.
+    def _close_host(self) -> None:
+        """Encerra o processo de mídia, se houver.
+
+        O laço do Tk continua girando durante a espera: a janela de vídeo do
+        filho é filha da superfície do Codis e pode precisar de mensagens da
+        thread principal ao fechar.
+        """
+        with self._host_lock:
+            host, self._host = self._host, None
+        if host is None:
+            return
+        closer = threading.Thread(target=host.close, daemon=True, name="CodisMediaClose")
+        closer.start()
+        root = self._get_tk_root()
+        deadline = time.monotonic() + HOST_QUIT_WAIT + 1.0
+        while closer.is_alive() and time.monotonic() < deadline:
+            if root is not None:
+                with contextlib.suppress(tk.TclError):
+                    root.update()
+            time.sleep(0.01)
+
+    def _spawn_remote(
+        self,
+        url: str,
+        gen: int,
+        video_wid: int | None,
+        start: float,
+        paused: bool,
+    ) -> None:
+        """Pede ao processo de mídia que toque *url* (``_backend_lock`` tomado).
 
         Args:
-            url: URL ou caminho local a reproduzir.
-            gen: Geração de reprodução no momento do início.
+            url:       URL ou caminho local a reproduzir.
+            gen:       Geração de reprodução no momento do início.
+            video_wid: Superfície que recebe o vídeo; ``None`` toca só o áudio.
+            start:     Posição inicial em segundos.
+            paused:    Se ``True``, começa pausado.
         """
-        if gen != self._gen:
+        remote: RemotePlayback | None = None
+        sent = False
+        adopted = False
+        try:
+            host = self._ensure_host()
+            if host is None:
+                raise RuntimeError("o processo de mídia não iniciou")
+            if gen != self._gen:
+                return
+            remote = RemotePlayback(host, gen)
+            sent = host.send(
+                cmd="play",
+                id=gen,
+                url=url,
+                wid=video_wid,
+                start=start,
+                paused=paused,
+                volume=self._volume,
+                gains=self._eq_gains,
+                enabled=self._eq_enabled,
+                ytdlp=self._ytdlp,
+            )
+            if not sent:
+                raise RuntimeError("o processo de mídia não aceitou o comando")
+            adopted = self._adopt(gen, remote, "remote", video_wid)
+            if adopted:
+                if not host.alive:
+                    self._on_host_exit(host, None)
+                else:
+                    self._schedule(self._notify_state)
+        except Exception as exc:
+            logger.error("reprodução falhou: %s", exc)
+            if gen == self._gen:
+                self._schedule(self._cleanup_player)
+        finally:
+            if not adopted:
+                if sent and remote is not None:
+                    remote.stop()
+                self._surface_done(video_wid)
+
+    def _on_host_event(self, event: dict[str, Any]) -> None:
+        """Trata um evento do processo de mídia (thread leitora do canal)."""
+        play_id = event.get("id")
+        if play_id != self._gen:
             return
-        self._player_type = "mpv"
+        kind = event.get("ev")
+        if kind == "pos":
+            position = float(event.get("pos") or 0.0)
+            duration = float(event.get("dur") or 0.0)
+            if position > 0:
+                self._position = position
+            if duration > 0:
+                self._duration = duration
+            if self._on_progress_cb and position > 0:
+                self._schedule(self._on_progress_cb, self._position, self._duration)
+        elif kind == "paused":
+            self._paused = bool(event.get("value"))
+            self._schedule(self._notify_state)
+        elif kind == "ended":
+            if self._playing and not self._video_orphaned():
+                self._schedule(self.next)
+        elif kind == "error":
+            logger.error("o processo de mídia não tocou a faixa: %s", event.get("msg"))
+            self._schedule_if(play_id, self._cleanup_player)
+
+    def _on_host_exit(self, host: MediaHostClient, _code: int | None) -> None:
+        """O processo de mídia caiu: a reprodução ativa nele é dada por encerrada.
+
+        Se a queda aconteceu durante o encerramento de uma faixa antiga, o worker
+        segue e sobe um processo novo para a faixa pedida; nada muda aqui.
+        """
+        with self._state_lock:
+            current = self._player_instance
+            mine = isinstance(current, RemotePlayback) and current.host is host
+            if mine:
+                self._gen += 1
+                self._retire_current()
+                self._playing = False
+                self._paused = False
+                self._loading = False
+                self._position = 0.0
+                self._active_video_wid = None
+        if not mine:
+            return
+        self._start_backend_thread(self._drain_locked, "CodisMediaStop")
+        self._schedule(self._notify_state)
+        self._schedule(self._notify_change)
+
+    def _spawn_mpv(
+        self,
+        url: str,
+        gen: int,
+        video_wid: int | None,
+        start: float,
+        paused: bool,
+        stop_ev: threading.Event,
+    ) -> None:
+        """Cria o player do python-mpv e começa a tocar (``_backend_lock`` tomado).
+
+        Callbacks de gerações antigas são descartados silenciosamente.
+
+        Args:
+            url:       URL ou caminho local a reproduzir.
+            gen:       Geração de reprodução no momento do início.
+            video_wid: Superfície que recebe o vídeo; ``None`` toca só o áudio.
+            start:     Posição inicial em segundos.
+            paused:    Se ``True``, começa pausado.
+            stop_ev:   Evento sinalizado quando este player for encerrado.
+        """
+        player = None
+        adopted = False
         try:
             import locale
 
             with contextlib.suppress(tk.TclError):
                 locale.setlocale(locale.LC_NUMERIC, "C")
-            use_video = self._video_wid is not None
+            use_video = "auto" if video_wid is not None else "no"
             mpv_kwargs: dict = {
                 "ytdl": self._ytdlp,
                 "video": use_video,
@@ -661,13 +1144,10 @@ class ZenMediaPlayer:
                 "log_handler": lambda lv, c, m: logger.debug("[mpv/%s] %s", c, m),
                 "loglevel": "error",
             }
-            if use_video and self._video_wid is not None:
-                import sys as _sys
-
-                if _sys.platform == "win32":
-                    mpv_kwargs["wid"] = str(self._video_wid)
-                else:
-                    mpv_kwargs["wid"] = str(self._video_wid)
+            if video_wid is not None:
+                mpv_kwargs["wid"] = str(video_wid)
+                if self._ytdlp and _is_youtube(url):
+                    mpv_kwargs["ytdl_format"] = "bestvideo[height<=?1080]+bestaudio/best"
             forced_ao = os.environ.get("CODIS_MEDIA_AO")
             if forced_ao:
                 mpv_kwargs["ao"] = forced_ao
@@ -699,100 +1179,134 @@ class ZenMediaPlayer:
 
             @player.event_callback("end-file")
             def _eof(_ev):
-                if gen == self._gen and self._playing and not self._stop_ev.is_set():
+                if (
+                    gen == self._gen
+                    and self._playing
+                    and not stop_ev.is_set()
+                    and not self._video_orphaned()
+                ):
                     self._schedule(self.next)
 
             if gen != self._gen:
-                with contextlib.suppress(tk.TclError):
-                    player.terminate()
                 return
 
             with contextlib.suppress(tk.TclError):
                 player.volume = self._volume
             self._apply_eq_to(player, "mpv")
+            if start > 0:
+                with contextlib.suppress(AttributeError, RuntimeError, TypeError, OSError):
+                    player.start = f"{start:.3f}"
+            if paused:
+                with contextlib.suppress(AttributeError, RuntimeError, TypeError, OSError):
+                    player.pause = True
             player.play(url)
-            self._player_instance = player
-            self._loading = False
-            self._stop_ev.clear()
-            self._schedule(self._notify_state)
+            adopted = self._adopt(gen, player, "mpv", video_wid)
+            if adopted:
+                self._schedule(self._notify_state)
         except Exception as exc:
             logger.exception("mpv falhou: %s", exc)
             if gen == self._gen:
                 self._schedule(self._cleanup_player)
+        finally:
+            if not adopted:
+                if player is not None:
+                    _stop_instance_bg(player, "mpv", stop_ev)
+                self._surface_done(video_wid)
 
-    def _spawn_vlc(self, url: str, gen: int) -> None:
-        """Inicializa e inicia a reprodução via python-vlc.
+    def _spawn_vlc(
+        self,
+        url: str,
+        gen: int,
+        video_wid: int | None,
+        start: float,
+        paused: bool,
+        stop_ev: threading.Event,
+    ) -> None:
+        """Cria o player do python-vlc e começa a tocar (``_backend_lock`` tomado).
 
-        Lança uma thread de polling que também verifica a geração antes
-        de disparar callbacks.
+        Uma thread de polling acompanha posição e fim da faixa e só dispara
+        callbacks enquanto a geração for a mesma.
 
         Args:
-            url: URL ou caminho local a reproduzir.
-            gen: Geração de reprodução no momento do início.
+            url:       URL ou caminho local a reproduzir.
+            gen:       Geração de reprodução no momento do início.
+            video_wid: Superfície que recebe o vídeo; ``None`` toca só o áudio.
+            start:     Posição inicial em segundos.
+            paused:    Se ``True``, começa pausado.
+            stop_ev:   Evento sinalizado quando este player for encerrado.
         """
-        if gen != self._gen:
-            return
-        self._player_type = "vlc"
+        player = None
+        started = False
+        adopted = False
         try:
-            import sys as _sys
-
-            use_video = self._video_wid is not None
             vlc_flags = ["--quiet"]
-            if not use_video:
+            if video_wid is None:
                 vlc_flags += ["--no-video", "--no-xlib"]
             instancia = vlc.Instance(*vlc_flags)  # pylint: disable=no-member
             player = instancia.media_player_new()
-            if use_video and self._video_wid is not None:
+            if video_wid is not None:
                 with contextlib.suppress(AttributeError, RuntimeError):
-                    if _sys.platform == "win32":
-                        player.set_hwnd(self._video_wid)
-                    elif _sys.platform == "darwin":
-                        player.set_nsobject(self._video_wid)
+                    if sys.platform == "win32":
+                        player.set_hwnd(video_wid)
+                    elif sys.platform == "darwin":
+                        player.set_nsobject(video_wid)
                     else:
-                        player.set_xwindow(self._video_wid)
+                        player.set_xwindow(video_wid)
             media = instancia.media_new(url)
             if _is_youtube(url):
                 media.add_option(":network-caching=1500")
+            if start > 0:
+                media.add_option(f":start-time={start:.3f}")
             player.set_media(media)
+            with contextlib.suppress(AttributeError, RuntimeError):
+                media.release()
             with contextlib.suppress(AttributeError, RuntimeError):
                 player.audio_set_volume(self._volume)
             self._apply_eq_to(player, "vlc")
-            player.play()
 
             if gen != self._gen:
-                with contextlib.suppress(AttributeError, RuntimeError):
-                    player.stop()
                 return
+            player.play()
+            started = True
+            if paused:
+                with contextlib.suppress(AttributeError, RuntimeError):
+                    player.set_pause(1)
 
-            self._player_instance = player
-            self._loading = False
-            self._stop_ev.clear()
-            self._schedule(self._notify_state)
-
-            threading.Thread(
+            poll = threading.Thread(
                 target=self._vlc_poll_loop,
-                args=(gen,),
+                args=(gen, player, stop_ev),
                 daemon=True,
                 name="CodisVLCPoll",
-            ).start()
+            )
+            adopted = self._adopt(gen, player, "vlc", video_wid, poll)
+            if adopted:
+                poll.start()
+                self._schedule(self._notify_state)
         except Exception as exc:
             logger.exception("VLC falhou: %s", exc)
             if gen == self._gen:
                 self._schedule(self._cleanup_player)
+        finally:
+            if not adopted:
+                if player is not None:
+                    _stop_instance_bg(player, "vlc", stop_ev, settle=started)
+                self._surface_done(video_wid)
 
-    def _vlc_poll_loop(self, gen: int) -> None:
-        """Loop de polling do VLC em thread de background.
+    def _vlc_poll_loop(
+        self, gen: int, player: Any, stop_ev: threading.Event
+    ) -> None:
+        """Acompanha posição, duração e fim da faixa do VLC em segundo plano.
 
-        Abandona silenciosamente se a geração mudar.
+        Termina quando *stop_ev* é sinalizado ou a geração muda. O encerramento
+        do player espera esta thread acabar antes de liberá-lo.
 
         Args:
-            gen: Geração de reprodução que originou este loop.
+            gen:     Geração de reprodução que originou este loop.
+            player:  ``MediaPlayer`` do VLC a consultar.
+            stop_ev: Evento sinalizado ao encerrar este player.
         """
-        while not self._stop_ev.wait(0.4):
+        while not stop_ev.wait(0.4):
             if gen != self._gen:
-                break
-            player = self._player_instance
-            if player is None or self._player_type != "vlc":
                 break
             with contextlib.suppress(tk.TclError):
                 pos = player.get_time() / 1000.0
@@ -804,14 +1318,15 @@ class ZenMediaPlayer:
                 if self._on_progress_cb and pos > 0 and gen == self._gen:
                     self._schedule(self._on_progress_cb,
                                    self._position, self._duration)
-                if (_ := player.get_state()) in (
+                if player.get_state() in (
                     vlc.State.Ended,
                     vlc.State.Error,
                 ):  # pylint: disable=no-member
                     if (
                         gen == self._gen
                         and self._playing
-                        and not self._stop_ev.is_set()
+                        and not stop_ev.is_set()
+                        and not self._video_orphaned()
                     ):
                         self._schedule(self.next)
                     break
@@ -864,6 +1379,7 @@ class ZenMediaPlayer:
         self._playing = False
         self._paused = False
         self._player_instance = None
+        self._active_video_wid = None
         self._notify_state()
         self._notify_change()
 
@@ -954,25 +1470,94 @@ def _stop_instance_bg(
     instance: Any,
     player_type: str | None,
     stop_ev: threading.Event,
+    poll: threading.Thread | None = None,
+    settle: bool = True,
+    seeked_at: float = 0.0,
 ) -> None:
-    """Para uma instância de backend em thread de background, sem bloquear a UI.
+    """Encerra uma instância de backend; chamada fora da thread da interface.
 
-    Projetada para ser chamada em uma thread daemon. Sinaliza o evento de
+    Sinaliza *stop_ev* (que encerra o polling do VLC) e então para o backend.
 
     Args:
         instance:    Instância MPV ou VLC a encerrar (pode ser ``None``).
         player_type: ``"mpv"`` ou ``"vlc"`` (pode ser ``None``).
         stop_ev:     Evento de parada associado ao backend.
+        poll:        Thread de polling do VLC, esperada antes de liberar o player.
+        settle:      No VLC, espera a mídia terminar de abrir antes de parar.
+        seeked_at:   Instante (``time.monotonic``) da última busca no VLC; o
+                     encerramento espera esse trabalho assentar.
     """
-    with contextlib.suppress(tk.TclError):
-        stop_ev.set()
+    stop_ev.set()
     if instance is None:
         return
-    with contextlib.suppress(tk.TclError):
-        if player_type == "mpv":
+    if player_type == "mpv":
+        with contextlib.suppress(tk.TclError, OSError, RuntimeError):
             instance.terminate()
-        elif player_type == "vlc":
-            instance.stop()
+    elif player_type == "remote":
+        instance.stop()
+    elif player_type == "vlc":
+        _stop_vlc(instance, poll, settle, seeked_at)
+
+
+def _vlc_opening_states() -> set:
+    """Estados do VLC em que a mídia ainda abre ou o buffer se refaz."""
+    return {
+        getattr(vlc.State, name, None)  # pylint: disable=no-member
+        for name in ("NothingSpecial", "Opening", "Buffering")
+    }
+
+
+def _vlc_is_opening(player: Any) -> bool:
+    """``True`` se o *player* ainda abre a mídia (busca e parada ficam inseguras)."""
+    try:
+        return player.get_state() in _vlc_opening_states()
+    except (AttributeError, OSError, RuntimeError):
+        return False
+
+
+def _stop_vlc(
+    player: Any,
+    poll: threading.Thread | None,
+    settle: bool,
+    seeked_at: float = 0.0,
+) -> None:
+    """Para e libera um ``MediaPlayer`` do VLC.
+
+    Parar o player enquanto a mídia abre, o buffer se refaz ou uma busca ainda
+    está em andamento derruba o libvlc no Windows (violação de acesso dentro de
+    ``libvlc_media_player_stop``). Por isso espera-se a saída desses estados e
+    um intervalo mínimo desde a última busca (*seeked_at*). A
+    thread de polling precisa terminar por completo antes de parar/liberar o
+    player; um timeout permitiria que ela ainda estivesse dentro de uma chamada
+    nativa quando o objeto fosse destruído.
+    """
+    if poll is not None and poll is not threading.current_thread():
+        poll.join()
+    if settle:
+        opening = _vlc_opening_states()
+        state = None
+        deadline = time.monotonic() + _VLC_OPEN_WAIT
+        while time.monotonic() < deadline:
+            try:
+                state = player.get_state()
+            except (AttributeError, OSError, RuntimeError):
+                break
+            seek_pending = time.monotonic() - seeked_at < _VLC_SEEK_SETTLE
+            if state not in opening and not seek_pending:
+                break
+            time.sleep(0.05)
+        else:
+            logger.warning("VLC parado sem assentar (estado: %s)", state)
+    with contextlib.suppress(AttributeError, OSError, RuntimeError):
+        player.stop()
+    owner = None
+    with contextlib.suppress(AttributeError, OSError, RuntimeError):
+        owner = player.get_instance()
+    with contextlib.suppress(AttributeError, OSError, RuntimeError):
+        player.release()
+    if owner is not None:
+        with contextlib.suppress(AttributeError, OSError, RuntimeError):
+            owner.release()
 
 
 class ZenPlaylistPopup:
@@ -1140,8 +1725,7 @@ class ZenPlaylistPopup:
 
 
 class ZenMiniOrb:
-    """
-    Floating mini-player redesenhado: pílula arredondada com ícone animado,
+    """Mini player flutuante: pílula arredondada com ícone animado,
     glow pulsante, nome da faixa truncado, barra de progresso e tempo.
     Clique único expande para o HUD completo; arrastar move pela tela.
 
@@ -1493,7 +2077,7 @@ class ZenMiniOrb:
 class ZenMediaDialog:
     """Diálogo modal para configuração da playlist e opções de autoplay.
 
-    Permite colar URLs do YouTube/streams ou adicionar uma folder local.
+    Permite colar URLs do YouTube/streams ou adicionar uma pasta local.
     Oferece botões de Salvar, Tocar Agora e Parar.
 
     Args:
@@ -1541,7 +2125,7 @@ class ZenMediaDialog:
         else:
             partes.append("⚠  Nenhuma biblioteca instalada")
         partes.append(
-            "yt-dlp: ok" if player._ytdlp else "yt-dlp: nao encontrado")
+            "yt-dlp: ok" if player._ytdlp else "yt-dlp: não encontrado")
         tk.Label(
             self._dlg,
             text="  ".join(partes),
@@ -1671,7 +2255,7 @@ class ZenMediaDialog:
         ).pack(pady=(0, 4))
 
     def _choose_folder(self) -> None:
-        """Abre seletor de folder e carrega os arquivos de mídia encontrados."""
+        """Abre o seletor de pasta e carrega os arquivos de mídia encontrados."""
         folder = filedialog.askdirectory(
             parent=self._dlg,
             title=_t("hc.zen_media.selecione_uma_pasta_com_m_sica"),

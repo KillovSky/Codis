@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Planejador do pipeline do Codis.
 
-Roda UMA vez no início de cada execução de ``pipeline.yml`` e decide, em um só
+Roda UMA vez no início de cada execução de ``ci.yml`` e decide, em um só
 lugar, tudo o que os demais jobs precisam saber - assim nenhum job repete
 cálculo e nada é executado duas vezes:
 
@@ -51,14 +51,12 @@ import appversion  # noqa: E402
 QUALITY_PATHS = (
     "src/", "tests/", "run.py", "requirements.txt", "sync_locales.py",
     "package_codis.py", "setup.py", "pyproject.toml", ".pylintrc",
-    ".github/scripts/", ".github/workflows/pipeline.yml",
-    ".github/workflows/_quality.yml", ".github/workflows/_build.yml",
+    ".github/scripts/", ".github/workflows/ci.yml",
 )
 # Caminhos que entram no binário / no ZIP de código-fonte.
 BUILD_PATHS = (
     "src/", "run.py", "requirements.txt", "package_codis.py", "setup.py",
-    "pyproject.toml", ".github/scripts/", ".github/workflows/pipeline.yml",
-    ".github/workflows/_build.yml",
+    "pyproject.toml", ".github/scripts/", ".github/workflows/ci.yml",
 )
 
 CORE_PLATFORMS = [
@@ -240,6 +238,8 @@ def main() -> int:
         changed_note = f"{len(files)} arquivo(s) desde {baseline}"
 
     run_quality = quality_changed
+    # A revisão de dependências só faz sentido em PR que mexe nelas.
+    run_deps = bool(is_pr and files and "requirements.txt" in files)
     # Release oficial sempre compila (a versão ainda não tem binários).
     run_build = build_changed or kind == "stable"
     run_release = kind != "none" and run_build
@@ -262,11 +262,15 @@ def main() -> int:
         stem = f"Codis-{safe}-{short}"
 
     # 4. Matriz de plataformas
-    # Extras (ARM, x86, Intel) só em main/master/tag/disparo manual; nunca em PR/develop.
+    # Pull requests compilam só no Linux x64 (verificação rápida). Extras (ARM, x86,
+    # Intel) só em main/master/tag/disparo manual; nunca em develop.
     wants_extras = (
         not is_pr and extended_input and (is_tag or dispatch or ref_name in MAIN_BRANCHES)
     )
-    include = CORE_PLATFORMS + (EXTRA_PLATFORMS if wants_extras else [])
+    if is_pr:
+        include = CORE_PLATFORMS[:1]
+    else:
+        include = CORE_PLATFORMS + (EXTRA_PLATFORMS if wants_extras else [])
 
     out = {
         "version": version,
@@ -278,6 +282,7 @@ def main() -> int:
         "run_quality": str(run_quality).lower(),
         "run_build": str(run_build).lower(),
         "run_release": str(run_release).lower(),
+        "run_deps": str(run_deps).lower(),
         "source": str(run_build and not is_pr).lower(),
         "retention": "7" if run_release else ("3" if is_pr else "5"),
         "matrix": json.dumps({"include": include}),

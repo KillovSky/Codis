@@ -95,10 +95,13 @@ PYINSTALLER_HIDDEN_IMPORTS: list[str] = [
     "tkinter.colorchooser",
     "tkinter.font",
     "tkinter.simpledialog",
-    # Pillow carrega este módulo dinamicamente; sem ele ImageTk.PhotoImage falha
-    # no binário ("No module named PIL._tkinter_finder").
-    "PIL._tkinter_finder",
+    # O Pillow carrega este módulo por nome ao criar PhotoImage; sem ele o
+    # executável abre, mas qualquer imagem do Tk falha (ex.: tela inicial no Linux).
     "PIL.ImageTk",
+    "PIL._tkinter_finder",
+    # O processo de mídia do Zen Player é iniciado por nome (``-m``) no executável.
+    "src.ui.zen_media_host",
+    "src.ui.zen_media_client",
     "src.plugins",
     "src.ia",
     "src.updater",
@@ -243,7 +246,7 @@ def mode_pyinstaller(
     Padrão é ``--onefile``: ``--onedir`` já causou segmentation fault ao
     iniciar o executável em alguns ambientes Linux (resolução incorreta de
     .so soltos ao lado do binário). Veja o cabeçalho de
-    ``.github/workflows/_build.yml`` para o mesmo racional aplicado ao CI.
+    ``.github/workflows/ci.yml`` (job ``build``), que também usa ``--onefile``.
     """
     if not ENTRY_POINT.exists():
         print(f"Ponto de entrada não encontrado: {ENTRY_POINT}")

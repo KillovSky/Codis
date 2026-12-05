@@ -384,10 +384,14 @@ class WelcomeScreen(tk.Frame):
             bd=0,
             highlightthickness=0,
             cursor="hand2",
-            command=lambda: self._cfg.set("show_welcome", self._show_var.get()),
+            command=self._save_show_on_startup,
         )
         self._bind_wheel(self)
         self._schedule_layout()
+
+    def _save_show_on_startup(self) -> None:
+        self._cfg.set("show_welcome", self._show_var.get())
+        self._cfg.save()
 
     def _build_hero(self, parent: tk.Frame, bg: str) -> None:
         t = self._tmgr.theme

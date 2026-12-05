@@ -1,5 +1,5 @@
 # Categorias das notas de release automáticas do GitHub.
-# Usadas pelo job "release" de pipeline.yml (API releases/generate-notes) em
+# Usadas pelo job "release" de ci.yml (API releases/generate-notes) em
 # releases oficiais: agrupa os PRs mesclados pelas labels já usadas no
 # repositório (ver labeler.yml e issue-labeler.yml).
 changelog:

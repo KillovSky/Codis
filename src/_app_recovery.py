@@ -55,6 +55,9 @@ class _AppRecoveryMixin:
         for ed in self._editors:
             if not getattr(ed, "modified", False):
                 continue
+            if getattr(ed, "_is_giant_mode", False):
+                # O widget só guarda a janela visível; restaurá-la sobre o arquivo o truncaria.
+                continue
             try:
                 text = ed.text.get("1.0", "end-1c")
             except tk.TclError:
@@ -92,7 +95,15 @@ class _AppRecoveryMixin:
                 self._recovery_writer.start()
         except Exception:
             logger.debug("Falha ao copiar alterações pendentes", exc_info=True)
+        self._save_session_periodically()
         self._schedule_recovery_tick()
+
+    def _save_session_periodically(self) -> None:
+        """Mantém em disco a lista de abas abertas, para que uma queda não a perca."""
+        if not self._editors or not self._cfg.get("session_save_on_exit", True):
+            return
+        with contextlib.suppress(Exception):
+            self._save_session()
 
     def _recovery_end(self, keep: bool = False) -> None:
         """Encerra as cópias periódicas.

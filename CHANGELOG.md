@@ -3,6 +3,36 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.0.0/),
 seguindo o [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.1.1]
+
+Correções do Zen Player, do assistente inicial e da tela de boas-vindas, ajustes de segurança em duas expressões regulares e reorganização dos workflows do GitHub.
+
+### Corrigido
+
+- **Idiomas**: reajustes, correções e sincronização dos idiomas.
+- **Tela de boas-vindas**: a opção *Mostrar tela de boas-vindas ao iniciar* (e `show_welcome` em Configurações) não tinha efeito, porque a tela era criada e exibida sempre na construção da janela e a opção só era consultada para exibi-la de novo. Com a opção desligada e nada a restaurar, a tela agora é escondida e abre uma aba em branco. A caixa de seleção passou a gravar a configuração na hora.
+- **Zen Player não mostrava vídeo**: arquivos de vídeo e links do YouTube abriam só como áudio, porque nenhuma interface chegava a registrar uma superfície de vídeo no `ZenMediaPlayer`. Agora o vídeo toca dentro do player: no lugar da capa na janela flutuante e numa área acima da barra no dock. Encaixar, destacar ou ocultar o player reabre a faixa na mesma posição (só com o áudio enquanto o player estiver oculto). Exige python-mpv ou python-vlc; no macOS e em Wayland puro só o áudio toca.
+- **Assistente inicial** podia ser redimensionado, maximizado e minimizado. Como a janela principal fica oculta nessa etapa, um assistente minimizado ficava sem acesso. Agora ele tem tamanho fixo, volta sozinho se for minimizado e, no Windows, perde os botões de minimizar e maximizar até a configuração terminar.
+- **Executável Linux**: a tela inicial falhava com `No module named 'PIL._tkinter_finder'` (o Pillow carrega esse módulo por nome e o PyInstaller não o incluía), o que derrubava o smoke test do CI. `PIL.ImageTk` e `PIL._tkinter_finder` entraram nos imports ocultos do empacotamento.
+- **Queda do Zen Player no Windows** (`access violation` em `libvlc_media_player_stop`, seguida de `Segmentation fault`): o ciclo de vida do backend de mídia tinha quatro falhas. A janela de vídeo era destruída ao encaixar, destacar ou ocultar o player enquanto o mpv/VLC ainda desenhava nela; agora a view só é destruída depois que o motor largar a superfície (`release_video_surface(wid, on_released)`). O VLC era parado ainda abrindo a mídia, o que o autoplay provocava ao chamar `play()` antes de mostrar o player; agora o `stop()` espera a abertura terminar e o autoplay mostra o player primeiro. Dois workers podiam criar e parar players ao mesmo tempo, e um atrasado podia sobrescrever o player da faixa seguinte; agora uma operação de backend roda por vez e a troca de geração é atômica. Cada faixa criava uma instância do libvlc que nunca era liberada, e a thread de polling consultava o player durante o `stop()`; o player e a instância passaram a ser liberados depois que o polling termina. O app também passou a encerrar o player (`ZenMediaPlayer.shutdown()`) antes de o Tk destruir as janelas, inclusive no `--player`.
+- **Queda do Zen Player ao trocar de faixa depois de buscar no vídeo** (`access violation` em `libvlc_media_player_stop`, que derrubava o Codis inteiro): avançar ou voltar a posição e logo em seguida pular ou retroceder a faixa parava o VLC com a busca ainda em andamento. O `stop()` agora espera a mídia sair de abertura/buffer e um intervalo mínimo de 0,8 s desde a última busca (limite de 4 s, com aviso no log se estourar), e buscas feitas enquanto a mídia ainda abre são descartadas.
+- **Zen Player isolado do resto do Codis**: o mpv/VLC passaram a rodar num processo filho (`src/ui/zen_media_host.py`), que recebe os comandos por linhas JSON e executa um por vez. Uma falha nativa do libvlc/libmpv, que o Python não consegue capturar, agora mata só esse processo: o Codis registra o código de saída e a saída do `faulthandler` no log, para a reprodução e sobe um novo processo na próxima faixa. Um filho que fica mais de 20 s sem responder, ou que não confirma um `stop` em 10 s, é encerrado à força. `CODIS_MEDIA_INPROC=1` volta a rodar o motor dentro do próprio processo (usado nos testes).
+
+### Segurança
+
+- Duas expressões regulares com retrocesso excessivo (alertas 14 e 15 do CodeQL): o leitor de `highlights.scm` do Tree-sitter (`src/extcompat/readers.py`) e a detecção de palavras do `.nanorc` (`src/extcompat/formats/nano.py`). Ambas foram reescritas sem ambiguidade e reconhecem os mesmos textos.
+
+### Modificado
+
+- **Subtítulo da tela de boas-vindas**: "Editor de código moderno" em todos os 14 idiomas, no lugar de "de próxima geração".
+- **Workflows do GitHub**: de 10 para 3 (`ci.yml`, `docs.yml`, `repositorio.yml`). O `ci.yml` reúne o antigo pipeline e os dois workflows reutilizáveis; verificações e testes passaram a rodar uma vez em vez de em 6 combinações de sistema e versão do Python, o Pylint informativo saiu e pull requests compilam só no Linux x64. Rotulagem, itens parados, limpeza de artifacts e sync de locales ficam em `repositorio.yml`; o CodeQL usa a configuração padrão do GitHub e a revisão de dependências virou um job do CI. O Dependabot passou a rodar uma vez por mês, com um PR por ecossistema.
+- **Dependências**: `mutagen>=1.48.1` e `markdown-it-py>=4.3.0` (docs); `actions/github-script` 9, `actions/stale` 11 e `github-wiki-action` 5.
+- **Site**: a página inicial foi atualizada com os números atuais e as novidades da 1.1; o Zen Player, a tela inicial, as extensões de outros editores e a recuperação ganharam cards. Wiki e testes.md com os números atuais.
+
+### Testes
+
+- `tests_gui/test_zen_player.py`: vídeo dentro da superfície do player, áudio sem vídeo, reabertura na mesma posição ao encaixar ou ocultar e retorno da capa ao parar (com um `mpv` simulado). Também cobre a destruição da janela só depois de o backend parar, o `shutdown`, a troca de faixa com o worker ocupado, um VLC simulado (espera da abertura antes do `stop`, ordem de liberação do player e da instância, flags sem vídeo) e a ordem do autoplay. `tests_gui/test_wizard_window.py`: assistente com tamanho fixo e que não permanece minimizado. `tests_gui/test_welcome_startup.py`: efeito da opção `show_welcome` na inicialização.
+
 ## [1.1.0]
 
 Revisão do sistema de plugins (recursos da API que ainda não estavam ligados ao app foram concluídos, o carregamento ficou mais seguro e a desativação passou a desfazer tudo), extensões de outros editores, tela inicial com novas ferramentas, recuperação de alterações não salvas, ambiente virtual como ambiente do Codis, atualizador com download verificado por SHA-256 e uma revisão geral de duplicações, código morto e tratamento de erros.

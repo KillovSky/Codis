@@ -175,7 +175,7 @@ def _scm_tokens(
 ) -> tuple[list[tuple[str, str]], list[str]]:
     """Extrai de um ``highlights.scm`` do Tree-sitter só as palavras literais capturadas."""
     buckets: dict[str, list[str]] = {}
-    for body, cap in re.findall(r'\[\s*((?:"[^"\n]*"\s*)+)\]\s*@([\w.]+)', scm):
+    for body, cap in re.findall(r'\[((?:\s*"[^"\n]*")+)\s*\]\s*@([\w.]+)', scm):
         buckets.setdefault(cap, []).extend(re.findall(r'"([^"\n]*)"', body))
     for word, cap in re.findall(r'(?m)^\s*"([^"\n]+)"\s*@([\w.]+)', scm):
         buckets.setdefault(cap, []).append(word)

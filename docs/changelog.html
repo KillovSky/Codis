@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.1 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -107,6 +107,32 @@
 <h1 id="changelog---codis">Changelog - Codis<a class="anchor" href="#changelog---codis" aria-label="Link para esta seção">#</a></h1>
 <p>Formato baseado em <a href="https://keepachangelog.com/pt-BR/1.0.0/" target="_blank" rel="noopener">Keep a Changelog</a>,
 seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopener">Versionamento Semântico</a>.</p>
+<h2 id="111">[1.1.1]<a class="anchor" href="#111" aria-label="Link para esta seção">#</a></h2>
+<p>Correções do Zen Player, do assistente inicial e da tela de boas-vindas, ajustes de segurança em duas expressões regulares e reorganização dos workflows do GitHub.</p>
+<h3 id="corrigido">Corrigido<a class="anchor" href="#corrigido" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li><strong>Tela de boas-vindas</strong>: a opção <em>Mostrar tela de boas-vindas ao iniciar</em> (e <code>show_welcome</code> em Configurações) não tinha efeito, porque a tela era criada e exibida sempre na construção da janela e a opção só era consultada para exibi-la de novo. Com a opção desligada e nada a restaurar, a tela agora é escondida e abre uma aba em branco. A caixa de seleção passou a gravar a configuração na hora.</li>
+<li><strong>Zen Player não mostrava vídeo</strong>: arquivos de vídeo e links do YouTube abriam só como áudio, porque nenhuma interface chegava a registrar uma superfície de vídeo no <code>ZenMediaPlayer</code>. Agora o vídeo toca dentro do player: no lugar da capa na janela flutuante e numa área acima da barra no dock. Encaixar, destacar ou ocultar o player reabre a faixa na mesma posição (só com o áudio enquanto o player estiver oculto). Exige python-mpv ou python-vlc; no macOS e em Wayland puro só o áudio toca.</li>
+<li><strong>Assistente inicial</strong> podia ser redimensionado, maximizado e minimizado. Como a janela principal fica oculta nessa etapa, um assistente minimizado ficava sem acesso. Agora ele tem tamanho fixo, volta sozinho se for minimizado e, no Windows, perde os botões de minimizar e maximizar até a configuração terminar.</li>
+<li><strong>Executável Linux</strong>: a tela inicial falhava com <code>No module named 'PIL._tkinter_finder'</code> (o Pillow carrega esse módulo por nome e o PyInstaller não o incluía), o que derrubava o smoke test do CI. <code>PIL.ImageTk</code> e <code>PIL._tkinter_finder</code> entraram nos imports ocultos do empacotamento.</li>
+<li><strong>Queda do Zen Player no Windows</strong> (<code>access violation</code> em <code>libvlc_media_player_stop</code>, seguida de <code>Segmentation fault</code>): o ciclo de vida do backend de mídia tinha quatro falhas. A janela de vídeo era destruída ao encaixar, destacar ou ocultar o player enquanto o mpv/VLC ainda desenhava nela; agora a view só é destruída depois que o motor largar a superfície (<code>release_video_surface(wid, on_released)</code>). O VLC era parado ainda abrindo a mídia, o que o autoplay provocava ao chamar <code>play()</code> antes de mostrar o player; agora o <code>stop()</code> espera a abertura terminar e o autoplay mostra o player primeiro. Dois workers podiam criar e parar players ao mesmo tempo, e um atrasado podia sobrescrever o player da faixa seguinte; agora uma operação de backend roda por vez e a troca de geração é atômica. Cada faixa criava uma instância do libvlc que nunca era liberada, e a thread de polling consultava o player durante o <code>stop()</code>; o player e a instância passaram a ser liberados depois que o polling termina. O app também passou a encerrar o player (<code>ZenMediaPlayer.shutdown()</code>) antes de o Tk destruir as janelas, inclusive no <code>--player</code>.</li>
+<li><strong>Zen Media</strong>: <code>load_folder</code> e outros docstrings do módulo estavam truncados ou misturados com inglês; texto e mensagens revisados.</li>
+</ul>
+<h3 id="segurança">Segurança<a class="anchor" href="#segurança" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li>Duas expressões regulares com retrocesso excessivo (alertas 14 e 15 do CodeQL): o leitor de <code>highlights.scm</code> do Tree-sitter (<code>src/extcompat/readers.py</code>) e a detecção de palavras do <code>.nanorc</code> (<code>src/extcompat/formats/nano.py</code>). Ambas foram reescritas sem ambiguidade e reconhecem os mesmos textos.</li>
+</ul>
+<h3 id="modificado">Modificado<a class="anchor" href="#modificado" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li><strong>Subtítulo da tela de boas-vindas</strong>: &quot;Editor de código moderno&quot; em todos os 14 idiomas, no lugar de &quot;de próxima geração&quot;.</li>
+<li><strong>Workflows do GitHub</strong>: de 10 para 3 (<code>ci.yml</code>, <code>docs.yml</code>, <code>repositorio.yml</code>). O <code>ci.yml</code> reúne o antigo pipeline e os dois workflows reutilizáveis; verificações e testes passaram a rodar uma vez em vez de em 6 combinações de sistema e versão do Python, o Pylint informativo saiu e pull requests compilam só no Linux x64. Rotulagem, itens parados, limpeza de artifacts e sync de locales ficam em <code>repositorio.yml</code>; o CodeQL usa a configuração padrão do GitHub e a revisão de dependências virou um job do CI. O Dependabot passou a rodar uma vez por mês, com um PR por ecossistema.</li>
+<li><strong>Dependências</strong>: <code>mutagen&gt;=1.48.1</code> e <code>markdown-it-py&gt;=4.3.0</code> (docs); <code>actions/github-script</code> 9, <code>actions/stale</code> 11 e <code>github-wiki-action</code> 5.</li>
+<li><strong>Site</strong>: a página inicial foi atualizada com os números atuais e as novidades da 1.1; o Zen Player, a tela inicial, as extensões de outros editores e a recuperação ganharam cards. Wiki e testes.md com os números atuais.</li>
+</ul>
+<h3 id="testes">Testes<a class="anchor" href="#testes" aria-label="Link para esta seção">#</a></h3>
+<ul>
+<li><code>tests_gui/test_zen_player.py</code>: vídeo dentro da superfície do player, áudio sem vídeo, reabertura na mesma posição ao encaixar ou ocultar e retorno da capa ao parar (com um <code>mpv</code> simulado). Também cobre a destruição da janela só depois de o backend parar, o <code>shutdown</code>, a troca de faixa com o worker ocupado, um VLC simulado (espera da abertura antes do <code>stop</code>, ordem de liberação do player e da instância, flags sem vídeo) e a ordem do autoplay. <code>tests_gui/test_wizard_window.py</code>: assistente com tamanho fixo e que não permanece minimizado. <code>tests_gui/test_welcome_startup.py</code>: efeito da opção <code>show_welcome</code> na inicialização.</li>
+</ul>
 <h2 id="110">[1.1.0]<a class="anchor" href="#110" aria-label="Link para esta seção">#</a></h2>
 <p>Revisão do sistema de plugins (recursos da API que ainda não estavam ligados ao app foram concluídos, o carregamento ficou mais seguro e a desativação passou a desfazer tudo), extensões de outros editores, tela inicial com novas ferramentas, recuperação de alterações não salvas, ambiente virtual como ambiente do Codis, atualizador com download verificado por SHA-256 e uma revisão geral de duplicações, código morto e tratamento de erros.</p>
 <h3 id="adicionado">Adicionado<a class="anchor" href="#adicionado" aria-label="Link para esta seção">#</a></h3>
@@ -162,7 +188,7 @@ seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopene
 <li><strong>Versão com fonte única:</strong> <code>APP_VERSION</code> em <code>src/constants.py</code> é o único lugar a editar. <code>tools/appversion.py</code> a lê para <code>setup.py</code>, <code>pyproject.toml</code> (agora <code>dynamic</code>), <code>package_codis.py</code>, pipeline e gerador de docs; <code>tools/sync_version.py</code> propaga para o <code>CITATION.cff</code> (versão e data) e para os trechos marcados nos <code>.md</code> e em <code>docs/index.html</code>. <code>make version</code> roda a propagação e o CI roda <code>sync_version.py --check</code>. <code>tests/test_version_sync.py</code> falha se o repositório ficar fora de sincronia.</li>
 <li><strong>Utilitários compartilhados:</strong> <code>src/textfmt.py</code> (<code>format_size</code>) e <code>src/theme/colors.py</code> (<code>hex_to_rgb</code>, <code>rgb_to_hex</code>, <code>mix</code>, <code>lighten</code>).</li>
 </ul>
-<h3 id="corrigido">Corrigido<a class="anchor" href="#corrigido" aria-label="Link para esta seção">#</a></h3>
+<h3 id="corrigido-1">Corrigido<a class="anchor" href="#corrigido-1" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>
 <p><strong>Memória não voltava ao fechar abas</strong>: o <code>EditorPane</code> não parava o <code>FileWatcher</code> (o <code>after</code> do Tk é global e mantinha o painel inteiro vivo) e o <code>AutocompletePopup</code> deixava um handler na janela raiz e um <code>Toplevel</code> órfão a cada aba aberta. Ambos são liberados no <code>destroy</code>, e o helper de binding passou a <code>src/ui/tkbind.py</code>.</p>
@@ -384,7 +410,7 @@ seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopene
 <p><strong>Modo gigante, salvamento no Windows:</strong> o arquivo mapeado em memória impedia a substituição do original; o mmap agora é solto antes e o arquivo é reaberto e reindexado depois. A thread de indexação também deixou de chamar o Tk diretamente.</p>
 </li>
 </ul>
-<h3 id="modificado">Modificado<a class="anchor" href="#modificado" aria-label="Link para esta seção">#</a></h3>
+<h3 id="modificado-1">Modificado<a class="anchor" href="#modificado-1" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>
 <p><strong>Documentação:</strong> o <code>README.md</code> passou de 364 para cerca de 120 linhas e aponta para a wiki em vez de repetir os guias (o chat, por exemplo, estava defasado em relação ao <code>wiki/chat.md</code>); o <code>ROADMAP.md</code> deixou de listar o que já existe (Code Actions via LSP, loja de plugins, agente com aprovação, arquivos grandes); o <code>CONTRIBUTING.md</code> passou a usar os alvos do <code>Makefile</code>; o <code>SECURITY.md</code> ganhou o modelo de segurança do terminal Python interno; o <code>doctor.py</code> entrou no <code>wiki/troubleshooting.md</code>; e números que envelheciam (testes, chaves de tradução) saíram dos textos ou foram refeitos a partir da coleta real do pytest no inventário de <code>wiki/testes.md</code>.</p>
@@ -461,12 +487,12 @@ seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopene
 <li>Eventos <code>terminal_line</code>, <code>selection_change</code> e <code>fold_change</code>, que o editor não emitia.</li>
 <li><code>register_decorator</code> virou aviso de obsolescência (não tinha efeito prático).</li>
 </ul>
-<h3 id="segurança">Segurança<a class="anchor" href="#segurança" aria-label="Link para esta seção">#</a></h3>
+<h3 id="segurança-1">Segurança<a class="anchor" href="#segurança-1" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li>Nomes da biblioteca padrão e o pacote <code>src</code> do Codis nunca são sobrescritos por módulos do venv.</li>
 <li>Se o Python do venv for de outra versão menor que o embutido, os módulos dele <strong>não</strong> são carregados no processo (extensões compiladas incompatíveis); só o ambiente dos subprocessos muda.</li>
 </ul>
-<h3 id="testes">Testes<a class="anchor" href="#testes" aria-label="Link para esta seção">#</a></h3>
+<h3 id="testes-1">Testes<a class="anchor" href="#testes-1" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li><code>tests/test_lsp_framing.py</code> (framing em qualquer ponto de corte, cabeçalhos extras, JSON inválido, limite de tamanho) e novos casos em <code>tests/test_provider_streaming.py</code> (laço de ferramentas, limite de rodadas, erro de conexão, cancelamento).</li>
 </ul>
@@ -481,16 +507,16 @@ seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopene
 <ul>
 <li><strong>Documentação:</strong> página <a href="previews.html">Previews</a> com um tour visual do editor, painel por painel, e a pasta <code>docs/img/previews/</code> para as capturas (com checklist de nomes e o script <code>tools/check_previews.py</code> que lista as que faltam).</li>
 </ul>
-<h3 id="modificado-1">Modificado<a class="anchor" href="#modificado-1" aria-label="Link para esta seção">#</a></h3>
+<h3 id="modificado-2">Modificado<a class="anchor" href="#modificado-2" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li><strong>LSP:</strong> o <code>clientInfo</code> enviado aos servidores passa a informar a versão real do Codis (<code>APP_VERSION</code>) em vez de um valor fixo.</li>
 </ul>
-<h3 id="corrigido-1">Corrigido<a class="anchor" href="#corrigido-1" aria-label="Link para esta seção">#</a></h3>
+<h3 id="corrigido-2">Corrigido<a class="anchor" href="#corrigido-2" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li><strong>CI:</strong> a análise CodeQL falhava na extração Python (<code>NotADirectoryError: 'run.py'</code>) porque <code>paths</code> do <code>codeql.yml</code> listava um arquivo; agora lista só diretórios (<code>src</code>).</li>
 <li><strong>CI:</strong> a sincronização da wiki deixa de quebrar o workflow de documentação quando a GitHub Wiki ainda não foi inicializada; o passo é ignorado com um aviso explicando como criá-la.</li>
 </ul>
-<h3 id="segurança-1">Segurança<a class="anchor" href="#segurança-1" aria-label="Link para esta seção">#</a></h3>
+<h3 id="segurança-2">Segurança<a class="anchor" href="#segurança-2" aria-label="Link para esta seção">#</a></h3>
 <ul>
 <li><strong>Terminal:</strong> expressões regulares das sequências DCS/SOS/PM/APC reescritas em tempo linear, eliminando o backtracking exponencial (ReDoS) com entrada maliciosa.</li>
 <li><strong>Chat:</strong> conexões IRC, MQTT, XMPP e a sonda de servidor exigem no mínimo TLS 1.2.</li>
@@ -531,10 +557,10 @@ seguindo o <a href="https://semver.org/lang/pt-BR/" target="_blank" rel="noopene
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#110">[1.1.0]</a></li><li class="l3"><a href="#adicionado">Adicionado</a></li><li class="l3"><a href="#corrigido">Corrigido</a></li><li class="l3"><a href="#modificado">Modificado</a></li><li class="l3"><a href="#removido">Removido</a></li><li class="l3"><a href="#segurança">Segurança</a></li><li class="l3"><a href="#testes">Testes</a></li><li class="l3"><a href="#conhecido">Conhecido</a></li><li class="l2"><a href="#101">[1.0.1]</a></li><li class="l3"><a href="#adicionado-1">Adicionado</a></li><li class="l3"><a href="#modificado-1">Modificado</a></li><li class="l3"><a href="#corrigido-1">Corrigido</a></li><li class="l3"><a href="#segurança-1">Segurança</a></li><li class="l2"><a href="#100">[1.0.0]</a></li><li class="l3"><a href="#adicionado-2">Adicionado</a></li><li class="l2"><a href="#0---09">[0 -&gt; 0.9]</a></li></ul>
+    <ul><li class="l2"><a href="#111">[1.1.1]</a></li><li class="l3"><a href="#corrigido">Corrigido</a></li><li class="l3"><a href="#segurança">Segurança</a></li><li class="l3"><a href="#modificado">Modificado</a></li><li class="l3"><a href="#testes">Testes</a></li><li class="l2"><a href="#110">[1.1.0]</a></li><li class="l3"><a href="#adicionado">Adicionado</a></li><li class="l3"><a href="#corrigido-1">Corrigido</a></li><li class="l3"><a href="#modificado-1">Modificado</a></li><li class="l3"><a href="#removido">Removido</a></li><li class="l3"><a href="#segurança-1">Segurança</a></li><li class="l3"><a href="#testes-1">Testes</a></li><li class="l3"><a href="#conhecido">Conhecido</a></li><li class="l2"><a href="#101">[1.0.1]</a></li><li class="l3"><a href="#adicionado-1">Adicionado</a></li><li class="l3"><a href="#modificado-2">Modificado</a></li><li class="l3"><a href="#corrigido-2">Corrigido</a></li><li class="l3"><a href="#segurança-2">Segurança</a></li><li class="l2"><a href="#100">[1.0.0]</a></li><li class="l3"><a href="#adicionado-2">Adicionado</a></li><li class="l2"><a href="#0---09">[0 -&gt; 0.9]</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.1 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

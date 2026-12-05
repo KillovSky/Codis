@@ -116,9 +116,12 @@ Abra com **Ferramentas → Workspace & Editor → Zen Player**. Funciona dentro 
 | **Capa** | 1) imagem com o **mesmo nome** do áudio na pasta; 2) `cover`/`folder`/`front`/`album`/`artwork` na pasta; 3) arte embutida (requer `mutagen`); 4) miniatura via `ffmpeg`, se instalado; 5) capa gerada. A cor de destaque da interface vem da capa. |
 | **Metadados** | Título/artista/álbum via `mutagen`; sem tags, usa o nome do arquivo (`Artista - Título` é separado). |
 | **Equalizador** | 10 bandas (31 Hz–16 kHz, ±12 dB), pré-amp automático contra clipping, 13 presets (Flat, Bass Boost, Treble Boost, Vocal, Rock, Pop, Jazz, Classical, Electronic, Hip-Hop, Acoustic, Lo-fi, Late Night) e presets próprios (**Salvar preset**). Arraste as bandas, use a roda do mouse (±0,5 dB) ou duplo clique para zerar uma banda. |
+| **Vídeo** | Arquivos de vídeo (`.mp4`, `.mkv`, `.webm`, `.avi`, `.mov` etc.) e links do YouTube tocam **dentro do player**: na janela flutuante o vídeo ocupa o lugar da capa; no dock ele aparece numa área acima da barra. Ao parar, ou em faixas de áudio, a capa volta. |
 | **Minimizar** | Esconde o player e mostra a bolinha (`ZenMiniOrb`); clicar nela volta ao player. |
 
 Preferências persistidas em `config.json`: `zen_player_mode` (`floating`/`docked`), `zen_player_geometry`, `zen_player_topmost`, `zen_eq_gains`, `zen_eq_enabled`, `zen_eq_custom`, `zen_media_volume`, `zen_media_shuffle`, `zen_media_repeat`, `zen_media_playlist`.
+
+Vídeo exige **python-mpv** (com libmpv) ou **python-vlc** (com o VLC) instalados. O vídeo é desenhado numa janela nativa do próprio player, então encaixar, destacar ou ocultar o player não interrompe a reprodução: a faixa é reaberta na mesma posição (sem o vídeo, se o player estiver oculto, e com o vídeo ao voltar). A janela antiga só é destruída depois que o backend para de desenhar nela. No macOS e em sessões Wayland puras o mpv/VLC não conseguem desenhar dentro de uma janela do Tk; nesses casos só o áudio toca.
 
 O equalizador é aplicado ao vivo no **mpv** (filtro `af` com `equalizer` do ffmpeg) e no **VLC** (`AudioEqualizer`).
 

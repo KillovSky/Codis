@@ -1,0 +1,304 @@
+name: "Repositório"
+
+# Rotinas de manutenção do repositório, reunidas em um único workflow:
+#   - rotulagem automática de pull requests e issues;
+#   - itens parados (stale) e limpeza de artifacts antigos, uma vez por semana;
+#   - sincronização manual dos locales (workflow_dispatch, tarefa "locales").
+# A verificação automática dos locales fica no ci.yml.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issues:
+    types: [opened, edited]
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Tarefa (all = itens parados e artifacts)"
+        type: choice
+        options: ["all", "stale", "artifacts", "locales"]
+        default: "all"
+      dry_run:
+        description: "Artifacts: só listar o que seria apagado"
+        type: boolean
+        default: false
+      min_age_days:
+        description: "Artifacts: idade mínima, em dias, para poder apagar"
+        default: "7"
+      keep_last_builds:
+        description: "Artifacts: quantas execuções recentes do CI proteger"
+        default: "3"
+      apply:
+        description: "Locales: aplicar o sync e commitar (false = só verificar)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  label-pr:
+    name: "Rotular pull request"
+    if: github.event_name == 'pull_request_target' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/labeler@v6
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          configuration-path: ".github/labeler.yml"
+          sync-labels: false
+
+  label-issue:
+    name: "Rotular issue"
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: github/issue-labeler@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          configuration-path: ".github/issue-labeler.yml"
+          enable-versioned-regex: 0
+
+  stale:
+    name: "Itens parados"
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'stale'))
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@v11
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+          days-before-issue-stale: 60
+          days-before-issue-close: 14
+          stale-issue-label: "stale"
+          stale-issue-message: |
+            Esta issue ficou sem atividade por 60 dias e foi marcada como **stale**.
+
+            Se ainda for relevante:
+            - Confirme que o problema continua na versão mais recente do Codis
+            - Adicione contexto ou informações que ajudem a reproduzir
+            - Remova a label `stale` para manter a issue aberta
+
+            Sem atividade por mais 14 dias, ela será fechada automaticamente e pode ser reaberta a qualquer momento.
+          close-issue-message: |
+            Esta issue foi fechada por inatividade (60 + 14 dias).
+
+            Se o problema continua na versão mais recente do Codis, abra uma nova issue com as informações atualizadas:
+            [template de bug](https://github.com/KillovSky/Codis/issues/new?template=bug_report.yml).
+
+          days-before-pr-stale: 30
+          days-before-pr-close: 14
+          stale-pr-label: "stale"
+          stale-pr-message: |
+            Este pull request ficou sem atividade por 30 dias e foi marcado como **stale**.
+
+            Se a mudança ainda for desejada:
+            - Resolva os conflitos com a branch `main`
+            - Responda aos comentários da revisão
+            - Remova a label `stale` para manter o PR ativo
+
+            Sem atividade por mais 14 dias, ele será fechado automaticamente.
+          close-pr-message: |
+            Este pull request foi fechado por inatividade (30 + 14 dias).
+
+            A mudança pode ser enviada de novo em um novo PR. Veja o [Guia de Contribuição](https://github.com/KillovSky/Codis/blob/main/CONTRIBUTING.md) se precisar de ajuda.
+
+          exempt-issue-labels: "bug,segurança,bloqueante,em-progresso,help wanted,pinned"
+          exempt-pr-labels: "em-progresso,bloqueante,dependencies,pinned"
+          exempt-all-pr-milestones: true
+          operations-per-run: 100
+
+  artifacts:
+    name: "Limpar artifacts"
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.task == 'all' || inputs.task == 'artifacts'))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/github-script@v9
+        env:
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          MIN_AGE_DAYS: ${{ inputs.min_age_days || '7' }}
+          KEEP_LAST_BUILDS: ${{ inputs.keep_last_builds || '3' }}
+        with:
+          script: |
+            const dryRun        = process.env.DRY_RUN === 'true';
+            const minAgeDays    = parseInt(process.env.MIN_AGE_DAYS, 10) || 7;
+            const keepLastBuilds = parseInt(process.env.KEEP_LAST_BUILDS, 10) || 3;
+            const minAgeMs      = minAgeDays * 24 * 60 * 60 * 1000;
+            const now           = Date.now();
+
+            const { owner, repo } = context.repo;
+
+            // ── 1. Descobrir as execuções de ci.yml mais recentes ─────────
+            // Seus artifacts (independente da idade) nunca são apagados aqui -
+            // são os "últimos N builds bons" que o usuário quer sempre manter
+            // disponíveis para download rápido.
+            core.info(`Buscando as ${keepLastBuilds} execuções mais recentes de ci.yml (protegidas)...`);
+
+            const buildRuns = await github.paginate(
+              github.rest.actions.listWorkflowRuns,
+              {
+                owner,
+                repo,
+                workflow_id: "ci.yml",
+                status: "success",
+                per_page: 100,
+              },
+              (response, done) => {
+                if (response.data.length >= keepLastBuilds) done();
+                return response.data;
+              }
+            );
+
+            buildRuns.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+            const protectedRunIds = new Set(
+              buildRuns.slice(0, keepLastBuilds).map((run) => run.id)
+            );
+
+            core.info(
+              `Execuções protegidas de ci.yml: [${[...protectedRunIds].join(", ")}]`
+            );
+
+            // ── 2. Listar TODOS os artifacts do repositório (paginado) ───────
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              { owner, repo, per_page: 100 }
+            );
+
+            core.info(`Total de artifacts encontrados: ${artifacts.length}`);
+
+            // ── 3. Aplicar a regra de retenção e apagar os elegíveis ──────────
+            let deletedCount = 0;
+            let freedBytes = 0;
+            let protectedCount = 0;
+            let tooRecentCount = 0;
+            const deletedNames = [];
+
+            for (const artifact of artifacts) {
+              if (artifact.expired) {
+                continue; // o GitHub já expirou este artifact sozinho
+              }
+
+              const ageMs = now - new Date(artifact.created_at).getTime();
+              const runId = artifact.workflow_run ? artifact.workflow_run.id : null;
+
+              if (runId !== null && protectedRunIds.has(runId)) {
+                protectedCount++;
+                continue; // pertence a um dos últimos N builds - nunca apagar
+              }
+
+              if (ageMs < minAgeMs) {
+                tooRecentCount++;
+                continue; // ainda não completou a idade mínima
+              }
+
+              const ageDaysActual = (ageMs / (24 * 60 * 60 * 1000)).toFixed(1);
+              const sizeMb = (artifact.size_in_bytes / (1024 * 1024)).toFixed(2);
+              core.info(
+                `${dryRun ? "[dry-run] Apagaria" : "Apagando"}: ` +
+                `"${artifact.name}" (id=${artifact.id}, ${sizeMb}MB, ${ageDaysActual}d, run=${runId})`
+              );
+
+              if (!dryRun) {
+                try {
+                  await github.rest.actions.deleteArtifact({
+                    owner,
+                    repo,
+                    artifact_id: artifact.id,
+                  });
+                } catch (err) {
+                  core.warning(`Falha ao apagar artifact ${artifact.id}: ${err.message}`);
+                  continue;
+                }
+              }
+
+              deletedCount++;
+              freedBytes += artifact.size_in_bytes;
+              deletedNames.push(`${artifact.name} (${sizeMb}MB)`);
+            }
+
+            const freedMb = (freedBytes / (1024 * 1024)).toFixed(2);
+
+            // ── 4. Sumário ─────────────────────────────────────────────────
+            core.summary
+              .addHeading("Limpeza de artifacts", 2)
+              .addTable([
+                [{ data: "Métrica", header: true }, { data: "Valor", header: true }],
+                ["Modo", dryRun ? "Simulação (dry-run)" : "Execução real"],
+                ["Idade mínima", `${minAgeDays} dia(s)`],
+                ["Builds sempre protegidos", `últimos ${keepLastBuilds} do CI`],
+                ["Total de artifacts analisados", String(artifacts.length)],
+                ["Protegidos (últimos builds)", String(protectedCount)],
+                ["Muito recentes (< idade mínima)", String(tooRecentCount)],
+                [dryRun ? "Seriam apagados" : "Apagados", String(deletedCount)],
+                [dryRun ? "Espaço que seria liberado" : "Espaço liberado", `${freedMb} MB`],
+              ]);
+
+            if (deletedNames.length > 0) {
+              core.summary.addHeading(dryRun ? "Seriam apagados" : "Apagados", 3);
+              core.summary.addList(deletedNames.slice(0, 50));
+              if (deletedNames.length > 50) {
+                core.summary.addRaw(`\n_...e mais ${deletedNames.length - 50} artifact(s)._\n`);
+              }
+            }
+
+            await core.summary.write();
+
+            core.info(
+              `Concluído: ${deletedCount} artifact(s) ${dryRun ? "seriam apagados" : "apagados"}, ` +
+              `${freedMb}MB ${dryRun ? "seriam liberados" : "liberados"}.`
+            );
+
+  locales:
+    name: "Sincronizar locales"
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'locales'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: locale-sync-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: "Verificar (dry-run)"
+        run: python sync_locales.py --dry-run | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: "Aplicar e commitar"
+        if: inputs.apply
+        env:
+          PYTHONIOENCODING: "utf-8"
+        run: |
+          python sync_locales.py
+          if git diff --quiet src/locales/; then
+            echo "Locales já estavam sincronizados."
+          else
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add src/locales/
+            git commit -m "chore(i18n): sincroniza as chaves dos locales" \
+                       -m "Executado por ${{ github.actor }} a partir de ${{ github.sha }}"
+            git push
+          fi

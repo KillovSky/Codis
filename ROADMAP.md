@@ -17,9 +17,9 @@ O Codis segue alguns princípios que guiam o que entra no roadmap:
 
 ---
 
-## Estado Atual - v<!--v-->1.1.0<!--/v-->
+## Estado Atual - v<!--v-->1.1.1<!--/v-->
 
-A versão <!--v-->1.1.0<!--/v--> representa o editor completo como base sólida:
+A versão <!--v-->1.1.1<!--/v--> representa o editor completo como base sólida:
 
 - Editor com 48 linguagens reconhecidas (25 com highlight de sintaxe), LSP, Git, Vim Mode, minimap, multi-cursor
 - Assistente de IA multi-provedor (Anthropic, OpenAI, OpenAI-compatível, Gemini, Ollama, GGUF)
@@ -97,4 +97,4 @@ Features implementadas como plugins pela comunidade podem eventualmente ser prom
 
 ---
 
-*Última atualização: v<!--v-->1.1.0<!--/v-->*
+*Última atualização: v<!--v-->1.1.1<!--/v-->*

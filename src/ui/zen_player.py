@@ -11,6 +11,11 @@ Arquitetura:
       imperceptível e a música não é interrompida.
 
 A reprodução usa :class:`src.ui.zen_media.ZenMediaPlayer` (mpv/VLC).
+
+Vídeo: quando a faixa em reprodução é um vídeo, a view mostra uma superfície
+(``tk.Frame`` preto) no lugar da capa (layout ``full``) ou numa área acima da
+barra (layout ``compact``) e a registra no motor, que desenha o vídeo nela.
+Em qualquer outro caso a superfície é removida e a capa volta.
 """
 
 from __future__ import annotations
@@ -41,7 +46,9 @@ logger = logging.getLogger("Codis.ZenPlayer")
 MODE_FLOATING = "floating"
 MODE_DOCKED = "docked"
 DOCK_HEIGHT = 74
+DOCK_VIDEO_HEIGHT = 300
 FLOAT_SIZE = (800, 470)
+FLOAT_VIDEO_MIN_SIZE = (960, 540)
 
 
 def _rounded_photo(img: Any, size: int, radius: int):
@@ -107,6 +114,10 @@ class ZenPlayerView(tk.Frame):
         self._results: queue.SimpleQueue[_Info] = queue.SimpleQueue()
         self._poll_job: str | None = None
         self._loading_cover = False
+        self._video_frame: tk.Frame | None = None
+        self._video_wid: int | None = None
+        self._frame_wid: int | None = None
+        self._video_on = False
 
         if compact:
             self._build_compact()
@@ -149,11 +160,13 @@ class ZenPlayerView(tk.Frame):
 
         left = tk.Frame(self, bg=pal.bg)
         left.grid(row=0, column=0, sticky="ns", padx=(22, 0), pady=18)
+        self._left = left
         sz = self._cover_size
         self._cover = tk.Canvas(left, width=sz + 28, height=sz + 28, bg=pal.bg, highlightthickness=0)
         self._cover.pack(expand=True)
         self._time_cover = tk.Label(left, text="", bg=pal.bg, fg=pal.fg_dim, font=(FONT_UI, 8))
         self._time_cover.pack(pady=(2, 0))
+        self._video_frame = tk.Frame(left, bg="#000000", width=480, height=270)
 
         right = tk.Frame(self, bg=pal.bg)
         right.grid(row=0, column=1, sticky="nsew", padx=(18, 22), pady=(14, 18))
@@ -234,17 +247,20 @@ class ZenPlayerView(tk.Frame):
         pal = self._pal
         self.configure(height=DOCK_HEIGHT)
         self.grid_propagate(False)
-        self.grid_rowconfigure(0, weight=1)
+        self.grid_rowconfigure(0, weight=0)
+        self.grid_rowconfigure(1, weight=1)
         self.grid_columnconfigure(3, weight=1)
         top = tk.Frame(self, bg=pal.surface_hi, height=1)
         top.place(x=0, y=0, relwidth=1)
 
+        self._video_frame = tk.Frame(self, bg="#000000")
+
         sz = self._cover_size
         self._cover = tk.Canvas(self, width=sz + 8, height=sz + 8, bg=pal.bg, highlightthickness=0)
-        self._cover.grid(row=0, column=0, padx=(12, 8), pady=8)
+        self._cover.grid(row=1, column=0, padx=(12, 8), pady=8)
 
         info = tk.Frame(self, bg=pal.bg, width=210)
-        info.grid(row=0, column=1, sticky="ns", pady=8)
+        info.grid(row=1, column=1, sticky="ns", pady=8)
         info.pack_propagate(False)
         self._title_cv = tk.Canvas(info, height=22, bg=pal.bg, highlightthickness=0)
         self._title_cv.pack(fill="x", pady=(8, 0))
@@ -253,13 +269,13 @@ class ZenPlayerView(tk.Frame):
         self._status = tk.Label(self, text="")
 
         transport = tk.Frame(self, bg=pal.bg)
-        transport.grid(row=0, column=2, padx=8)
+        transport.grid(row=1, column=2, padx=8)
         self._build_transport(transport, 40, 30)
         for b in (self._shuffle_btn, self._prev_btn, self._play_btn, self._next_btn, self._repeat_btn):
             b.pack(side="left", padx=2)
 
         seek = tk.Frame(self, bg=pal.bg)
-        seek.grid(row=0, column=3, sticky="ew", padx=8)
+        seek.grid(row=1, column=3, sticky="ew", padx=8)
         self._pos_lbl = tk.Label(seek, text="0:00", bg=pal.bg, fg=pal.fg_dim, font=(FONT_UI, 8), width=5)
         self._pos_lbl.pack(side="left")
         self._dur_lbl = tk.Label(seek, text="0:00", bg=pal.bg, fg=pal.fg_dim, font=(FONT_UI, 8), width=5)
@@ -268,7 +284,7 @@ class ZenPlayerView(tk.Frame):
         self._seek_bar.pack(side="left", fill="x", expand=True)
 
         self._vol_group = tk.Frame(self, bg=pal.bg)
-        self._vol_group.grid(row=0, column=4, padx=4)
+        self._vol_group.grid(row=1, column=4, padx=4)
         self._vol_icon = self._btn(self._vol_group, "volume", self._toggle_mute, 26, 0.34, tip="Mudo")
         self._vol_icon.pack(side="left")
         self._vol_bar = SeekBar(self._vol_group, pal, on_seek=self._volume_set, on_drag=self._volume_set)
@@ -278,7 +294,7 @@ class ZenPlayerView(tk.Frame):
         self._vol_bar.set_value(self._player.volume / 100)
 
         tools = tk.Frame(self, bg=pal.bg)
-        tools.grid(row=0, column=5, padx=(4, 10))
+        tools.grid(row=1, column=5, padx=(4, 10))
         self._eq_btn = self._btn(tools, "eq", lambda: self._toggle_popup("eq"), 30, 0.36, tip="Equalizador")
         self._eq_btn.pack(side="left")
         self._queue_btn = self._btn(tools, "queue", lambda: self._toggle_popup("queue"), 30, 0.36, tip="Fila")
@@ -296,6 +312,93 @@ class ZenPlayerView(tk.Frame):
             self._vol_group.grid_remove()
         else:
             self._vol_group.grid()
+
+    def _wants_video(self) -> bool:
+        p = self._player
+        return p.has_player and p.is_playing and p.current_is_video
+
+    def _sync_video_area(self) -> None:
+        """Mostra a superfície de vídeo só enquanto um vídeo está em reprodução."""
+        self._set_video_mode(self._wants_video())
+
+    def _set_video_mode(self, on: bool) -> None:
+        if on == self._video_on or self._video_frame is None:
+            return
+        self._video_on = on
+        if on:
+            self._show_video_area()
+            self.update_idletasks()
+            self._video_wid = self._frame_wid = self._video_frame.winfo_id()
+            self._player.set_video_surface(self._video_wid)
+        else:
+            self.release_video()
+            self._hide_video_area()
+
+    def release_video(self, on_released: Callable[[], None] | None = None) -> None:
+        """Devolve a superfície ao motor (o vídeo passa a tocar só o áudio).
+
+        Args:
+            on_released: Chamado quando o motor já não desenha na superfície, que
+                         é quando a janela pode ser destruída. O motor pode ainda
+                         estar encerrando um backend de uma superfície que a view
+                         já devolveu, por isso o id da moldura é usado mesmo sem
+                         registro ativo.
+        """
+        wid, self._video_wid = self._video_wid, None
+        self._player.release_video_surface(wid or self._frame_wid, on_released)
+
+    def retire(self, on_released: Callable[[], None]) -> None:
+        """Para de reagir ao player e devolve a superfície antes de ser destruída.
+
+        Sem isso a view escondida ainda registraria a própria superfície ao
+        mudar de faixa, tomando-a da view que a substituiu.
+        """
+        self._alive = False
+        self._player.remove_listener(self)
+        self.release_video(on_released)
+
+    def _show_video_area(self) -> None:
+        frame = self._video_frame
+        if self._compact:
+            frame.grid(row=0, column=0, columnspan=6, sticky="nsew")
+            self.configure(height=DOCK_HEIGHT + DOCK_VIDEO_HEIGHT)
+            self.grid_rowconfigure(0, weight=1)
+            self.grid_rowconfigure(1, weight=0, minsize=DOCK_HEIGHT)
+            return
+        self._cover.pack_forget()
+        self._time_cover.pack_forget()
+        frame.pack(fill="both", expand=True)
+        self._left.grid_configure(sticky="nsew")
+        self.grid_columnconfigure(0, weight=3)
+        self.grid_columnconfigure(1, weight=2, minsize=380)
+        self._grow_window_for_video()
+
+    def _hide_video_area(self) -> None:
+        frame = self._video_frame
+        if self._compact:
+            frame.grid_remove()
+            self.configure(height=DOCK_HEIGHT)
+            self.grid_rowconfigure(0, weight=0)
+            self.grid_rowconfigure(1, weight=1, minsize=0)
+            return
+        frame.pack_forget()
+        self._cover.pack(expand=True)
+        self._time_cover.pack(pady=(2, 0))
+        self._left.grid_configure(sticky="ns")
+        self.grid_columnconfigure(0, weight=0)
+        self.grid_columnconfigure(1, weight=1, minsize=0)
+
+    def _grow_window_for_video(self) -> None:
+        """Amplia a janela flutuante se ela for pequena demais para o vídeo."""
+        win = self.winfo_toplevel()
+        with contextlib.suppress(tk.TclError):
+            win.update_idletasks()
+            w = max(win.winfo_width(), FLOAT_VIDEO_MIN_SIZE[0])
+            h = max(win.winfo_height(), FLOAT_VIDEO_MIN_SIZE[1])
+            w = min(w, win.winfo_screenwidth() - 40)
+            h = min(h, win.winfo_screenheight() - 80)
+            if (w, h) != (win.winfo_width(), win.winfo_height()):
+                win.geometry(f"{w}x{h}")
 
     def show_page(self, key: str) -> None:
         """Mostra a aba ``now``, ``queue`` ou ``eq`` (layout completo)."""
@@ -439,6 +542,7 @@ class ZenPlayerView(tk.Frame):
         if not self._alive:
             return
         with contextlib.suppress(tk.TclError):
+            self._sync_video_area()
             self._play_btn.set_kind("pause" if playing and not paused else "play")
             self._status.configure(
                 text="Carregando…" if loading else ("Pausado" if playing and paused else ""))
@@ -458,6 +562,7 @@ class ZenPlayerView(tk.Frame):
         if not self._alive:
             return
         with contextlib.suppress(tk.TclError):
+            self._sync_video_area()
             if self._queue:
                 self._queue.refresh()
             url = self._player.current_url if self._player.track_count else ""
@@ -628,6 +733,7 @@ class ZenPlayerView(tk.Frame):
             return
         self._alive = False
         self._player.remove_listener(self)
+        self.release_video()
         self._close_popup()
         for attr in ("_marquee_job", "_poll_job"):
             job = getattr(self, attr)
@@ -735,17 +841,33 @@ class ZenPlayerHost:
         self.hide()
 
     def _teardown(self) -> None:
-        if self._win is not None:
+        """Esconde a view e a janela atuais e as destrói assim que for seguro.
+
+        O vídeo é desenhado numa janela nativa da view; destruí-la com mpv ou
+        VLC ainda dentro derruba o processo. Por isso a destruição espera o
+        motor largar a superfície (``release_video``).
+        """
+        win, view = self._win, self._view
+        self._win = self._view = None
+        if win is not None:
             with contextlib.suppress(tk.TclError):
-                self._cfg.set("zen_player_geometry", self._win.geometry())
-        if self._view is not None:
-            with contextlib.suppress(tk.TclError):
-                self._view.destroy()
-            self._view = None
-        if self._win is not None:
-            with contextlib.suppress(tk.TclError):
-                self._win.destroy()
-            self._win = None
+                self._cfg.set("zen_player_geometry", win.geometry())
+
+        def _destroy() -> None:
+            for widget in (view, win):
+                if widget is not None:
+                    with contextlib.suppress(tk.TclError):
+                        widget.destroy()
+
+        if view is None:
+            _destroy()
+            return
+        with contextlib.suppress(tk.TclError):
+            if win is not None:
+                win.withdraw()
+            else:
+                view.pack_forget()
+        view.retire(_destroy)
 
     def _mount(self, mode: str) -> None:
         self._teardown()
