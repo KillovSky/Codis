@@ -17,12 +17,31 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-os.environ["HOME"] = tempfile.mkdtemp(prefix="codis-gui-home-")
+os.environ["HOME"] = os.environ["USERPROFILE"] = tempfile.mkdtemp(prefix="codis-gui-home-")
 
 try:
     import tkinter as tk
 except ImportError:  # pragma: no cover
     tk = None
+
+
+@pytest.fixture(autouse=True)
+def isolated_config(tmp_path_factory, monkeypatch):
+    """Cada teste começa com uma configuração vazia, sem herdar a de outro teste.
+
+    ``CONFIG_DIR`` é resolvido na importação, então trocar ``HOME`` depois não o move.
+    """
+    from src import config as config_module
+
+    config_dir = tmp_path_factory.mktemp("codis-config")
+    monkeypatch.setattr(config_module, "CONFIG_DIR", config_dir)
+    monkeypatch.setattr(config_module, "CONFIG_FILE", config_dir / "config.json")
+
+
+@pytest.fixture(autouse=True)
+def media_in_process(monkeypatch):
+    """Os testes usam backends simulados no próprio processo, não o processo de mídia."""
+    monkeypatch.setenv("CODIS_MEDIA_INPROC", "1")
 
 
 @pytest.fixture(scope="session")

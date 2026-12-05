@@ -428,7 +428,7 @@ def run_player() -> None:
     win = host._win
 
     def _on_close() -> None:
-        player.stop()
+        player.shutdown()
         host.destroy()
         with contextlib.suppress(tk.TclError):
             root.destroy()

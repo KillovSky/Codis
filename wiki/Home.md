@@ -1,6 +1,6 @@
 # Documentação do Codis
 
-Documentação do Codis · Caelus (v<!--v-->1.1.0<!--/v-->). Os arquivos desta pasta alimentam a GitHub Wiki e o [site](https://killovsky.github.io/Codis/). CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório.
+Documentação do Codis · Caelus (v<!--v-->1.1.1<!--/v-->). Os arquivos desta pasta alimentam a GitHub Wiki e o [site](https://killovsky.github.io/Codis/). CHANGELOG, ROADMAP, CONTRIBUTING e SECURITY ficam na raiz do repositório.
 
 
 ## Começando
@@ -63,7 +63,7 @@ Documentação do Codis · Caelus (v<!--v-->1.1.0<!--/v-->). Os arquivos desta p
 | | [Script de inicialização](script-de-inicializacao.md) | `~/.codis/startup.py`: o que pode ser alterado, quando roda, erros e cuidados |
 | | [Extensões de outros editores](extensoes-compat.md) | Temas, snippets e linguagens de extensões do VS Code, Sublime, JetBrains, Emacs, Eclipse, Pulsar, Notepad++, Geany, Kate e outros |
 | | [Arquitetura](arquitetura.md) | Estrutura de módulos, fluxo de inicialização, dependências |
-| | [Builds & CI/CD](builds.md) | Empacotamento (PyInstaller/ZIP) e os 10 workflows do GitHub Actions (pipeline commit → build → release) |
+| | [Builds & CI/CD](builds.md) | Empacotamento (PyInstaller/ZIP) e os 3 workflows do GitHub Actions (CI commit → build → release) |
 | | [Atualizador](updater.md) | Modos SMART/ZIP/REINSTALL/FORCE/BINARY, backup e rollback, caminhos protegidos |
 | | [Testes](testes.md) | Suíte de testes, fixtures, convenções e como contribuir com testes |
 
@@ -75,7 +75,7 @@ O **Codis** é um editor de código desktop completo construído sobre Python 3 
 
 - **K-UI** - engine de renderização cósmica com nebulosas, auroras e partículas animadas em thread separada (PIL)
 - **Vim Mode** - janela CLI imersiva separada com 6 modos do Vim
-- **Zen Media** - player de mídia integrado ao Modo Zen com backend VLC/MPV não-bloqueante
+- **Zen Media** - player de áudio e vídeo integrado ao Modo Zen, com backend VLC/MPV não-bloqueante
 - **KDocs** - motor de documentação universal com suporte nativo a Python (Google/NumPy/Sphinx), Rust, Go, Ruby, Lua, C/C++, C# e mais
 - **LSP** - integração nativa com servidores de linguagem externos (pylsp, tsserver, rust-analyzer…)
 - **IA multi-provedor** - Anthropic, OpenAI, OpenAI-compatível, Gemini, Ollama e modelos GGUF locais, com 15 Skills e 40 ferramentas

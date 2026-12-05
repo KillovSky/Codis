@@ -168,8 +168,7 @@ class _AppToolsMixin:
     def _restore_session_or_welcome(self) -> None:
         """Restaura a sessão anterior ou exibe a tela de boas-vindas."""
         if not self._cfg.get("session_restore", True):
-            if self._cfg.get("show_welcome", True):
-                self._show_welcome()
+            self._show_start_content()
             return
 
         session: dict[str, Any] = {}
@@ -205,8 +204,20 @@ class _AppToolsMixin:
         if restored and active is not None:
             with contextlib.suppress(tk.TclError):
                 self._select_tab(active)
-        elif not restored and self._cfg.get("show_welcome", True):
+        elif not restored:
+            self._show_start_content()
+
+    def _show_start_content(self) -> None:
+        """Conteúdo inicial quando não há nada a restaurar.
+
+        A tela de boas-vindas já nasce visível na construção da janela; com
+        ``show_welcome`` desligado ela é escondida e abre-se uma aba em branco.
+        """
+        if self._cfg.get("show_welcome", True):
             self._show_welcome()
+            return
+        self._hide_classic_welcome()
+        self.new_file()
 
     def _active_session_file(self) -> str | None:
         """Caminho do arquivo da aba ativa, para reativá-la pelo nome e não pela posição."""
@@ -1756,6 +1767,11 @@ class _AppToolsMixin:
 
     def _shutdown_services(self) -> None:
         """Para todos os serviços em background antes de encerrar a aplicação."""
+        # O player de mídia vai primeiro: precisa largar a janela de vídeo
+        # antes de o Tk destruí-la.
+        with contextlib.suppress(Exception):
+            if self._zen_media_player is not None:
+                self._zen_media_player.shutdown()
         with contextlib.suppress(Exception):
             from src.events import bus as event_bus
 
@@ -1793,9 +1809,9 @@ class _AppToolsMixin:
                 self._terminal.destroy()
 
         with contextlib.suppress(Exception):
-            if hasattr(self, "_debug_panel") and self._debug_panel:
-                if hasattr(self._debug_panel, "_proc") and self._debug_panel._proc:
-                    self._debug_panel._proc.terminate()
+            proc = getattr(getattr(self, "_debug_panel", None), "_proc", None)
+            if proc:
+                proc.terminate()
 
         # Último passo: o que sobrou registrado (Git, IA, build, depuração...) é encerrado
         # com a árvore de filhos. Janelas abertas por "Nova janela" não entram aqui.

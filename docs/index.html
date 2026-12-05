@@ -41,7 +41,7 @@
     <a class="nav-logo" href="index.html">
       <span class="star">✦</span>
       Codis
-      <span class="version">v<!--v-->1.1.0<!--/v--> · CAELUS</span>
+      <span class="version">v<!--v-->1.1.1<!--/v--> · CAELUS</span>
     </a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
@@ -59,7 +59,7 @@
   <div class="hero-bg"></div>
   <div class="container">
     <div class="hero-eyebrow">
-      <span class="badge badge-purple">✦ v<!--v-->1.1.0<!--/v--> · Caelus</span>
+      <span class="badge badge-purple">✦ v<!--v-->1.1.1<!--/v--> · Caelus</span>
     </div>
 
     <h1>
@@ -68,15 +68,15 @@
     </h1>
 
     <p class="hero-sub">
-      Sem Electron. Sem Node.js. Apenas Python 3 + Tkinter -
-      com IA multi-provedor, SQL Studio, Git integrado, Vim Mode imersivo
-      e uma engine visual cósmica chamada K-UI.
+      Um editor de código moderno escrito em Python 3 com Tkinter, sem Electron e sem Node.js.
+      Reúne IA com vários provedores, SQL Studio, Git, Vim Mode, tela inicial com ferramentas
+      e um player de áudio e vídeo.
     </p>
 
     <div class="hero-actions">
-      <a href="primeiros-passos.html" class="btn btn-primary">🚀 Começar agora</a>
-      <a href="https://github.com/KillovSky/Codis" target="_blank" class="btn btn-secondary">⭐ GitHub</a>
-      <a href="documentacao.html" class="btn btn-secondary">📖 Documentação</a>
+      <a href="primeiros-passos.html" class="btn btn-primary">Começar agora</a>
+      <a href="https://github.com/KillovSky/Codis" target="_blank" class="btn btn-secondary">GitHub</a>
+      <a href="documentacao.html" class="btn btn-secondary">Documentação</a>
     </div>
 
     <div class="hero-badges">
@@ -99,9 +99,9 @@
       <div><div class="stat-number">14</div><div class="stat-label">Idiomas de interface</div></div>
       <div><div class="stat-number">40</div><div class="stat-label">Ferramentas para a IA</div></div>
       <div><div class="stat-number">15</div><div class="stat-label">Skills de IA</div></div>
-      <div><div class="stat-number">1683</div><div class="stat-label">Testes automatizados</div></div>
-      <div><div class="stat-number">29</div><div class="stat-label">Modos standalone</div></div>
-      <div><div class="stat-number">2</div><div class="stat-label">Deps Python obrigatórias*</div></div>
+      <div><div class="stat-number">2490</div><div class="stat-label">Testes automatizados</div></div>
+      <div><div class="stat-number">41</div><div class="stat-label">Modos standalone</div></div>
+      <div><div class="stat-number">0</div><div class="stat-label">Deps Python obrigatórias*</div></div>
     </div>
   </div>
 </div>
@@ -109,8 +109,8 @@
 <section id="features">
   <div class="container">
     <div class="section-label">Recursos</div>
-    <h2 class="section-title">Tudo que você espera de um IDE moderno</h2>
-    <p class="section-sub">Construído do zero em Python puro, sem abrir mão de nenhum recurso essencial de um editor profissional.</p>
+    <h2 class="section-title">O que o Codis oferece</h2>
+    <p class="section-sub">Escrito em Python puro, com os recursos que se espera de um editor de código e algumas ferramentas extras.</p>
 
     <div class="feature-grid">
       <div class="feature-card">
@@ -157,7 +157,7 @@
 
       <div class="feature-card">
         <span class="feature-icon">✦</span>
-        <div class="feature-title">K-UI - Engine Cósmica</div>
+        <div class="feature-title">K-UI - Modo visual</div>
         <div class="feature-desc">Modo visual opcional em thread separada via PIL: nebulosas, sistema solar de arquivos, partículas reativas e buracos negros proporcionais a erros de lint.</div>
         <div class="feature-tags"><span class="feature-tag">Ctrl+Alt+N</span></div>
       </div>
@@ -203,6 +203,46 @@
         <div class="feature-desc">14 idiomas de interface com PT-BR como locale de referência e propagação das chaves novas via <code>sync_locales.py</code>.</div>
         <div class="feature-tags"><span class="feature-tag">14 idiomas</span></div>
       </div>
+
+      <div class="feature-card">
+        <span class="feature-icon">🎵</span>
+        <div class="feature-title">Zen Player</div>
+        <div class="feature-desc">Player de áudio e vídeo integrado, em janela flutuante ou encaixado no rodapé. Capas e metadados dos arquivos, fila, equalizador de 10 bandas com presets e vídeo exibido dentro do próprio player (via mpv ou VLC).</div>
+        <div class="feature-tags">
+          <span class="feature-tag">Vídeo</span>
+          <span class="feature-tag">Equalizador</span>
+        </div>
+      </div>
+
+      <div class="feature-card">
+        <span class="feature-icon">🏠</span>
+        <div class="feature-title">Tela Inicial e Ferramentas</div>
+        <div class="feature-desc">Área de trabalho com atalhos para o editor e para as ferramentas do Codis (codificadores, geradores, visualizador hex, servidor local, busca em arquivos e outras), com busca instantânea, recentes e barra de favoritos. Cada ferramenta também abre sozinha por <code>python run.py &lt;nome&gt;</code>.</div>
+        <div class="feature-tags">
+          <span class="feature-tag">Busca instantânea</span>
+        </div>
+      </div>
+
+      <div class="feature-card">
+        <span class="feature-icon">📥</span>
+        <div class="feature-title">Extensões de Outros Editores</div>
+        <div class="feature-desc">Importa temas, snippets, linguagens e gramáticas de extensões do VS Code, Zed, Vim/Neovim, Sublime Text, JetBrains, Eclipse, Emacs e Pulsar. O código das extensões só é executado se você liberar, com permissões por extensão.</div>
+        <div class="feature-tags">
+          <span class="feature-tag">VS Code</span>
+          <span class="feature-tag">Sublime</span>
+          <span class="feature-tag">JetBrains</span>
+        </div>
+      </div>
+
+      <div class="feature-card">
+        <span class="feature-icon">🛟</span>
+        <div class="feature-title">Recuperação e Arquivos Grandes</div>
+        <div class="feature-desc">Alterações não salvas são copiadas em segundo plano e podem ser restauradas depois de uma queda. Arquivos de centenas de MB abrem, rolam e salvam sem carregar tudo na memória.</div>
+        <div class="feature-tags">
+          <span class="feature-tag">Recuperação</span>
+          <span class="feature-tag">Modo gigante</span>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -211,11 +251,11 @@
   <div class="container">
     <div class="section-label">Por que Codis?</div>
     <h2 class="section-title">Python puro. Zero Electron.</h2>
-    <p class="section-sub">A maioria dos editores modernos usa Electron (Node.js + Chromium). O Codis prova que Python + Tkinter é suficiente para construir uma experiência completa, fluida e visualmente expressiva.</p>
+    <p class="section-sub">Muitos editores modernos usam Electron (Node.js + Chromium). O Codis usa Python + Tkinter, que já vêm com o Python, e carrega o resto só quando você usa.</p>
 
     <div class="compare-grid">
       <div class="compare-card">
-        <div class="compare-header bad">❌ Electron (VSCode, Cursor, etc.)</div>
+        <div class="compare-header bad">Electron (VS Code, Cursor etc.)</div>
         <pre><code><span class="c"># Dependências típicas</span>
 Node.js + npm
 Chromium embedded (~150MB)
@@ -225,12 +265,12 @@ RAM idle: 300–800 MB
 <span class="c"># Cada processo filho = novo Chromium</span></code></pre>
       </div>
       <div class="compare-card">
-        <div class="compare-header good">✅ Codis (Python + Tkinter)</div>
+        <div class="compare-header good">Codis (Python + Tkinter)</div>
         <pre><code><span class="c"># Dependências obrigatórias</span>
 Python 3.12+ (já instalado)
 Tkinter (incluso no Python)
-~5 MB download (source)
-RAM idle: ~60 MB
+~5-8 MB download (source)
+RAM idle: ~25-40 MB
 <span class="c"># Um único processo Python</span>
 <span class="c"># Tudo mais é opcional, sob demanda</span></code></pre>
       </div>
@@ -266,7 +306,7 @@ RAM idle: ~60 MB
       <a href="builds.html#github-actions" class="nav-card">
         <span class="nav-card-icon">⚙️</span>
         <div class="nav-card-title">Builds &amp; CI/CD</div>
-        <div class="nav-card-desc">Empacotamento, pipelines de qualidade, build multiplataforma, segurança e releases automáticos.</div>
+        <div class="nav-card-desc">Empacotamento, testes, build multiplataforma, segurança e releases automáticos.</div>
         <div class="nav-card-link">Ver página →</div>
       </a>
       <a href="plugins.html" class="nav-card">
@@ -284,7 +324,7 @@ RAM idle: ~60 MB
       <a href="documentacao.html" class="nav-card">
         <span class="nav-card-icon">📖</span>
         <div class="nav-card-title">Toda a documentação</div>
-        <div class="nav-card-desc">Os 36 guias da wiki, organizados por tema, com busca e navegação lateral.</div>
+        <div class="nav-card-desc">Todos os guias da wiki, organizados por tema, com busca e navegação lateral.</div>
         <div class="nav-card-link">Ver índice →</div>
       </a>
     </div>
@@ -294,11 +334,11 @@ RAM idle: ~60 MB
 <section class="cta-section">
   <div class="container">
     <h2>Pronto para começar?</h2>
-    <p>Clone o repositório, rode <code>python run.py</code> e veja o que Python + criatividade conseguem fazer.</p>
+    <p>Clone o repositório e rode <code>python run.py</code>, ou baixe o executável da última release.</p>
     <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-      <a href="https://github.com/KillovSky/Codis" target="_blank" class="btn btn-primary">⭐ Ver no GitHub</a>
-      <a href="primeiros-passos.html" class="btn btn-secondary">🚀 Guia de Instalação</a>
-      <a href="https://github.com/KillovSky/Codis/releases" target="_blank" class="btn btn-secondary">📦 Download</a>
+      <a href="https://github.com/KillovSky/Codis" target="_blank" class="btn btn-primary">Ver no GitHub</a>
+      <a href="primeiros-passos.html" class="btn btn-secondary">Guia de instalação</a>
+      <a href="https://github.com/KillovSky/Codis/releases" target="_blank" class="btn btn-secondary">Download</a>
     </div>
   </div>
 </section>
@@ -308,7 +348,7 @@ RAM idle: ~60 MB
     <div class="footer-inner">
       <div class="footer-brand">
         <div class="logo"><span>✦</span> Codis</div>
-        <p>Editor de código desktop completo, 100% Python + Tkinter. Sem Electron, sem Node.js. Apenas Python e criatividade.</p>
+        <p>Editor de código desktop escrito em Python + Tkinter, sem Electron e sem Node.js.</p>
       </div>
       <div class="footer-links-group">
         <div class="footer-col">
@@ -339,7 +379,7 @@ RAM idle: ~60 MB
     </div>
     <div class="footer-bottom">
       <span>Feito com ♥ por <a href="https://github.com/KillovSky" target="_blank">Lucas R. · KillovSky</a></span>
-      <span style="color: var(--accent);">Codis v<!--v-->1.1.0<!--/v--> · Caelus</span>
+      <span style="color: var(--accent);">Codis v<!--v-->1.1.1<!--/v--> · Caelus</span>
       <span>* Python 3.12+ e Tkinter. Tudo o mais é opcional.</span>
     </div>
   </div>

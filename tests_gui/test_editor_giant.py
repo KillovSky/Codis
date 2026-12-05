@@ -88,6 +88,7 @@ def test_linha_enorme_exibida_truncada_nao_e_gravada_truncada(giant_pane, tk_roo
     long_line = "x" * 20_000
     data = path.read_bytes().split(b"\n")
     data[10] = long_line.encode()
+    pane._close_vfb()  # o Windows não grava num arquivo mapeado em memória
     path.write_bytes(b"\n".join(data))
     assert pane.load(path)
     wait_for_window(pane, tk_root)

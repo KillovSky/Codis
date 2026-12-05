@@ -1,14 +1,14 @@
 version: 2
 
+# Uma atualização por mês e um único PR por ecossistema, para não gerar uma
+# sequência de PRs (e de execuções do CI) a cada semana.
 updates:
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
+      interval: "monthly"
       timezone: "America/Sao_Paulo"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     target-branch: "main"
     labels:
       - "dependencies"
@@ -17,7 +17,9 @@ updates:
       prefix: "deps(pip)"
       include: "scope"
     groups:
-      python-minor-patch:
+      python-deps:
+        patterns:
+          - "*"
         update-types:
           - "minor"
           - "patch"
@@ -28,11 +30,9 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-      day: "monday"
-      time: "09:00"
+      interval: "monthly"
       timezone: "America/Sao_Paulo"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     target-branch: "main"
     labels:
       - "dependencies"
@@ -41,7 +41,6 @@ updates:
       prefix: "ci(actions)"
       include: "scope"
     groups:
-      actions-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
+      actions:
+        patterns:
+          - "*"

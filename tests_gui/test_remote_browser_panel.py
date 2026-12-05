@@ -212,7 +212,7 @@ def test_open_keeps_real_filename_and_syncs_back_on_save(env):
     assert pump(panel, lambda: bool(opened))
     local = opened[0]
     assert local.name == "Makefile" and local.read_bytes() == b"all:\n"
-    local.write_text("all:\n\techo hi\n")
+    local.write_bytes(b"all:\n\techo hi\n")
     save_hooks.notify_saved(local)
     assert pump(panel, lambda: bool(adapter.uploads))
     assert adapter.uploads[0] == ("/home/u/Makefile", b"all:\n\techo hi\n")

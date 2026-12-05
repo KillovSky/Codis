@@ -16,7 +16,7 @@ python package_codis.py
 
 ## setup.py
 
-O `setup.py` na raiz define os metadados do pacote Python. A versão **não é hardcoded**: `setup.py`, o `pyproject.toml` (`dynamic = ["version"]`), o `package_codis.py`, o pipeline e o gerador de docs leem `APP_VERSION` de `src/constants.py` por `tools/appversion.py`, que usa regex em vez de importar o pacote (o import exigiria Tkinter):
+O `setup.py` na raiz define os metadados do pacote Python. A versão **não é hardcoded**: `setup.py`, o `pyproject.toml` (`dynamic = ["version"]`), o `package_codis.py`, o CI e o gerador de docs leem `APP_VERSION` de `src/constants.py` por `tools/appversion.py`, que usa regex em vez de importar o pacote (o import exigiria Tkinter):
 
 ```python
 # setup.py (resumido)
@@ -106,7 +106,7 @@ Tamanho de referência do executável Linux x64: **~32 MB**. O CI falha se passa
 
 ## Empacotamento com Nuitka (alternativa não-oficial)
 
-> Diferente do PyInstaller, o Nuitka **não faz parte do pipeline oficial** do Codis (não há workflow de CI usando-o, nem script dedicado em `package_codis.py`). O comando abaixo é um ponto de partida não usado pelo projeto, caso prefira essa alternativa por conta própria.
+> Diferente do PyInstaller, o Nuitka **não faz parte do build oficial** do Codis (não há workflow de CI usando-o, nem script dedicado em `package_codis.py`). O comando abaixo é um ponto de partida não usado pelo projeto, caso prefira essa alternativa por conta própria.
 
 ```bash
 pip install nuitka
@@ -120,25 +120,29 @@ python -m nuitka --onefile --enable-plugin=tk-inter \
 
 ## GitHub Actions
 
-O repositório inclui **10 workflows** em `.github/workflows/`. A regra de ouro: **cada commit passa por um único pipeline** (`pipeline.yml`), que valida, compila e publica a release **uma só vez** - os arquivos compilados são os mesmos do artefato e da release, e nada é refeito quando você lança uma versão.
+O repositório inclui **3 workflows** em `.github/workflows/`. A regra de ouro: **cada commit passa por um único workflow** (`ci.yml`), que valida, compila e publica a release **uma só vez** - os arquivos compilados são os mesmos do artefato e da release, e nada é refeito quando você lança uma versão.
 
-### O pipeline (commit → build → release)
+### O CI (commit → build → release)
 
 ```text
 push / tag / PR
       │
-   plan ─────────────┬──► quality  (testes, lint, i18n)  ──┐
- (decide tudo        │                                      ├──► release ──► summary
-  uma única vez)     └──► build    (executáveis + ZIP)    ──┘
+   plan ──┬──► checks ─────┐
+          ├──► tests ──────┤
+          ├──► build ──────┼──► release ──► result
+          └──► source-zip ─┘
 ```
 
 | Job | O que faz |
 |-----|-----------|
 | `plan` | Roda `.github/scripts/plan.py`: lê `APP_VERSION`, descobre o canal de release, o que mudou desde o último build publicado e monta a matriz de plataformas |
-| `quality` | Chama `_quality.yml`: sintaxe (Python 3.12/3.13), imports em Linux/Windows/macOS, Flake8 e Pylint (informativos), pytest com cobertura, i18n e consistência de locales |
-| `build` | Chama `_build.yml`: executáveis PyInstaller de cada plataforma (com smoke test no Linux e limite de 60 MB) + ZIP do código-fonte. Roda **em paralelo** com `quality` |
-| `release` | Só roda se `quality` e `build` passaram. Baixa os arquivos já compilados, gera `SHA256SUMS.txt` e as notas e publica a release. **Não recompila nada** |
-| `summary` | Resumo da execução; falha o pipeline se alguma etapa obrigatória falhou |
+| `checks` | Sintaxe, imports principais, chamadas `self.metodo()` sem definição, Flake8 (informativo) e consistência dos locales |
+| `tests` | `pytest` com cobertura em Python 3.12 e 3.13 |
+| `dependencies` | Revisão de dependências (CVE alto/crítico e licenças), só em PR que altera `requirements.txt` |
+| `build` | Executáveis PyInstaller de cada plataforma, com smoke test e limite de 60 MB no Linux |
+| `source-zip` | ZIP do código-fonte |
+| `release` | Só roda se tudo passou. Baixa os arquivos já compilados, gera `SHA256SUMS.txt` e as notas e publica a release. **Não recompila nada** |
+| `result` | Falha o CI se alguma etapa obrigatória falhou |
 
 ### Canais de release
 
@@ -149,9 +153,9 @@ O canal é decidido pelo `plan`, sem nenhuma ação manual:
 | `stable` | Push em `main`/`master` quando `APP_VERSION` **ainda não tem tag**; ou push de tag `vX.Y.Z` | Release oficial `vX.Y.Z` (marcada como *Latest*; `-beta.N` etc. viram *pre-release*), com notas do `CHANGELOG.md` e notas automáticas por *label* |
 | `nightly` | Push em `main`/`master` quando a versão **já foi lançada** | Uma única pré-release móvel chamada `nightly`, atualizada a cada commit com mudança de código (não acumula releases) |
 | `dev` | Push em `develop` | Pré-release móvel `dev` (somente as 3 plataformas principais) |
-| `none` | Pull request | Só valida e compila (3 plataformas principais); não publica |
+| `none` | Pull request | Só valida e compila (Linux x64); não publica |
 
-Cada release traz, de uma vez: os executáveis (Windows x64, Linux x64, macOS Apple Silicon e, em `main`/tag, também Linux ARM64, Windows ARM64/x86 e macOS Intel, que são experimentais e nunca derrubam o pipeline), o **ZIP do código-fonte** (`Codis-vX.Y.Z-source.zip`), o `SHA256SUMS.txt` (usado pelo atualizador do app para conferir a integridade), as notas e o comparativo com a versão anterior.
+Cada release traz, de uma vez: os executáveis (Windows x64, Linux x64, macOS Apple Silicon e, em `main`/tag, também Linux ARM64, Windows ARM64/x86 e macOS Intel, que são experimentais e nunca derrubam o CI), o **ZIP do código-fonte** (`Codis-vX.Y.Z-source.zip`), o `SHA256SUMS.txt` (usado pelo atualizador do app para conferir a integridade), as notas e o comparativo com a versão anterior.
 
 Releases oficiais são criadas como **rascunho**, recebem todos os arquivos e só então são publicadas: nem usuários nem o atualizador enxergam uma release pela metade. Pré-releases `nightly`/`dev` **não** afetam o atualizador (ele lê apenas a última release oficial).
 
@@ -161,41 +165,24 @@ Releases oficiais são criadas como **rascunho**, recebem todos os arquivos e s�
 
 | Arquivo | Trigger | O que faz |
 |---------|---------|-----------|
-| `pipeline.yml` | Push em `main`/`master`/`develop`, tag `v*.*.*`, PR para `main`/`master`, `workflow_dispatch` (inputs `release` e `extended`) | **Porta de entrada única**: `plan` → `quality` ∥ `build` → `release` → `summary` |
-| `_quality.yml` | Chamado pelo `pipeline.yml` | Verificações de código (reutilizável, sem triggers próprios) |
-| `_build.yml` | Chamado pelo `pipeline.yml` | Executáveis multiplataforma + ZIP de código-fonte (reutilizável, **não publica**) |
+| `ci.yml` | Push em `main`/`master`/`develop`, tag `v*.*.*`, PR para `main`/`master`, `workflow_dispatch` (inputs `release` e `extended`) | Validação, build e release (descritos acima) |
 | `docs.yml` | PR com mudanças em docs/código (`check`); push em `main` com mudanças em `docs/**`, `wiki/**`, `*.md`, `tools/**` ou `src/constants.py` (`site` + `deploy` + `wiki`); `workflow_dispatch` | PR: confere `tools/docs_facts.py --check` e `tools/build_site.py --check`. Push: gera `docs/` e publica no GitHub Pages; sincroniza `wiki/` com a GitHub Wiki **somente se `wiki/` mudou** |
-| `codeql.yml` | Push/PR em `main`/`master`/`develop` com mudanças de código, e semanalmente (segunda 08:00 UTC) | Análise estática de segurança CodeQL (independente do pipeline; não bloqueia releases) |
-| `dependency-review.yml` | PR com mudanças em `requirements.txt` ou `.github/dependabot.yml` | Bloqueia PRs com dependências de CVE alto/crítico e comenta o resumo no PR |
-| `label.yml` | Abertura/edição/sync de PR, abertura/edição de issue | Rotulagem automática (as *labels* alimentam as notas de release por categoria) |
-| `locale-sync.yml` | Somente `workflow_dispatch` (flag `apply`) | Ferramenta manual: sincroniza as chaves dos 14 locales e commita. A verificação automática já roda em `quality` |
-| `artifact-cleanup.yml` | Semanalmente (segunda 07:00 UTC), ou `workflow_dispatch` (`dry_run`, `min_age_days`, `keep_last_builds`) | Remove artifacts antigos do Actions, protegendo as execuções mais recentes de `pipeline.yml` |
-| `stale.yml` | Diariamente (06:00 UTC), ou `workflow_dispatch` | Marca issues/PRs inativos como stale |
+| `repositorio.yml` | PR e issues (rotulagem), segunda-feira 07:00 UTC (itens parados e limpeza de artifacts) e `workflow_dispatch` (input `task`) | Rotula PRs e issues (as *labels* alimentam as notas de release), marca itens parados como *stale*, apaga artifacts antigos protegendo as execuções mais recentes do `ci.yml` e, sob demanda, sincroniza as chaves dos 14 locales (`task = locales`, `apply = true` para commitar) |
+
+A análise de segurança do CodeQL usa a configuração padrão do GitHub (Settings → Code security), sem arquivo de workflow no repositório. As atualizações do Dependabot são mensais e agrupadas em um PR por ecossistema (`.github/dependabot.yml`).
 
 As categorias das notas automáticas ficam em `.github/release.yml` (por *label*: `bug`, `melhoria`, `segurança`, `documentação`, `i18n`, `dependencies` etc.).
 
 ### Disparo manual
 
-Em **Actions → Pipeline → Run workflow**:
+Em **Actions → CI → Run workflow**:
 
 - `release = auto` (padrão): comporta-se como um push no branch escolhido, ignorando o filtro de "o que mudou".
 - `release = none`: valida e compila sem publicar (útil para testar o build).
 - `extended = false`: só as 3 plataformas principais.
 - Rodar a partir de uma **tag** (`Use workflow from: Tag: vX.Y.Z`) recompila e **atualiza os arquivos** da release dessa tag (reexecução segura, sem duplicar).
 
-### Onde cada coisa roda (para não duplicar)
-
-| Tarefa | Onde roda | Onde **não** roda mais |
-|--------|-----------|------------------------|
-| Checagem de sintaxe | `quality` (uma vez) | no build (antes havia outra) |
-| ZIP do código-fonte | `build` (uma vez) | `package.yml` (removido) |
-| Compilar executáveis | `build` (uma vez por commit) | `release.yml` (recompilava ao criar a tag) |
-| Verificar locales | `quality` | `locale-sync.yml` em push/PR |
-| Site, wiki e conferência de docs | `docs.yml` | três workflows separados |
-
-> **Mapa do que mudou:** `ci.yml` → `_quality.yml`; `build.yml` + `package.yml` + `release.yml` → `_build.yml` + `pipeline.yml`; `docs-check.yml` + `pages.yml` + `wiki-sync.yml` → `docs.yml`. O badge de CI do README aponta para `pipeline.yml`.
-
----
+Em **Actions → Repositório → Run workflow** escolha a `task`: `all` (itens parados e artifacts), `stale`, `artifacts` (`dry_run`, `min_age_days`, `keep_last_builds`) ou `locales`.
 
 ## Testes
 
@@ -251,9 +238,9 @@ Para lançar uma versão **não é preciso criar tag nem rodar nada manualmente*
 2. Rode `make version` (`python tools/sync_version.py`) e `make docs`: a versão é propagada para o `CITATION.cff` e para todo texto entre `<!--v-->` e `<!--/v-->` nos `.md` e no `docs/index.html`; o restante do site já deriva de `APP_VERSION`. O CI roda `sync_version.py --check` e falha se algo ficar para trás.
 3. Faça o commit/merge em `main`.
 
-O `pipeline.yml` percebe que `vX.Y.Z` ainda não existe, valida, compila todas as plataformas, gera o ZIP do código-fonte e os checksums e publica a release oficial - tudo na mesma execução. Os commits seguintes (sem mudar a versão) apenas atualizam a pré-release `nightly`.
+O `ci.yml` percebe que `vX.Y.Z` ainda não existe, valida, compila todas as plataformas, gera o ZIP do código-fonte e os checksums e publica a release oficial - tudo na mesma execução. Os commits seguintes (sem mudar a versão) apenas atualizam a pré-release `nightly`.
 
-Também continua válido criar a tag manualmente (`git tag vX.Y.Z && git push origin vX.Y.Z`): ela precisa ser igual a `APP_VERSION`, e se a release já tiver sido publicada o pipeline não faz nada.
+Também continua válido criar a tag manualmente (`git tag vX.Y.Z && git push origin vX.Y.Z`): ela precisa ser igual a `APP_VERSION`, e se a release já tiver sido publicada o CI não faz nada.
 
 ### Requisitos de runtime do executável compilado
 

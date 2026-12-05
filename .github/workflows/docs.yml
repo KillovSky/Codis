@@ -1,13 +1,13 @@
-name: "Docs - Verificar, Publicar Site e Wiki"
+name: "Documentação"
 
-# Tudo o que envolve documentação em um único workflow:
+# Verificação, site e wiki em um único workflow:
 #   pull_request  -> check  (números dos docs × código; docs/ em dia com wiki/)
 #   push em main  -> site   (gera docs/ e publica no GitHub Pages)
 #                    wiki   (sincroniza wiki/ com a GitHub Wiki, se wiki/ mudou)
 #
 # src/constants.py está nos filtros porque o site exibe a versão (APP_VERSION):
 # um commit de release republica o site sozinho. (Releases criadas pelo
-# pipeline não disparam o evento "release", por isso ele não é mais usado.)
+# CI não disparam o evento "release", por isso ele não é usado.)
 on:
   pull_request:
     paths:
@@ -178,7 +178,7 @@ jobs:
 
       - name: "Sincronizar para GitHub Wiki"
         if: steps.changed.outputs.run == 'true' && steps.wikirepo.outputs.exists == 'true'
-        uses: Andrew-Chen-Wang/github-wiki-action@v4
+        uses: Andrew-Chen-Wang/github-wiki-action@v5
         with:
           path: wiki/
           token: ${{ secrets.GITHUB_TOKEN }}

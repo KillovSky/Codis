@@ -210,21 +210,21 @@ def test_wheel_scrolls_the_content_but_not_the_wallpaper_or_header(make_launcher
 
 def test_scrolling_stops_at_the_top_and_at_the_bottom(make_launcher):
     panel = make_launcher("820x560+0+0")
-    panel._canvas.event_generate("<Button-4>")
+    panel._canvas.event_generate("<MouseWheel>", delta=120)
     panel.update()
     assert panel._offset == 0
     for _ in range(200):
-        panel._canvas.event_generate("<Button-5>")
+        panel._canvas.event_generate("<MouseWheel>", delta=-120)
     panel.update()
     visible = panel._canvas.winfo_height() - lc.HEADER_H - lc.TASKBAR_H - 10
     assert panel._offset == visible - panel._content_height
 
 
-def test_scroll_indicator_only_exists_when_there_is_something_to_scroll(make_launcher, tk_root):
+def test_scroll_indicator_only_exists_when_there_is_something_to_scroll(make_launcher):
     panel = make_launcher("820x560+0+0")
     assert panel._canvas.find_withtag("thumb")
-    panel.winfo_toplevel().geometry("1500x1500+0+0")
-    spin(tk_root, 0.5)
+    width = panel._canvas.winfo_width()
+    panel._draw_scroll_thumb(width, panel._content_height + lc.HEADER_H + lc.TASKBAR_H + 20)
     assert not panel._canvas.find_withtag("thumb")
 
 

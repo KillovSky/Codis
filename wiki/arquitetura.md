@@ -2,7 +2,7 @@
 
 Esta página descreve a estrutura interna do Codis: módulos, responsabilidades e fluxo de execução.
 
-> **Versão:** <!--v-->1.1.0<!--/v--> · Para contribuir, veja [CONTRIBUTING.md](../CONTRIBUTING.md). Para testes, veja [tests/README.md](../tests/README.md).
+> **Versão:** <!--v-->1.1.1<!--/v--> · Para contribuir, veja [CONTRIBUTING.md](../CONTRIBUTING.md). Para testes, veja [tests/README.md](../tests/README.md).
 
 ---
 

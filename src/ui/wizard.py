@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import sys
 import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -221,7 +222,6 @@ class FirstRunWizard(tk.Toplevel):
     ) -> None:
         super().__init__(parent)
         self.title(f"{APP_NAME} \u2014 Setup")
-        self.resizable(True, True)
 
         self._cfg = cfg
         self._tmgr = tmgr
@@ -275,8 +275,43 @@ class FirstRunWizard(tk.Toplevel):
         zoom = min(2.0, self._profile.os_scale)
         w = min(int(sw * 0.94), int(min(1100, max(820, sw * 0.78 / zoom)) * zoom))
         h = min(int(sh * 0.92), int(min(720, max(540, sh * 0.82 / zoom)) * zoom))
-        self.minsize(min(w, int(720 * zoom)), min(h, int(500 * zoom)))
         self.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
+        self._lock_window()
+
+    def _lock_window(self) -> None:
+        """Mantém o assistente com tamanho fixo e sempre visível até ser concluído.
+
+        A janela principal fica oculta durante a configuração inicial, então um
+        assistente minimizado ficaria sem nenhum ponto de acesso na tela.
+        """
+        self.resizable(False, False)
+        with contextlib.suppress(tk.TclError):
+            self.wm_attributes("-type", "dialog")  # sem minimizar/maximizar em WMs X11
+        self.bind("<Unmap>", self._restore_if_minimized, add="+")
+        if sys.platform == "win32":
+            self.after(0, self._strip_caption_buttons)
+
+    def _restore_if_minimized(self, event: tk.Event) -> None:
+        if event.widget is not self:
+            return
+        with contextlib.suppress(tk.TclError):
+            if self.state() == "iconic":
+                self.after_idle(self.deiconify)
+
+    def _strip_caption_buttons(self) -> None:
+        """Remove os botões de minimizar e maximizar da barra de título (Windows)."""
+        try:
+            import ctypes
+
+            user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+            hwnd = user32.GetParent(self.winfo_id())
+            gwl_style, ws_minimizebox, ws_maximizebox = -16, 0x20000, 0x10000
+            style = user32.GetWindowLongW(hwnd, gwl_style)
+            user32.SetWindowLongW(hwnd, gwl_style, style & ~(ws_minimizebox | ws_maximizebox))
+            # SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED
+            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
+        except (AttributeError, OSError, tk.TclError):
+            pass
 
     def _bind_keys(self) -> None:
         """Rolagem (Windows, macOS e Linux) e atalhos de teclado do assistente."""

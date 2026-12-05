@@ -23,7 +23,7 @@
 <a class="skip" href="#conteudo">Pular para o conteúdo</a>
 <nav class="topbar" aria-label="Principal">
   <div class="nav-inner">
-    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.0 · Caelus</span></a>
+    <a class="nav-logo" href="index.html"><span class="star">✦</span> Codis <span class="version">v1.1.1 · Caelus</span></a>
     <div class="nav-links">
       <a href="index.html#features">Recursos</a>
       <a href="documentacao.html">Documentação</a>
@@ -113,7 +113,7 @@
 </code></pre>
 <hr />
 <h2 id="setuppy">setup.py<a class="anchor" href="#setuppy" aria-label="Link para esta seção">#</a></h2>
-<p>O <code>setup.py</code> na raiz define os metadados do pacote Python. A versão <strong>não é hardcoded</strong>: <code>setup.py</code>, o <code>pyproject.toml</code> (<code>dynamic = [&quot;version&quot;]</code>), o <code>package_codis.py</code>, o pipeline e o gerador de docs leem <code>APP_VERSION</code> de <code>src/constants.py</code> por <code>tools/appversion.py</code>, que usa regex em vez de importar o pacote (o import exigiria Tkinter):</p>
+<p>O <code>setup.py</code> na raiz define os metadados do pacote Python. A versão <strong>não é hardcoded</strong>: <code>setup.py</code>, o <code>pyproject.toml</code> (<code>dynamic = [&quot;version&quot;]</code>), o <code>package_codis.py</code>, o CI e o gerador de docs leem <code>APP_VERSION</code> de <code>src/constants.py</code> por <code>tools/appversion.py</code>, que usa regex em vez de importar o pacote (o import exigiria Tkinter):</p>
 <pre><code class="language-python"># setup.py (resumido)
 import sys
 from pathlib import Path
@@ -184,7 +184,7 @@ python package_codis.py pyinstaller --debug    # mantém console para depuraçã
 <hr />
 <h2 id="empacotamento-com-nuitka-alternativa-não-oficial">Empacotamento com Nuitka (alternativa não-oficial)<a class="anchor" href="#empacotamento-com-nuitka-alternativa-não-oficial" aria-label="Link para esta seção">#</a></h2>
 <blockquote>
-<p>Diferente do PyInstaller, o Nuitka <strong>não faz parte do pipeline oficial</strong> do Codis (não há workflow de CI usando-o, nem script dedicado em <code>package_codis.py</code>). O comando abaixo é um ponto de partida não usado pelo projeto, caso prefira essa alternativa por conta própria.</p>
+<p>Diferente do PyInstaller, o Nuitka <strong>não faz parte do build oficial</strong> do Codis (não há workflow de CI usando-o, nem script dedicado em <code>package_codis.py</code>). O comando abaixo é um ponto de partida não usado pelo projeto, caso prefira essa alternativa por conta própria.</p>
 </blockquote>
 <pre><code class="language-bash">pip install nuitka
 python -m nuitka --onefile --enable-plugin=tk-inter \
@@ -194,13 +194,14 @@ python -m nuitka --onefile --enable-plugin=tk-inter \
 </code></pre>
 <hr />
 <h2 id="github-actions">GitHub Actions<a class="anchor" href="#github-actions" aria-label="Link para esta seção">#</a></h2>
-<p>O repositório inclui <strong>10 workflows</strong> em <code>.github/workflows/</code>. A regra de ouro: <strong>cada commit passa por um único pipeline</strong> (<code>pipeline.yml</code>), que valida, compila e publica a release <strong>uma só vez</strong> - os arquivos compilados são os mesmos do artefato e da release, e nada é refeito quando você lança uma versão.</p>
-<h3 id="o-pipeline-commit--build--release">O pipeline (commit → build → release)<a class="anchor" href="#o-pipeline-commit--build--release" aria-label="Link para esta seção">#</a></h3>
+<p>O repositório inclui <strong>3 workflows</strong> em <code>.github/workflows/</code>. A regra de ouro: <strong>cada commit passa por um único workflow</strong> (<code>ci.yml</code>), que valida, compila e publica a release <strong>uma só vez</strong> - os arquivos compilados são os mesmos do artefato e da release, e nada é refeito quando você lança uma versão.</p>
+<h3 id="o-ci-commit--build--release">O CI (commit → build → release)<a class="anchor" href="#o-ci-commit--build--release" aria-label="Link para esta seção">#</a></h3>
 <pre><code class="language-text">push / tag / PR
       │
-   plan ─────────────┬──► quality  (testes, lint, i18n)  ──┐
- (decide tudo        │                                      ├──► release ──► summary
-  uma única vez)     └──► build    (executáveis + ZIP)    ──┘
+   plan ──┬──► checks ─────┐
+          ├──► tests ──────┤
+          ├──► build ──────┼──► release ──► result
+          └──► source-zip ─┘
 </code></pre>
 <div class="table-wrap"><table>
 <thead>
@@ -215,20 +216,32 @@ python -m nuitka --onefile --enable-plugin=tk-inter \
 <td>Roda <code>.github/scripts/plan.py</code>: lê <code>APP_VERSION</code>, descobre o canal de release, o que mudou desde o último build publicado e monta a matriz de plataformas</td>
 </tr>
 <tr>
-<td><code>quality</code></td>
-<td>Chama <code>_quality.yml</code>: sintaxe (Python 3.12/3.13), imports em Linux/Windows/macOS, Flake8 e Pylint (informativos), pytest com cobertura, i18n e consistência de locales</td>
+<td><code>checks</code></td>
+<td>Sintaxe, imports principais, chamadas <code>self.metodo()</code> sem definição, Flake8 (informativo) e consistência dos locales</td>
+</tr>
+<tr>
+<td><code>tests</code></td>
+<td><code>pytest</code> com cobertura em Python 3.12 e 3.13</td>
+</tr>
+<tr>
+<td><code>dependencies</code></td>
+<td>Revisão de dependências (CVE alto/crítico e licenças), só em PR que altera <code>requirements.txt</code></td>
 </tr>
 <tr>
 <td><code>build</code></td>
-<td>Chama <code>_build.yml</code>: executáveis PyInstaller de cada plataforma (com smoke test no Linux e limite de 60 MB) + ZIP do código-fonte. Roda <strong>em paralelo</strong> com <code>quality</code></td>
+<td>Executáveis PyInstaller de cada plataforma, com smoke test e limite de 60 MB no Linux</td>
+</tr>
+<tr>
+<td><code>source-zip</code></td>
+<td>ZIP do código-fonte</td>
 </tr>
 <tr>
 <td><code>release</code></td>
-<td>Só roda se <code>quality</code> e <code>build</code> passaram. Baixa os arquivos já compilados, gera <code>SHA256SUMS.txt</code> e as notas e publica a release. <strong>Não recompila nada</strong></td>
+<td>Só roda se tudo passou. Baixa os arquivos já compilados, gera <code>SHA256SUMS.txt</code> e as notas e publica a release. <strong>Não recompila nada</strong></td>
 </tr>
 <tr>
-<td><code>summary</code></td>
-<td>Resumo da execução; falha o pipeline se alguma etapa obrigatória falhou</td>
+<td><code>result</code></td>
+<td>Falha o CI se alguma etapa obrigatória falhou</td>
 </tr>
 </tbody>
 </table></div>
@@ -261,11 +274,11 @@ python -m nuitka --onefile --enable-plugin=tk-inter \
 <tr>
 <td><code>none</code></td>
 <td>Pull request</td>
-<td>Só valida e compila (3 plataformas principais); não publica</td>
+<td>Só valida e compila (Linux x64); não publica</td>
 </tr>
 </tbody>
 </table></div>
-<p>Cada release traz, de uma vez: os executáveis (Windows x64, Linux x64, macOS Apple Silicon e, em <code>main</code>/tag, também Linux ARM64, Windows ARM64/x86 e macOS Intel, que são experimentais e nunca derrubam o pipeline), o <strong>ZIP do código-fonte</strong> (<code>Codis-vX.Y.Z-source.zip</code>), o <code>SHA256SUMS.txt</code> (usado pelo atualizador do app para conferir a integridade), as notas e o comparativo com a versão anterior.</p>
+<p>Cada release traz, de uma vez: os executáveis (Windows x64, Linux x64, macOS Apple Silicon e, em <code>main</code>/tag, também Linux ARM64, Windows ARM64/x86 e macOS Intel, que são experimentais e nunca derrubam o CI), o <strong>ZIP do código-fonte</strong> (<code>Codis-vX.Y.Z-source.zip</code>), o <code>SHA256SUMS.txt</code> (usado pelo atualizador do app para conferir a integridade), as notas e o comparativo com a versão anterior.</p>
 <p>Releases oficiais são criadas como <strong>rascunho</strong>, recebem todos os arquivos e só então são publicadas: nem usuários nem o atualizador enxergam uma release pela metade. Pré-releases <code>nightly</code>/<code>dev</code> <strong>não</strong> afetam o atualizador (ele lê apenas a última release oficial).</p>
 <blockquote>
 <p><strong>Commits só de documentação</strong> (<code>*.md</code>, <code>wiki/</code>, <code>docs/</code>, <code>tools/</code>...) não compilam nem publicam release: o <code>plan</code> compara o commit com o último build publicado e só segue se algo que entra no binário mudou (<code>src/**</code>, <code>run.py</code>, <code>requirements.txt</code>, <code>package_codis.py</code>, <code>setup.py</code>, <code>pyproject.toml</code> ou os scripts/workflows de build).</p>
@@ -281,19 +294,9 @@ python -m nuitka --onefile --enable-plugin=tk-inter \
 </thead>
 <tbody>
 <tr>
-<td><code>pipeline.yml</code></td>
+<td><code>ci.yml</code></td>
 <td>Push em <code>main</code>/<code>master</code>/<code>develop</code>, tag <code>v*.*.*</code>, PR para <code>main</code>/<code>master</code>, <code>workflow_dispatch</code> (inputs <code>release</code> e <code>extended</code>)</td>
-<td><strong>Porta de entrada única</strong>: <code>plan</code> → <code>quality</code> ∥ <code>build</code> → <code>release</code> → <code>summary</code></td>
-</tr>
-<tr>
-<td><code>_quality.yml</code></td>
-<td>Chamado pelo <code>pipeline.yml</code></td>
-<td>Verificações de código (reutilizável, sem triggers próprios)</td>
-</tr>
-<tr>
-<td><code>_build.yml</code></td>
-<td>Chamado pelo <code>pipeline.yml</code></td>
-<td>Executáveis multiplataforma + ZIP de código-fonte (reutilizável, <strong>não publica</strong>)</td>
+<td>Validação, build e release (descritos acima)</td>
 </tr>
 <tr>
 <td><code>docs.yml</code></td>
@@ -301,87 +304,23 @@ python -m nuitka --onefile --enable-plugin=tk-inter \
 <td>PR: confere <code>tools/docs_facts.py --check</code> e <code>tools/build_site.py --check</code>. Push: gera <code>docs/</code> e publica no GitHub Pages; sincroniza <code>wiki/</code> com a GitHub Wiki <strong>somente se <code>wiki/</code> mudou</strong></td>
 </tr>
 <tr>
-<td><code>codeql.yml</code></td>
-<td>Push/PR em <code>main</code>/<code>master</code>/<code>develop</code> com mudanças de código, e semanalmente (segunda 08:00 UTC)</td>
-<td>Análise estática de segurança CodeQL (independente do pipeline; não bloqueia releases)</td>
-</tr>
-<tr>
-<td><code>dependency-review.yml</code></td>
-<td>PR com mudanças em <code>requirements.txt</code> ou <code>.github/dependabot.yml</code></td>
-<td>Bloqueia PRs com dependências de CVE alto/crítico e comenta o resumo no PR</td>
-</tr>
-<tr>
-<td><code>label.yml</code></td>
-<td>Abertura/edição/sync de PR, abertura/edição de issue</td>
-<td>Rotulagem automática (as <em>labels</em> alimentam as notas de release por categoria)</td>
-</tr>
-<tr>
-<td><code>locale-sync.yml</code></td>
-<td>Somente <code>workflow_dispatch</code> (flag <code>apply</code>)</td>
-<td>Ferramenta manual: sincroniza as chaves dos 14 locales e commita. A verificação automática já roda em <code>quality</code></td>
-</tr>
-<tr>
-<td><code>artifact-cleanup.yml</code></td>
-<td>Semanalmente (segunda 07:00 UTC), ou <code>workflow_dispatch</code> (<code>dry_run</code>, <code>min_age_days</code>, <code>keep_last_builds</code>)</td>
-<td>Remove artifacts antigos do Actions, protegendo as execuções mais recentes de <code>pipeline.yml</code></td>
-</tr>
-<tr>
-<td><code>stale.yml</code></td>
-<td>Diariamente (06:00 UTC), ou <code>workflow_dispatch</code></td>
-<td>Marca issues/PRs inativos como stale</td>
+<td><code>repositorio.yml</code></td>
+<td>PR e issues (rotulagem), segunda-feira 07:00 UTC (itens parados e limpeza de artifacts) e <code>workflow_dispatch</code> (input <code>task</code>)</td>
+<td>Rotula PRs e issues (as <em>labels</em> alimentam as notas de release), marca itens parados como <em>stale</em>, apaga artifacts antigos protegendo as execuções mais recentes do <code>ci.yml</code> e, sob demanda, sincroniza as chaves dos 14 locales (<code>task = locales</code>, <code>apply = true</code> para commitar)</td>
 </tr>
 </tbody>
 </table></div>
+<p>A análise de segurança do CodeQL usa a configuração padrão do GitHub (Settings → Code security), sem arquivo de workflow no repositório. As atualizações do Dependabot são mensais e agrupadas em um PR por ecossistema (<code>.github/dependabot.yml</code>).</p>
 <p>As categorias das notas automáticas ficam em <code>.github/release.yml</code> (por <em>label</em>: <code>bug</code>, <code>melhoria</code>, <code>segurança</code>, <code>documentação</code>, <code>i18n</code>, <code>dependencies</code> etc.).</p>
 <h3 id="disparo-manual">Disparo manual<a class="anchor" href="#disparo-manual" aria-label="Link para esta seção">#</a></h3>
-<p>Em <strong>Actions → Pipeline → Run workflow</strong>:</p>
+<p>Em <strong>Actions → CI → Run workflow</strong>:</p>
 <ul>
 <li><code>release = auto</code> (padrão): comporta-se como um push no branch escolhido, ignorando o filtro de &quot;o que mudou&quot;.</li>
 <li><code>release = none</code>: valida e compila sem publicar (útil para testar o build).</li>
 <li><code>extended = false</code>: só as 3 plataformas principais.</li>
 <li>Rodar a partir de uma <strong>tag</strong> (<code>Use workflow from: Tag: vX.Y.Z</code>) recompila e <strong>atualiza os arquivos</strong> da release dessa tag (reexecução segura, sem duplicar).</li>
 </ul>
-<h3 id="onde-cada-coisa-roda-para-não-duplicar">Onde cada coisa roda (para não duplicar)<a class="anchor" href="#onde-cada-coisa-roda-para-não-duplicar" aria-label="Link para esta seção">#</a></h3>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>Tarefa</th>
-<th>Onde roda</th>
-<th>Onde <strong>não</strong> roda mais</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Checagem de sintaxe</td>
-<td><code>quality</code> (uma vez)</td>
-<td>no build (antes havia outra)</td>
-</tr>
-<tr>
-<td>ZIP do código-fonte</td>
-<td><code>build</code> (uma vez)</td>
-<td><code>package.yml</code> (removido)</td>
-</tr>
-<tr>
-<td>Compilar executáveis</td>
-<td><code>build</code> (uma vez por commit)</td>
-<td><code>release.yml</code> (recompilava ao criar a tag)</td>
-</tr>
-<tr>
-<td>Verificar locales</td>
-<td><code>quality</code></td>
-<td><code>locale-sync.yml</code> em push/PR</td>
-</tr>
-<tr>
-<td>Site, wiki e conferência de docs</td>
-<td><code>docs.yml</code></td>
-<td>três workflows separados</td>
-</tr>
-</tbody>
-</table></div>
-<blockquote>
-<p><strong>Mapa do que mudou:</strong> <code>ci.yml</code> → <code>_quality.yml</code>; <code>build.yml</code> + <code>package.yml</code> + <code>release.yml</code> → <code>_build.yml</code> + <code>pipeline.yml</code>; <code>docs-check.yml</code> + <code>pages.yml</code> + <code>wiki-sync.yml</code> → <code>docs.yml</code>. O badge de CI do README aponta para <code>pipeline.yml</code>.</p>
-</blockquote>
-<hr />
+<p>Em <strong>Actions → Repositório → Run workflow</strong> escolha a <code>task</code>: <code>all</code> (itens parados e artifacts), <code>stale</code>, <code>artifacts</code> (<code>dry_run</code>, <code>min_age_days</code>, <code>keep_last_builds</code>) ou <code>locales</code>.</p>
 <h2 id="testes">Testes<a class="anchor" href="#testes" aria-label="Link para esta seção">#</a></h2>
 <p>Os testes ficam em <code>tests/</code> - 95 arquivos, 2282 casos no total, rodando 100% headless (sem display gráfico):</p>
 <pre><code>tests/
@@ -422,8 +361,8 @@ pytest tests/ --cov=src --cov-report=term-missing   # com cobertura
 <li>Rode <code>make version</code> (<code>python tools/sync_version.py</code>) e <code>make docs</code>: a versão é propagada para o <code>CITATION.cff</code> e para todo texto entre <code>&lt;!--v--&gt;</code> e <code>&lt;!--/v--&gt;</code> nos <code>.md</code> e no <code>docs/index.html</code>; o restante do site já deriva de <code>APP_VERSION</code>. O CI roda <code>sync_version.py --check</code> e falha se algo ficar para trás.</li>
 <li>Faça o commit/merge em <code>main</code>.</li>
 </ol>
-<p>O <code>pipeline.yml</code> percebe que <code>vX.Y.Z</code> ainda não existe, valida, compila todas as plataformas, gera o ZIP do código-fonte e os checksums e publica a release oficial - tudo na mesma execução. Os commits seguintes (sem mudar a versão) apenas atualizam a pré-release <code>nightly</code>.</p>
-<p>Também continua válido criar a tag manualmente (<code>git tag vX.Y.Z &amp;&amp; git push origin vX.Y.Z</code>): ela precisa ser igual a <code>APP_VERSION</code>, e se a release já tiver sido publicada o pipeline não faz nada.</p>
+<p>O <code>ci.yml</code> percebe que <code>vX.Y.Z</code> ainda não existe, valida, compila todas as plataformas, gera o ZIP do código-fonte e os checksums e publica a release oficial - tudo na mesma execução. Os commits seguintes (sem mudar a versão) apenas atualizam a pré-release <code>nightly</code>.</p>
+<p>Também continua válido criar a tag manualmente (<code>git tag vX.Y.Z &amp;&amp; git push origin vX.Y.Z</code>): ela precisa ser igual a <code>APP_VERSION</code>, e se a release já tiver sido publicada o CI não faz nada.</p>
 <h3 id="requisitos-de-runtime-do-executável-compilado">Requisitos de runtime do executável compilado<a class="anchor" href="#requisitos-de-runtime-do-executável-compilado" aria-label="Link para esta seção">#</a></h3>
 <p>O binário gerado por <code>package_codis.py pyinstaller</code> <strong>não</strong> embute Python para rodar
 <code>pip</code>, <code>venv</code>, servidores LSP baseados em Python (<code>pylsp</code>, <code>pyright</code>...) nem o
@@ -462,10 +401,10 @@ Nomes da biblioteca padrão e o pacote <code>src</code> nunca são sobrescritos 
   </main>
   <aside class="toc" aria-label="Nesta página">
     <p class="toc-t">Nesta página</p>
-    <ul><li class="l2"><a href="#script-de-empacotamento">Script de Empacotamento</a></li><li class="l2"><a href="#setuppy">setup.py</a></li><li class="l3"><a href="#instalação-via-pip-modo-desenvolvimento">Instalação via pip (modo desenvolvimento)</a></li><li class="l2"><a href="#dependências">Dependências</a></li><li class="l2"><a href="#empacotamento-com-pyinstaller">Empacotamento com PyInstaller</a></li><li class="l2"><a href="#empacotamento-com-nuitka-alternativa-não-oficial">Empacotamento com Nuitka (alternativa não-oficial)</a></li><li class="l2"><a href="#github-actions">GitHub Actions</a></li><li class="l3"><a href="#o-pipeline-commit--build--release">O pipeline (commit build release)</a></li><li class="l3"><a href="#canais-de-release">Canais de release</a></li><li class="l3"><a href="#todos-os-workflows">Todos os workflows</a></li><li class="l3"><a href="#disparo-manual">Disparo manual</a></li><li class="l3"><a href="#onde-cada-coisa-roda-para-não-duplicar">Onde cada coisa roda (para não duplicar)</a></li><li class="l2"><a href="#testes">Testes</a></li><li class="l2"><a href="#distribuição-como-zip-portátil">Distribuição como ZIP Portátil</a></li><li class="l2"><a href="#versionamento">Versionamento</a></li><li class="l3"><a href="#requisitos-de-runtime-do-executável-compilado">Requisitos de runtime do executável compilado</a></li></ul>
+    <ul><li class="l2"><a href="#script-de-empacotamento">Script de Empacotamento</a></li><li class="l2"><a href="#setuppy">setup.py</a></li><li class="l3"><a href="#instalação-via-pip-modo-desenvolvimento">Instalação via pip (modo desenvolvimento)</a></li><li class="l2"><a href="#dependências">Dependências</a></li><li class="l2"><a href="#empacotamento-com-pyinstaller">Empacotamento com PyInstaller</a></li><li class="l2"><a href="#empacotamento-com-nuitka-alternativa-não-oficial">Empacotamento com Nuitka (alternativa não-oficial)</a></li><li class="l2"><a href="#github-actions">GitHub Actions</a></li><li class="l3"><a href="#o-ci-commit--build--release">O CI (commit build release)</a></li><li class="l3"><a href="#canais-de-release">Canais de release</a></li><li class="l3"><a href="#todos-os-workflows">Todos os workflows</a></li><li class="l3"><a href="#disparo-manual">Disparo manual</a></li><li class="l2"><a href="#testes">Testes</a></li><li class="l2"><a href="#distribuição-como-zip-portátil">Distribuição como ZIP Portátil</a></li><li class="l2"><a href="#versionamento">Versionamento</a></li><li class="l3"><a href="#requisitos-de-runtime-do-executável-compilado">Requisitos de runtime do executável compilado</a></li></ul>
   </aside>
 </div>
-<footer class="site-foot"><span>Codis v1.1.0 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
+<footer class="site-foot"><span>Codis v1.1.1 · Caelus · MIT · © KillovSky</span><span><a href="https://github.com/KillovSky/Codis" target="_blank" rel="noopener">GitHub</a> · <a href="changelog.html">Changelog</a> · <a href="roadmap.html">Roadmap</a></span></footer>
 <script src="docs.js" defer></script>
 </body>
 </html>

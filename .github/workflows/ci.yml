@@ -1,0 +1,488 @@
+name: "CI"
+
+# Ponto de entrada para commits, tags e pull requests:
+#
+#   plan -> checks, tests, build, source-zip (em paralelo) -> release -> result
+#
+# - plan        decide uma vez a versão, o canal, as plataformas e o que mudou
+#               (.github/scripts/plan.py);
+# - checks      sintaxe, imports, flake8 e consistência dos locales;
+# - tests       pytest em Python 3.12 e 3.13;
+# - build       executáveis PyInstaller por plataforma, com smoke test;
+# - source-zip  ZIP do código-fonte;
+# - release     só roda se tudo passou e reaproveita os arquivos do build.
+#
+# Canais (ver plan.py):
+#   stable   main/master com APP_VERSION sem tag, ou tag vX.Y.Z  -> release oficial
+#   nightly  main/master com a versão já lançada                 -> pré-release "nightly"
+#   dev      develop                                             -> pré-release "dev"
+#   none     pull requests                                       -> só valida e compila (Linux)
+on:
+  push:
+    branches: ["main", "master", "develop"]
+    tags: ["v*.*.*"]
+  pull_request:
+    branches: ["main", "master"]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publicar release? (auto = decide pelo branch/tag; none = só validar e compilar)"
+        type: choice
+        options: ["auto", "none"]
+        default: "auto"
+      extended:
+        description: "Incluir plataformas extras (Linux ARM64, Windows ARM64/x86, macOS Intel)?"
+        type: boolean
+        default: true
+
+# Pushes seguidos no mesmo branch entram em fila em vez de cancelar uma release
+# em andamento; pull requests cancelam a execução anterior.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  PYINSTALLER_VERSION: "6.22.3"
+
+jobs:
+  plan:
+    name: "Plano"
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      kind: ${{ steps.plan.outputs.kind }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      stem: ${{ steps.plan.outputs.stem }}
+      sha: ${{ steps.plan.outputs.sha }}
+      run_quality: ${{ steps.plan.outputs.run_quality }}
+      run_build: ${{ steps.plan.outputs.run_build }}
+      run_release: ${{ steps.plan.outputs.run_release }}
+      run_deps: ${{ steps.plan.outputs.run_deps }}
+      source: ${{ steps.plan.outputs.source }}
+      retention: ${{ steps.plan.outputs.retention }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # histórico e tags: para detectar mudanças e a última release
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: "Decidir o que rodar"
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_RELEASE: ${{ inputs.release }}
+          INPUT_EXTENDED: ${{ inputs.extended }}
+        run: python .github/scripts/plan.py
+
+  checks:
+    name: "Verificações"
+    needs: plan
+    if: needs.plan.outputs.run_quality == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: "Dependências"
+        run: |
+          sudo apt-get install -y python3-tk
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt flake8
+
+      - name: "Sintaxe e imports"
+        env:
+          PYTHONIOENCODING: "utf-8"
+        run: |
+          python -m compileall -q src run.py package_codis.py
+          python -c "from src.config import ConfigManager"
+          python -c "from src.constants import APP_NAME, APP_VERSION; print(APP_NAME, APP_VERSION)"
+          python -c "from src.theme.base import THEMES, THEME_ORDER"
+          python -c "from src.i18n import I18n, _t"
+          python -c "from src.syntax.patterns import LANG_RE"
+          python -c "from src.lint.manager import LintManager"
+          python -c "from src.diff.engine import DiffEngine"
+          python -c "from src.plugins.api import PluginAPI"
+          python -c "from src.plugins.loader import PluginLoader"
+          python -c "from src.ia.actions import SkillRegistry"
+          python -c "from src.events.bus import EventBus"
+
+      - name: "Chamadas self.metodo() sem definição"
+        run: python tools/check_self_calls.py
+
+      - name: "Flake8 (informativo)"
+        continue-on-error: true
+        run: |
+          flake8 src/ run.py \
+            --max-line-length=180 \
+            --extend-ignore=E203,W503,E501,W291,W293,E302,E303 \
+            --exclude=__pycache__,.git,.venv,build,dist \
+            --statistics --count
+
+      - name: "Locales sincronizados"
+        run: |
+          python sync_locales.py --dry-run | tee sync_output.txt
+          python - <<'PYEOF'
+          import json, pathlib, sys
+          files = sorted(f for f in pathlib.Path("src/locales").glob("*.json") if not f.name.startswith("."))
+          sizes = {f.name: len(json.loads(f.read_text(encoding="utf-8"))) for f in files}
+          expected = max(sizes.values())
+          missing = {name: expected - n for name, n in sizes.items() if n != expected}
+          if missing:
+              print(f"Locales com chaves faltando: {missing}")
+              print("Rode 'python sync_locales.py' e faça commit, ou use o workflow Repositório (tarefa locales).")
+              sys.exit(1)
+          PYEOF
+
+  tests:
+    name: "Testes (Python ${{ matrix.python-version }})"
+    needs: plan
+    if: needs.plan.outputs.run_quality == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: "Dependências"
+        run: |
+          sudo apt-get install -y python3-tk
+          pip install -r requirements.txt pytest pytest-cov
+
+      - name: "Executar testes"
+        run: |
+          pytest tests/ --tb=short -q \
+            --cov=src --cov-report=term --cov-report=json \
+            --junit-xml=test-results.xml
+
+      - name: "Cobertura"
+        if: always()
+        run: |
+          python - <<'PYEOF'
+          import json, os
+          try:
+              totals = json.load(open("coverage.json"))["totals"]
+          except (OSError, KeyError, ValueError) as exc:
+              print(f"Sem dados de cobertura: {exc}")
+          else:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+                  out.write(f"Cobertura (Python ${{ matrix.python-version }}): **{totals['percent_covered']:.1f}%**\n")
+          PYEOF
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: testes-py${{ matrix.python-version }}-${{ github.sha }}
+          path: |
+            coverage.json
+            test-results.xml
+          retention-days: 7
+
+  dependencies:
+    name: "Revisão de dependências"
+    needs: plan
+    if: needs.plan.outputs.run_deps == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          allow-licenses: >-
+            MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause,
+            ISC, Python-2.0, PSF-2.0, LGPL-2.1, LGPL-3.0
+          # mutagen é GPL-2.0-or-later e só é carregado se estiver instalado
+          # (Zen Player: capas e metadados); o Codis não o redistribui.
+          allow-dependencies-licenses: "pkg:pypi/mutagen"
+          comment-summary-in-pr: never
+
+  build:
+    name: "Compilar ${{ matrix.label }}"
+    needs: plan
+    if: needs.plan.outputs.run_build == 'true'
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental == true }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          architecture: ${{ matrix.arch }}
+          cache: "pip"
+
+      - name: "Dependências de sistema (Linux)"
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libtk8.6 libtcl8.6 binutils xvfb fontconfig fonts-dejavu-core
+
+      - name: "Dependências Python"
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          if [ "${{ matrix.experimental }}" = "true" ]; then
+            python .github/scripts/pip_install_tolerant.py requirements.txt
+          else
+            pip install -r requirements.txt
+          fi
+          pip install "pyinstaller==${PYINSTALLER_VERSION}"
+
+      - name: "Nomes dos arquivos"
+        id: meta
+        shell: bash
+        env:
+          STEM: ${{ needs.plan.outputs.stem }}
+        run: |
+          NAME="${STEM}-${{ matrix.suffix }}"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "file=release_out/${NAME}.${{ matrix.ext }}" >> "$GITHUB_OUTPUT"
+
+      - name: "PyInstaller"
+        shell: bash
+        env:
+          PYTHONIOENCODING: "utf-8"
+          CODIS_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+        run: python package_codis.py pyinstaller --no-upx
+
+      - name: "Verificar executável e tamanho"
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = "windows" ]; then BIN="dist/Codis.exe"; else BIN="dist/Codis"; fi
+          if [ ! -e "$BIN" ] && [ -d dist/Codis.app ]; then BIN="dist/Codis.app/Contents/MacOS/Codis"; fi
+          [ -e "$BIN" ] || { echo "Executável não encontrado em dist/"; ls -la dist || true; exit 1; }
+          SIZE_MB=$(( $(wc -c < "$BIN") / 1048576 ))
+          echo "${{ matrix.label }}: ${SIZE_MB} MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${{ matrix.platform }}" = "linux" ] && [ "$SIZE_MB" -gt 60 ]; then
+            echo "Binário Linux com ${SIZE_MB} MB (limite: 60 MB)."
+            exit 1
+          fi
+
+      - name: "Smoke test"
+        continue-on-error: ${{ matrix.platform != 'linux' }}
+        shell: bash
+        run: |
+          if [ "${{ matrix.platform }}" = "windows" ]; then BIN="dist/Codis.exe"; else BIN="dist/Codis"; fi
+          if [ ! -e "$BIN" ] && [ -d dist/Codis.app ]; then BIN="dist/Codis.app/Contents/MacOS/Codis"; fi
+          if [ "${{ matrix.platform }}" = "linux" ]; then
+            xvfb-run -a -s "-screen 0 1280x800x24" python .github/scripts/smoke_test.py "$BIN" --seconds 20
+          else
+            python .github/scripts/smoke_test.py "$BIN" --seconds 20
+          fi
+
+      - name: "Empacotar (Linux)"
+        if: matrix.platform == 'linux'
+        shell: bash
+        run: |
+          mkdir -p release_out
+          tar -C dist -czf "${{ steps.meta.outputs.file }}" Codis
+
+      - name: "Empacotar (Windows)"
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release_out | Out-Null
+          Compress-Archive -Path dist/Codis.exe -DestinationPath "${{ steps.meta.outputs.file }}" -CompressionLevel Optimal
+
+      - name: "Empacotar (macOS)"
+        if: matrix.platform == 'macos'
+        shell: bash
+        run: |
+          mkdir -p release_out
+          OUT="$(pwd)/${{ steps.meta.outputs.file }}"
+          cd dist
+          if [ -d Codis.app ]; then zip -qry "$OUT" Codis.app; else zip -q "$OUT" Codis; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.meta.outputs.name }}
+          path: ${{ steps.meta.outputs.file }}
+          if-no-files-found: error
+          retention-days: ${{ fromJSON(needs.plan.outputs.retention) }}
+
+  source-zip:
+    name: "ZIP do código-fonte"
+    needs: plan
+    if: needs.plan.outputs.run_build == 'true' && needs.plan.outputs.source == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: "Gerar ZIP"
+        id: zip
+        env:
+          PYTHONIOENCODING: "utf-8"
+          CODIS_RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+          ZIP_NAME: ${{ needs.plan.outputs.stem }}-source.zip
+        run: |
+          export CODIS_SNAPSHOT_NAME="$ZIP_NAME"
+          python package_codis.py zip
+          [ -f "dist/${ZIP_NAME}" ] || { echo "dist/${ZIP_NAME} não foi gerado"; ls -la dist || true; exit 1; }
+          echo "path=dist/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "name=${ZIP_NAME%.zip}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.zip.outputs.name }}
+          path: ${{ steps.zip.outputs.path }}
+          if-no-files-found: error
+          retention-days: ${{ fromJSON(needs.plan.outputs.retention) }}
+
+  release:
+    name: "Publicar ${{ needs.plan.outputs.tag }}"
+    needs: [plan, checks, tests, build, source-zip]
+    if: >-
+      !cancelled() &&
+      needs.plan.outputs.run_release == 'true' &&
+      needs.build.result == 'success' &&
+      (needs.source-zip.result == 'success' || needs.source-zip.result == 'skipped') &&
+      (needs.checks.result == 'success' || needs.checks.result == 'skipped') &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # cria/atualiza a release e move as tags nightly/dev
+    concurrency:
+      group: release-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      KIND: ${{ needs.plan.outputs.kind }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      STEM: ${{ needs.plan.outputs.stem }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: "Baixar os arquivos do build"
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ needs.plan.outputs.stem }}-*
+          path: release_files
+          merge-multiple: true
+
+      - name: "Checksums SHA-256"
+        working-directory: release_files
+        run: |
+          ls -lh
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: "Notas da release"
+        env:
+          ASSET_DIR: release_files
+          OUT: release_notes.md
+        run: python .github/scripts/release_notes.py
+
+      - name: "Publicar release oficial"
+        if: env.KIND == 'stable'
+        run: |
+          set -euo pipefail
+          # Notas automáticas do GitHub, agrupadas pelas labels dos PRs
+          # (.github/release.yml), anexadas às notas geradas pelo script.
+          if gh api -X POST "repos/${REPO}/releases/generate-notes" \
+               -f tag_name="$TAG" -f target_commitish="$SHA" --jq .body > auto_notes.md; then
+            { echo; echo "---"; echo; cat auto_notes.md; } >> release_notes.md
+          else
+            echo "::warning::Não foi possível gerar as notas automáticas; seguindo sem elas."
+          fi
+
+          FLAGS=(--title "Codis v${VERSION}" --notes-file release_notes.md)
+          if [ "$PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Reexecução: atualiza a release existente em vez de duplicar.
+            gh release upload "$TAG" release_files/* --clobber
+            gh release edit "$TAG" "${FLAGS[@]}"
+          else
+            # Rascunho, upload completo e só então publica: nem o atualizador
+            # do app enxerga uma release pela metade.
+            gh release create "$TAG" release_files/* "${FLAGS[@]}" --target "$SHA" --draft
+            gh release edit "$TAG" --draft=false
+          fi
+
+      - name: "Publicar pré-release (nightly/dev)"
+        if: env.KIND == 'nightly' || env.KIND == 'dev'
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Uma pré-release por canal: remove a anterior, move a tag para este
+          # commit e recria com os arquivos novos.
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          git tag -f "$TAG" "$SHA"
+          git push --force origin "refs/tags/${TAG}"
+          gh release create "$TAG" release_files/* \
+            --verify-tag --prerelease --latest=false \
+            --title "Codis ${KIND} (${SHA:0:7})" --notes-file release_notes.md
+
+      - name: "Resumo"
+        run: |
+          {
+            echo "Release \`${TAG}\` (${KIND}): https://github.com/${REPO}/releases/tag/${TAG}"
+            echo ""
+            echo "| Arquivo | Tamanho |"
+            echo "|---|---|"
+            for f in release_files/*; do echo "| \`$(basename "$f")\` | $(du -h "$f" | cut -f1) |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  result:
+    name: "Resultado"
+    needs: [plan, checks, tests, dependencies, build, source-zip, release]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Falhar se alguma etapa obrigatória falhou"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          REASON: ${{ needs.plan.outputs.reason }}
+        run: |
+          echo "Motivo do plano: ${REASON}" >> "$GITHUB_STEP_SUMMARY"
+          for r in $RESULTS; do
+            if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
+              echo "::error::Alguma etapa falhou ou foi cancelada."
+              exit 1
+            fi
+          done
